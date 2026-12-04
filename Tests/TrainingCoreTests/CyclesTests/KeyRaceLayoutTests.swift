@@ -205,6 +205,19 @@ struct KeyRaceLayoutTests {
         #expect(result.adjustments.count == 1)
     }
 
+    @Test("a secondary race changes load roles but not the meso-cycles a block was split into")
+    func keepsMesoCycles() {
+        let long = MacroTemplate(name: "Long", mesoBlocks: [.init(phase: .base, microCount: 9), .init(phase: .taper, microCount: 1)])
+        let plain = KeyRaceLayout().layout(from: start(days: 7), to: primary(), races: [], macro: long, meso: .twoToOne, athlete: athlete)
+        let raced = KeyRaceLayout().layout(from: start(days: 7), to: primary(), races: [race(.secondary, micro: 3)], macro: long, meso: .twoToOne, athlete: athlete)
+        func mesoRanges(_ result: KeyRaceCycles) -> [ClosedRange<Date>] { result.cycles.filter { $0.level == .meso }.map(\.dateRange) }
+        #expect(mesoRanges(plain).count == 4)
+        #expect(mesoRanges(raced) == mesoRanges(plain))
+        let micros = raced.cycles.filter { $0.level == .micro }.sorted { $0.dateRange.lowerBound < $1.dateRange.lowerBound }
+        #expect(micros[3].loadRole == .taper)
+        #expect(micros[4].loadRole == .recovery)
+    }
+
     @Test("a start after the primary race gives nothing")
     func noLayout() {
         let late = calendar.date(byAdding: .day, value: 5, to: primaryDate)!

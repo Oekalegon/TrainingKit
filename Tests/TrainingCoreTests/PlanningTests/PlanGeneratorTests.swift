@@ -55,27 +55,38 @@ struct PlanGeneratorTests {
         proposal.candidate.cycles.filter { $0.level == .micro }
     }
 
-    @Test("a 16-week triphasic marathon plan lays out four meso blocks of seven-day micros ending on race day")
+    @Test("a 16-week triphasic marathon plan splits its phase blocks into meso-cycles of seven-day micros ending on race day")
     func triphasicMarathonStructure() async throws {
         let race = race(micros: 16)
         let proposal = try await PlanGenerator.generate(request(race: race))
         let cycles = proposal.candidate.cycles
 
         #expect(cycles.filter { $0.level == .macro }.count == 1)
-        #expect(cycles.filter { $0.level == .meso }.map(\.phase) == [.base, .structural, .specific, .taper])
+        #expect(cycles.filter { $0.level == .meso }.map(\.phase) == [.base, .structural, .structural, .specific, .specific, .taper])
         let micros = microCycles(proposal)
         #expect(micros.count == 16)
         #expect(micros.first?.dateRange.lowerBound == day(0))
         #expect(micros.last?.dateRange.upperBound == race.date)
         #expect(micros.map(\.loadRole) == [
-            .build, .build, .build,
-            .build, .build, .build, .recovery, .build, .build,
-            .build, .build, .build, .recovery, .build, .build,
+            .build, .build, .recovery,
+            .build, .build, .recovery, .build, .build, .recovery,
+            .build, .build, .recovery, .build, .build, .recovery,
             .taper,
         ])
         #expect(proposal.targetRaceID == race.id)
         #expect(proposal.calibrationWarning == nil)
         #expect(proposal.candidate.compromises.filter { if case .leadTime = $0 { true } else { false } }.isEmpty)
+    }
+
+    @Test("the work of a phase progresses over its loading micros; a recovery micro holds the step before it")
+    func progressionSkipsRecovery() {
+        let roles: [MicroLoadRole] = [.build, .build, .recovery, .recovery, .build, .recovery]
+        let micros = roles.enumerated().map { index, role in
+            Microcycle(dateRange: day(index * 7)...day(index * 7 + 6), phase: .specific, loadRole: role, mesoBlockIndex: 0)
+        }
+        let steps = micros.indices.map { PlanGenerator.progression(of: $0, in: micros) }
+        #expect(steps.map(\.index) == [0, 1, 1, 1, 2, 2])
+        #expect(steps.allSatisfy { $0.count == 3 })
     }
 
     @Test("every planned workout is in the library of templates, has a cycle, and its zone steps carry a pace")
@@ -127,7 +138,8 @@ struct PlanGeneratorTests {
         let race = race(micros: 13, distance: 10_000)
         let proposal = try await PlanGenerator.generate(request(race: race, paradigm: .polarized8020, macro: polarizedMacro))
 
-        #expect(proposal.candidate.cycles.filter { $0.level == .meso }.map(\.phase) == [.base, .build, .peak, .taper])
+        // 3:1 over blocks of 4, 5, 3 and 1: one meso each, but two for the 5 (3 + 2).
+        #expect(proposal.candidate.cycles.filter { $0.level == .meso }.map(\.phase) == [.base, .build, .build, .peak, .taper])
         #expect(microCycles(proposal).count == 13)
         #expect(proposal.calibrationWarning == nil)
         #expect(!proposal.candidate.plannedActivities.isEmpty)

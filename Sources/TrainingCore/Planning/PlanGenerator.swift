@@ -188,11 +188,12 @@ public struct PlanGenerator: PlanCandidateProvider {
             )
             let phaseMicros = micros.indices.filter { micros[$0].phase == micro.phase }
             let position = phaseMicros.firstIndex(of: index) ?? 0
+            let progression = Self.progression(of: index, in: micros)
 
             func build(_ seconds: TimeInterval) throws -> MicroBuild {
                 try buildMicro(
                     assignment, micro: micro, cycleID: microCycles[index].id, seconds: seconds, position: position,
-                    phaseCount: phaseMicros.count, previous: previousTemplates, levers: levers, carried: demands, prepared: prepared, calendar: calendar
+                    progression: progression, previous: previousTemplates, levers: levers, carried: demands, prepared: prepared, calendar: calendar
                 )
             }
             func endTSB(of built: MicroBuild, on day: Date) -> FitnessMetrics? {
@@ -342,12 +343,12 @@ public struct PlanGenerator: PlanCandidateProvider {
     /// shortfall is a ``PlanCompromise/recoveryDaysShort(day:template:neededDays:availableDays:)``.
     private func buildMicro(
         _ assignment: DayAssignmentResult, micro: Microcycle, cycleID: UUID, seconds: TimeInterval, position: Int,
-        phaseCount: Int, previous: [UUID], levers: PlanLevers, carried: [Demand], prepared: [TemplateFitter.Prepared], calendar: Calendar
+        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], prepared: [TemplateFitter.Prepared], calendar: Calendar
     ) throws -> MicroBuild {
         let fits = TemplateFits(prepared: prepared)
         var shares = Self.shares(of: assignment.assignments, seconds: seconds)
         var built = try buildMicro(
-            assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, phaseCount: phaseCount,
+            assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, progression: progression,
             previous: previous, levers: levers, carried: carried, calendar: calendar, fits: fits
         )
         // A template has a longest duration, so a run can fall short of its share (a long run of a big volume): what it
@@ -364,11 +365,27 @@ public struct PlanGenerator: PlanCandidateProvider {
             for (run, fitted) in capped { shares[run] = fitted }
             for (run, share) in open { shares[run] = share + shortfall * share / openTotal }
             built = try buildMicro(
-                assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, phaseCount: phaseCount,
+                assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, progression: progression,
                 previous: previous, levers: levers, carried: carried, calendar: calendar, fits: fits
             )
         }
         return built
+    }
+
+    /// Where a micro is in the progression of its phase's work.
+    struct Progression: Equatable {
+        /// The step, 0 for the first.
+        let index: Int
+        /// The number of steps in the phase.
+        let count: Int
+    }
+
+    /// The progression step of micro `index`: the work of a phase grows over its micros that are not
+    /// recovery micros, so that the longest work of the phase is not in the recovery micro that ends
+    /// it. A recovery micro holds the step of the micro before it (the first step if none is before it).
+    static func progression(of index: Int, in micros: [Microcycle]) -> Progression {
+        let loading = micros.indices.filter { micros[$0].phase == micros[index].phase && micros[$0].loadRole != .recovery }
+        return Progression(index: max(loading.filter { $0 <= index }.count - 1, 0), count: loading.count)
     }
 
     /// The micros that get a special block (MVP5-161): build micros of the specific phase with a micro after
@@ -398,7 +415,7 @@ public struct PlanGenerator: PlanCandidateProvider {
 
     private func buildMicro(
         _ assignment: DayAssignmentResult, micro: Microcycle, cycleID: UUID, shares: [DayAssignment: TimeInterval], position: Int,
-        phaseCount: Int, previous: [UUID], levers: PlanLevers, carried: [Demand], calendar: Calendar, fits: TemplateFits
+        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], calendar: Calendar, fits: TemplateFits
     ) throws -> MicroBuild {
         var built = MicroBuild()
         var reportedProblems: Set<ProblemKey> = []
@@ -429,7 +446,7 @@ public struct PlanGenerator: PlanCandidateProvider {
                 run, on: run.day, neighbours: Neighbours(carried: carried, inMicro: built.demands.filter { !sameDay($0) }, later: later), calendar: calendar
             ) { excluded in
                 try fitRun(
-                    run, eased: eased, hardIndex: thisHardIndex, micro: micro, position: position, phaseCount: phaseCount,
+                    run, eased: eased, hardIndex: thisHardIndex, micro: micro, position: position, progression: progression,
                     share: share, previous: previous, cycleID: cycleID, excluded: excluded, fits: fits
                 )
             }
@@ -651,13 +668,13 @@ public struct PlanGenerator: PlanCandidateProvider {
     /// Steps 6 and 7 for one run: profile, template fit, instantiation, step targets, and the
     /// planned workout and session that come of it.
     private func fitRun(
-        _ run: DayAssignment, eased: Bool, hardIndex: Int, micro: Microcycle, position: Int, phaseCount: Int,
+        _ run: DayAssignment, eased: Bool, hardIndex: Int, micro: Microcycle, position: Int, progression: Progression,
         share: TimeInterval, previous: [UUID], cycleID: UUID, excluded: Set<UUID> = [], fits: TemplateFits
     ) throws -> RunFit {
         let profile = profile(for: run, eased: eased, hardIndex: hardIndex, position: position, phase: micro.phase)
-        let workLength = profile.progressedWorkLength(microIndex: position, of: phaseCount)
-        let workDistance = workLength == nil ? Self.snapped(profile.progressedWorkDistance(microIndex: position, of: phaseCount), within: profile.workDistance) : nil
-        let raceTargetFraction = profile.progressedRaceTargetFraction(microIndex: position, of: phaseCount)
+        let workLength = profile.progressedWorkLength(microIndex: progression.index, of: progression.count)
+        let workDistance = workLength == nil ? Self.snapped(profile.progressedWorkDistance(microIndex: progression.index, of: progression.count), within: profile.workDistance) : nil
+        let raceTargetFraction = profile.progressedRaceTargetFraction(microIndex: progression.index, of: progression.count)
         // The pace the resolver puts on the work steps, as it works it out: a pace target divided by the fraction.
         var phase: TemplateFitter.PhasePace?
         if let fraction = raceTargetFraction, fraction.isFinite, fraction > 0,
@@ -765,9 +782,7 @@ public struct PlanGenerator: PlanCandidateProvider {
         )
         guard !laidOut.micros.isEmpty else { throw PlanGeneratorError.noLayout }
         let micros = laidOut.micros.map { micro in
-            levers.downWeeks.contains(micro.dateRange.lowerBound)
-                ? Microcycle(dateRange: micro.dateRange, phase: micro.phase, loadRole: .recovery, mesoBlockIndex: micro.mesoBlockIndex)
-                : micro
+            levers.downWeeks.contains(micro.dateRange.lowerBound) ? micro.replacing(loadRole: .recovery) : micro
         }
         return (micros, adjustment.macro)
     }

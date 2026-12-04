@@ -3,10 +3,12 @@ import Foundation
 /// A repeating build/recovery pattern applied within a mesocycle, so ``CycleLayoutBuilder``
 /// doesn't need every week laid out by hand.
 ///
-/// `microRoles` cycles across the micros of any ``MacroTemplate/MesoBlock`` that isn't `.taper`
-/// or `.race` — e.g. the classic "3:1" pattern (`[.build, .build, .build, .recovery]`) applied to
-/// an 8-micro base block produces `build, build, build, recovery, build, build, build, recovery`
-/// load roles; each micro keeps its block's ``CyclePhase``.
+/// A pattern ending in `.recovery` is the longest meso-cycle ``CycleLayoutBuilder`` splits a
+/// ``MacroTemplate/MesoBlock`` into — e.g. the classic "3:1" pattern
+/// (`[.build, .build, .build, .recovery]`) applied to an 8-micro base block produces two meso-cycles
+/// of `build, build, build, recovery`, and applied to a 6-micro block two of `build, build,
+/// recovery`. A pattern without a final recovery cycles across the whole block instead. Each micro
+/// keeps its block's ``CyclePhase``.
 /// Taper and race blocks are handled specially by the builder instead of cycling this pattern; see
 /// ``CycleLayoutBuilder``.
 public struct MesocycleTemplate: Sendable, Codable, Hashable {

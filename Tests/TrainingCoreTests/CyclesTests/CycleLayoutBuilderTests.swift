@@ -292,4 +292,85 @@ struct CycleLayoutBuilderTests {
         // The taper block's one micro is always the forced race micro, regardless of pattern.
         #expect(micros[10].loadRole == .taper)
     }
+
+    /// The roles of each meso-cycle of a layout of one base block of `microCount` micros and the race micro, as "BBR".
+    private func mesos(_ microCount: Int, pattern: MesocycleTemplate, startingLate: Int = 0) -> [String] {
+        let race = race()
+        let raceDay = calendar.startOfDay(for: raceDate)
+        let macro = MacroTemplate(name: "Split", mesoBlocks: [
+            .init(phase: .base, microCount: microCount), .init(phase: .taper, microCount: 1),
+        ])
+        let start = calendar.date(byAdding: .day, value: -(7 * (microCount + 1 - startingLate) - 1), to: raceDay)!
+        let cycles = builder.layout(from: start, to: race, macro: macro, meso: pattern, athlete: athlete)
+        return cycles.filter { $0.level == .meso && $0.phase == .base }
+            .sorted { $0.dateRange.lowerBound < $1.dateRange.lowerBound }
+            .map { meso in
+                cycles.filter { $0.parentID == meso.id }.sorted { $0.dateRange.lowerBound < $1.dateRange.lowerBound }
+                    .map { $0.loadRole == .recovery ? "R" : "B" }.joined()
+            }
+    }
+
+    @Test("a block is split into meso-cycles of a 2:1 pattern that each end in recovery", arguments: [
+        (1, ["B"]), (2, ["BR"]), (3, ["BBR"]), (4, ["BR", "BR"]), (5, ["BBR", "BR"]), (6, ["BBR", "BBR"]),
+        (7, ["BBR", "BR", "BR"]), (8, ["BBR", "BBR", "BR"]), (9, ["BBR", "BBR", "BBR"]),
+    ])
+    func splitTwoToOne(microCount: Int, expected: [String]) {
+        #expect(mesos(microCount, pattern: .twoToOne) == expected)
+    }
+
+    @Test("a block is split into meso-cycles no longer than a 3:1 pattern", arguments: [
+        (3, ["BBR"]), (4, ["BBBR"]), (5, ["BBR", "BR"]), (6, ["BBR", "BBR"]), (7, ["BBBR", "BBR"]), (10, ["BBBR", "BBR", "BBR"]),
+    ])
+    func splitThreeToOne(microCount: Int, expected: [String]) {
+        #expect(mesos(microCount, pattern: .threeToOne) == expected)
+    }
+
+    @Test("a one-micro meso of a two-micro pattern is a build micro and goes first")
+    func splitOneToOne() {
+        let oneToOne = MesocycleTemplate(name: "1:1", microRoles: [.build, .recovery])
+        #expect(mesos(5, pattern: oneToOne) == ["B", "BR", "BR"])
+    }
+
+    @Test("a pattern that does not end in recovery leaves the block as one meso-cycle")
+    func linearIsNotSplit() {
+        #expect(mesos(5, pattern: .linear) == ["BBBBB"])
+        let early = MesocycleTemplate(name: "early", microRoles: [.build, .recovery, .build])
+        #expect(mesos(5, pattern: early) == ["BRBBR"])
+    }
+
+    @Test("a block trimmed by a late start is split over the micros that are left")
+    func trimmedBlockIsSplit() {
+        // 7 micros of base, of which the oldest two do not fit: 5 are split, not the full 7.
+        #expect(mesos(7, pattern: .twoToOne, startingLate: 2) == ["BBR", "BR"])
+    }
+
+    @Test("meso-cycles tile their phase and keep its phase")
+    func splitMesosTileTheLayout() async throws {
+        let raceDay = calendar.startOfDay(for: raceDate)
+        let start = calendar.date(byAdding: .day, value: -(7 * 10 - 1), to: raceDay)!
+
+        let cycles = builder.layout(from: start, to: race(), macro: macro, meso: .twoToOne, athlete: athlete)
+
+        let mesos = cycles.filter { $0.level == .meso }.sorted { $0.dateRange.lowerBound < $1.dateRange.lowerBound }
+        #expect(mesos.map(\.phase) == [.base, .base, .build, .build, .taper])
+        #expect(mesos.map(\.name) == (1...5).map { "Test Block Meso \($0)" })
+        #expect(mesos.first?.dateRange.lowerBound == start)
+        #expect(mesos.last?.dateRange.upperBound == raceDay)
+        for (earlier, later) in zip(mesos, mesos.dropFirst()) {
+            #expect(later.dateRange.lowerBound == calendar.date(byAdding: .day, value: 1, to: earlier.dateRange.upperBound)!)
+        }
+        try await InMemoryStore().upsert(cycles)
+    }
+
+    @Test("a micro-cycle stored before blocks were split decodes into the first meso-cycle")
+    func legacyMicrocycleDecodes() throws {
+        let micro = Microcycle(dateRange: raceDate...raceDate, phase: .base, loadRole: .build, mesoBlockIndex: 2, mesoIndex: 1)
+        let data = try JSONEncoder().encode(micro)
+        #expect(try JSONDecoder().decode(Microcycle.self, from: data) == micro)
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["mesoIndex"] = nil
+        let legacy = try JSONDecoder().decode(Microcycle.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(legacy.mesoIndex == 0)
+        #expect(legacy.mesoBlockIndex == 2)
+    }
 }

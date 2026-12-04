@@ -5,8 +5,8 @@ import Foundation
 /// nothing.
 ///
 /// The primary race is laid out by ``CycleLayoutBuilder``. A secondary race then changes only the
-/// ``Microcycle/loadRole`` of existing micros, so no micro is added or removed and phases, meso
-/// blocks and the primary taper keep their place:
+/// ``Microcycle/loadRole`` of existing micros, so no micro is added or removed and phases,
+/// meso-cycles and the primary taper keep their place:
 /// - The micro containing race day is a `.taper` micro (there is no race role), unless race day is
 ///   the first day of the micro: that micro is then the first `.recovery` micro.
 /// - The ``secondaryTaperMicros`` micros up to and including the micro with race day are `.taper`
@@ -163,9 +163,7 @@ public struct KeyRaceLayout: Sendable, Codable, Hashable {
             claimedThrough = max(claimedThrough, taperEnd)
         }
 
-        let result = zip(micros, roles).map { micro, role in
-            Microcycle(dateRange: micro.dateRange, phase: micro.phase, loadRole: role, mesoBlockIndex: micro.mesoBlockIndex)
-        }
+        let result = zip(micros, roles).map { micro, role in micro.replacing(loadRole: role) }
         return KeyRaceMicrocycles(micros: result, adjustments: adjustments)
     }
 

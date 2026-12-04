@@ -10,7 +10,8 @@ import Foundation
 ///    race-target fraction on a pace target (the plan generator's fits), a template also has to have a hard work
 ///    step in a zone whose pace range holds the phase pace (MVP5-150), so race-pace work is not made from a
 ///    workout whose zone is another pace; when no template does, all of them take part and the step resolver
-///    reports the step. A template with a ``IntensityTarget/phaseIntensity`` step holds any phase pace, but only
+///    reports the step. When some of them have all their hard work at that pace, those alone take part. A
+///    template with a ``IntensityTarget/phaseIntensity`` step holds any phase pace, but only
 ///    as a fallback: when a template with a fixed zone holds the pace, those alone take part, so the phase-intensity
 ///    templates fill the sessions no fixed-zone template can (MVP5-153) and do not displace the existing ones.
 /// 2. **Closest fit.** Each remaining template gets the parameter values that bring it nearest the
@@ -89,7 +90,17 @@ public enum TemplateFitter {
         func holds(_ phase: PhasePace) -> Bool {
             if hasPhaseStep || hasOtherHardTarget { return true }
             if hardPositions.isEmpty { return false }
-            return hardPositions.contains { StepTargetResolver.paceRange(zonePositions: $0, in: phase.paceModel)?.contains(phase.secondsPerKilometer) == true }
+            return hardPositions.contains { holds(phase, at: $0) }
+        }
+
+        /// Whether the phase pace is a pace of every hard work step with a zone target, so that the step
+        /// resolver has none to report.
+        func holdsEveryHardStep(_ phase: PhasePace) -> Bool {
+            holds(phase) && hardPositions.allSatisfy { holds(phase, at: $0) }
+        }
+
+        private func holds(_ phase: PhasePace, at positions: ClosedRange<Double>) -> Bool {
+            StepTargetResolver.paceRange(zonePositions: positions, in: phase.paceModel)?.contains(phase.secondsPerKilometer) == true
         }
     }
 
@@ -186,7 +197,9 @@ public enum TemplateFitter {
             // A template with a fixed zone that holds the phase pace comes first; phase-intensity templates are the fallback.
             let fixed = passing.filter { !$0.hasPhaseStep && $0.holds(phase) }
             let holding = fixed.isEmpty ? passing.filter { $0.holds(phase) } : fixed
-            candidates = holding.isEmpty ? [] : choices(holding)
+            // Of those, the ones with all their hard work at that pace, so rotation does not bring in a mixed workout.
+            candidates = choices(holding.filter { $0.holdsEveryHardStep(phase) })
+            if candidates.isEmpty { candidates = choices(holding) }
         }
         if candidates.isEmpty { candidates = choices(passing) }
         guard let best = candidates.first else { return .missingTemplate(profile) }
@@ -244,7 +257,13 @@ public enum TemplateFitter {
                         return estimator.duration(for: workout, athlete: athlete)
                     }
                     guard seconds(wanted) > target else { continue }
-                    base[key] = solve(range(parameter).lowerBound...wanted, toward: target, using: seconds)
+                    var shortened = solve(range(parameter).lowerBound...wanted, toward: target, using: seconds)
+                    // A shortened distance stays a round one: down to the grid, so the run does not grow past its time.
+                    if parameter.unit == .meters {
+                        let step = ParameterGrid.step(at: shortened, unit: .meters)
+                        shortened = max((shortened / step + 1e-6).rounded(.down) * step, range(parameter).lowerBound)
+                    }
+                    base[key] = shortened
                 }
             }
         } else if let workLength {

@@ -10,10 +10,12 @@ import Foundation
 ///    race-target fraction on a pace target (the plan generator's fits), a template also has to have a hard work
 ///    step in a zone whose pace range holds the phase pace (MVP5-150), so race-pace work is not made from a
 ///    workout whose zone is another pace; when no template does, all of them take part and the step resolver
-///    reports the step. When some of them have all their hard work at that pace, those alone take part. A
-///    template with a ``IntensityTarget/phaseIntensity`` step holds any phase pace, but only
+///    reports the step. A template with a ``IntensityTarget/phaseIntensity`` step holds any phase pace, but only
 ///    as a fallback: when a template with a fixed zone holds the pace, those alone take part, so the phase-intensity
 ///    templates fill the sessions no fixed-zone template can (MVP5-153) and do not displace the existing ones.
+///    Among the templates that hold the pace, those with every hard zone step at it are preferred: they alone
+///    take part when the best of them is at most ``rotationTolerance`` worse than the best of all (and only
+///    those of them within that margin).
 /// 2. **Closest fit.** Each remaining template gets the parameter values that bring it nearest the
 ///    profile: the work-length parameters (those of hard work steps) are set so each hard step
 ///    lasts the work length asked for, then the duration parameters of the easy work steps (when
@@ -27,6 +29,9 @@ import Foundation
 /// A work-length parameter is solved on the duration of the one step that uses it, so a template with
 /// several (mixed intervals) sets each of them to the work length asked for, within its own range.
 public enum TemplateFitter {
+    /// The coarsest step a shortened work distance is rounded down to, in meters.
+    private static let shortenedDistanceStep = 500.0
+
     /// How much worse (as a fraction of the target duration) a template may fit than the best one
     /// and still replace it when the best was used in the previous micro.
     public static let rotationTolerance = 0.1
@@ -197,9 +202,14 @@ public enum TemplateFitter {
             // A template with a fixed zone that holds the phase pace comes first; phase-intensity templates are the fallback.
             let fixed = passing.filter { !$0.hasPhaseStep && $0.holds(phase) }
             let holding = fixed.isEmpty ? passing.filter { $0.holds(phase) } : fixed
-            // Of those, the ones with all their hard work at that pace, so rotation does not bring in a mixed workout.
-            candidates = choices(holding.filter { $0.holdsEveryHardStep(phase) })
-            if candidates.isEmpty { candidates = choices(holding) }
+            candidates = choices(holding)
+            // Those with all their hard work at that pace alone, so rotation does not bring in a mixed workout, as
+            // long as the best of them fits about as well as the best of all.
+            if let closest = candidates.first {
+                let pure = Set(holding.filter { $0.holdsEveryHardStep(phase) }.map(\.template.id))
+                let fitting = candidates.filter { pure.contains($0.template.id) && $0.error <= closest.error + rotationTolerance }
+                if !fitting.isEmpty { candidates = fitting }
+            }
         }
         if candidates.isEmpty { candidates = choices(passing) }
         guard let best = candidates.first else { return .missingTemplate(profile) }
@@ -258,9 +268,10 @@ public enum TemplateFitter {
                     }
                     guard seconds(wanted) > target else { continue }
                     var shortened = solve(range(parameter).lowerBound...wanted, toward: target, using: seconds)
-                    // A shortened distance stays a round one: down to the grid, so the run does not grow past its time.
+                    // A shortened distance stays a round one: down to 500 m (the finer grid step for a short one), so
+                    // the run does not grow past its time and loses little of the work.
                     if parameter.unit == .meters {
-                        let step = ParameterGrid.step(at: shortened, unit: .meters)
+                        let step = min(ParameterGrid.step(at: shortened, unit: .meters), shortenedDistanceStep)
                         shortened = max((shortened / step + 1e-6).rounded(.down) * step, range(parameter).lowerBound)
                     }
                     base[key] = shortened

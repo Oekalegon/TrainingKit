@@ -14,7 +14,8 @@ import Foundation
 public struct MesocycleTemplate: Sendable, Codable, Hashable {
     /// The template's display name, e.g. `"3:1"`.
     public var name: String
-    /// The repeating load-role pattern applied across a block's micros, e.g. `[.build, .build, .build, .recovery]`.
+    /// The load roles of one meso-cycle at its longest, e.g. `[.build, .build, .build, .recovery]`; a pattern
+    /// not ending in `.recovery` repeats across a block instead (see the type's documentation).
     public var microRoles: [MicroLoadRole]
     /// The length of each micro-cycle, in days.
     public var microLengthDays: Int
@@ -27,7 +28,7 @@ public struct MesocycleTemplate: Sendable, Codable, Hashable {
     ///
     /// - Parameters:
     ///   - name: The template's display name.
-    ///   - microRoles: The repeating load-role pattern applied across a block's micros.
+    ///   - microRoles: The load roles of one meso-cycle; see ``microRoles``.
     ///   - microLengthDays: The length of each micro-cycle, in days; defaults to 7.
     ///   - recoveryLoadFraction: A recovery micro's target load relative to the prior micro's peak;
     ///     defaults to 0.6.

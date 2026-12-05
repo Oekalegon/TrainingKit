@@ -552,6 +552,20 @@ struct TriphasicPlanQualityTests {
         #expect(finishes.allSatisfy { $0 >= first && $0 <= last && $0.truncatingRemainder(dividingBy: 500) == 0 }, "\(finishes)")
     }
 
+    @Test("a down week changes no other micro's step in the progression of the work")
+    func downWeekKeepsTheProgression() async throws {
+        var asked = generous(tenDayRequest(distance: Race.marathonDistanceMeters))
+        asked.targetRace.specificPhaseTarget = .pace(secondsPerKilometer: 270)
+        let generator = PlanGenerator(request: asked)
+        let plain = try await generator.candidate(levers: .none, today: monday)
+        let specific = micros(plain).filter { $0.phase == .specific }
+        // The fourth specific micro, a build micro, becomes a recovery micro.
+        #expect(specific[3].loadRole == .build)
+        let down = try await generator.candidate(levers: PlanLevers(downWeeks: [specific[3].dateRange.lowerBound]), today: monday)
+        #expect(Array(finishes(down).prefix(3)) == Array(finishes(plain).prefix(3)), "\(finishes(plain)) \(finishes(down))")
+        #expect(finishes(down)[4] == finishes(plain)[4], "\(finishes(plain)) \(finishes(down))")
+    }
+
     @Test("an ultra's long run is not forced into a fast finish at race pace")
     func noFastFinishForAnUltra() async throws {
         var asked = generous(tenDayRequest(distance: 100_000))

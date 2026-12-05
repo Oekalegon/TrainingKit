@@ -645,3 +645,66 @@ struct TemplateFitterWorkDistanceTests {
         #expect(choice.values["finish"] == 900, "3 km at 5:00/km is 15 minutes")
     }
 }
+
+@Suite("TemplateFitter at a phase pace")
+struct TemplateFitterPhasePaceTests {
+    private let athlete = AthleteProfile.fixture()
+    private var pace: TemplateFitter.PhasePace {
+        // 270 s/km is a zone 3 pace of the fixture athlete.
+        .init(secondsPerKilometer: 270, paceModel: athlete.paceModel(asOf: Date(timeIntervalSince1970: 0)))
+    }
+
+    private func steady(_ name: String, minutes: Double) -> WorkoutTemplate {
+        WorkoutTemplate(id: UUID(), name: name, sport: .running, parameters: [], blocks: [
+            TemplateBlock(steps: [TemplateStep(kind: .work, goal: .time(.fixed(minutes * 60)), target: .heartRateZone(3))]),
+        ], sessionType: .interval)
+    }
+
+    private func fit(_ templates: [WorkoutTemplate], seconds: TimeInterval, previous: [UUID] = []) -> String? {
+        let result = TemplateFitter.fit(
+            profile: SessionProfile(sessionType: .interval, raceTargetFraction: 1), targetSeconds: seconds,
+            prepared: TemplateFitter.prepare(templates, athlete: athlete), phase: pace, previous: previous, athlete: athlete
+        )
+        guard case .fit(let choice) = result else { return nil }
+        return choice.template.name
+    }
+
+    @Test("a workout with all its hard work at the pace is preferred to a mixed one, also by rotation")
+    func pureIsPreferred() {
+        let pure = steady("Steady", minutes: 43)
+        #expect(fit([BuiltInWorkoutTemplates.mixedIntervalRun, pure], seconds: 2400) == "Steady")
+        #expect(fit([BuiltInWorkoutTemplates.mixedIntervalRun, pure], seconds: 2400, previous: [pure.id]) == "Steady")
+    }
+
+    @Test("a pure workout that fits much worse does not displace a mixed one")
+    func badlyFittingPureIsNotPreferred() {
+        let long = steady("Long steady", minutes: 90)
+        #expect(fit([BuiltInWorkoutTemplates.mixedIntervalRun, long], seconds: 2400) == BuiltInWorkoutTemplates.mixedIntervalRun.name)
+    }
+
+    @Test("a finish shortened to fit is rounded down to 500 m and no further")
+    func shortenedFinishRounding() throws {
+        let template = BuiltInWorkoutTemplates.longRunFastFinish
+        var rounded: Set<Double> = []
+        for target in stride(from: 4_800.0, through: 6_000, by: 150) {
+            let result = TemplateFitter.fit(
+                profile: SessionProfile(sessionType: .long, workCount: 1...1), targetSeconds: target,
+                prepared: TemplateFitter.prepare([template], athlete: athlete), workDistance: 10_000, athlete: athlete
+            )
+            guard case .fit(let choice) = result else { Issue.record("no fit"); continue }
+            let finish = try #require(choice.values["finish"])
+            #expect(finish.truncatingRemainder(dividingBy: 500) == 0, "\(finish)")
+            guard finish > 1_000, finish < 10_000 else { continue }
+            rounded.insert(finish)
+            // It fits its time, and 500 m more would not.
+            func seconds(_ finish: Double) throws -> TimeInterval {
+                var values = choice.values
+                values["finish"] = finish
+                return WorkoutDurationEstimator().duration(for: try template.instantiate(values: values), athlete: athlete)
+            }
+            #expect(try seconds(finish) <= target + 1)
+            #expect(try seconds(finish + 500) > target)
+        }
+        #expect(!rounded.isEmpty)
+    }
+}

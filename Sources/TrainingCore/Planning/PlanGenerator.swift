@@ -139,7 +139,7 @@ public struct PlanGenerator: PlanCandidateProvider {
         calendar.timeZone = request.athlete.timeZone
         var compromises: [PlanCompromise] = []
 
-        let (micros, macro) = try layout(levers: levers, calendar: calendar, compromises: &compromises)
+        let (micros, laidOut, macro) = try layout(levers: levers, calendar: calendar, compromises: &compromises)
         let cycles = CycleLayoutBuilder().cycles(from: micros, macro: macro, race: request.targetRace)
         let microCycles = cycles.filter { $0.level == .micro }
         let volumes = try volumeTargets(for: micros, curve: request.volumeCurve)
@@ -188,7 +188,8 @@ public struct PlanGenerator: PlanCandidateProvider {
             )
             let phaseMicros = micros.indices.filter { micros[$0].phase == micro.phase }
             let position = phaseMicros.firstIndex(of: index) ?? 0
-            let progression = Self.progression(of: index, in: micros)
+            // On the layout without the down weeks, so that a down week changes no other micro's step.
+            let progression = Self.progression(of: index, in: laidOut)
 
             func build(_ seconds: TimeInterval) throws -> MicroBuild {
                 try buildMicro(
@@ -753,10 +754,11 @@ public struct PlanGenerator: PlanCandidateProvider {
     private static let hardTypes: Set<RunType> = [.interval, .threshold]
     private static let easedTypes: Set<RunType> = [.interval, .threshold, .long]
 
-    /// Steps 1 and 2: the macro that fits the lead time and the micros laid out back from race day.
+    /// Steps 1 and 2: the macro that fits the lead time and the micros laid out back from race day,
+    /// with the levers' down weeks applied (`micros`) and without them (`laidOut`).
     private func layout(
         levers: PlanLevers, calendar: Calendar, compromises: inout [PlanCompromise]
-    ) throws -> (micros: [Microcycle], macro: MacroTemplate) {
+    ) throws -> (micros: [Microcycle], laidOut: [Microcycle], macro: MacroTemplate) {
         let startDay = calendar.startOfDay(for: request.start)
         let raceDay = calendar.startOfDay(for: request.targetRace.date)
         guard raceDay >= startDay else { throw PlanGeneratorError.noLayout }
@@ -784,7 +786,7 @@ public struct PlanGenerator: PlanCandidateProvider {
         let micros = laidOut.micros.map { micro in
             levers.downWeeks.contains(micro.dateRange.lowerBound) ? micro.replacing(loadRole: .recovery) : micro
         }
-        return (micros, adjustment.macro)
+        return (micros, laidOut.micros, adjustment.macro)
     }
 
     /// A volume as a duration in seconds: a duration as it is, a distance at the easy pace (zone 2) of

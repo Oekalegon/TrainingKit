@@ -368,7 +368,7 @@ overlap of the work length and count, then fits parameters to the target duratio
 | Work in distance (200 m, 400 m, 1 mile, 1000 m, 1 km) | Only as seconds; the fitter solves a distance step through the pace model | not modelled directly; a distance goal is converted to time |
 | Repetition count | `workCount` | Slot exists; skills give 8 reps (hill sprints), 20-30 reps of 200-400 m, 6, 3, 2 reps in the examples |
 | Fraction of race speed as a range (1.06-1.14, 0.86-0.94) | One `raceTargetFraction` | **differs**: the skills give a band and a drift inside it (114 % → 106 %; 86 % → 94 %); the profile has one number and no progression of it |
-| Progression of the work | `progressedWorkLength` steps the work length from the low to the high end across the micros of a phase | **differs**: the skills' structural fast quality gets *longer volume at slower pace and shorter recovery*; only the work length moves in the code |
+| Progression of the work | `progressedWorkLength` steps the work length from the low to the high end across the non-recovery micros of a phase | **differs**: the skills' structural fast quality gets *longer volume at slower pace and shorter recovery*; only the work length moves in the code |
 | Recovery between reps | Not in the profile (a template parameter at its default) | **not modelled** (the skills: shorter recoveries over Support; hill-sprint rest ≥ 3 min) |
 | Strides, fartlek, alternation, fast finish, glycogen depletion, special block, sarcomere, very long run | `SessionType` has `easy, long, interval, tempo, hillRepeats, recovery, race`; the doc says the specifics belong to the template | **not modelled** as types |
 | Hard sessions as a profile property | None | not modelled |
@@ -434,7 +434,7 @@ plan only if `PlanPreferences.includeConditioning` is true (default false).
 | 6 weeks in 7-, 10- and 14-day micros | 7 d: 6 micros; 14 d: 3 micros; 10 d: 4.2 (the code counts whole micros) | **not modelled**; Q7 |
 | Taper week 80-90 % of peak, starting near 90 %, dropping in the last 3 days | `VolumeCurveBuilder`: taper micros step from **0.7** to **0.5** of peak, race micro **0.3** | **differs** (the skills cut only 10-20 %) |
 | Base end ≥ 80 % of peak; Support 80 → 100 %; Specific 90-100 % | `VolumeCurveBuilder` climbs in equal steps from the starting volume to the peak at the last build micro; recovery micros 0.6 of the previous build; no phase-specific holds | **not modelled** (no hold at 90-100 % through Specific; the peak is reached at the last build micro, which for triphasic would be in Specific) |
-| 2 weeks at X, a recovery week, 2 weeks higher | `MesocycleTemplate` build/recovery pattern, `recoveryLoadFraction` 0.6, `buildLoadStep` 0.08 | pattern exists; the skills give no recovery-week size or step size (`D-44`), so 0.6 and 0.08 are **skills silent** |
+| 2 weeks at X, a recovery week, 2 weeks higher | `MesocycleTemplate` build/recovery pattern, `recoveryLoadFraction` 0.6, `buildLoadStep` 0.08 | pattern exists (each phase is split into meso-cycles that end in recovery, trainingKit-design.md §10.2); the skills give no recovery-week size or step size (`D-44`), so 0.6 and 0.08 are **skills silent** |
 | Run days constant from Conditioning to taper | Run days live in `RunAvailability`, independent of the paradigm | **match** in spirit |
 | Athlete sets micro length | `microLengthDays` is a layout and compromise input (7, 10, 14) | **match** |
 | Athlete sets sessions per micro | `RunAvailability` (days, slots, run types, runs per day) | **match** |

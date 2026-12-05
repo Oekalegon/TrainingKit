@@ -18,8 +18,9 @@ public struct SessionProfile: Sendable, Codable, Hashable {
     public var workLength: ClosedRange<TimeInterval>?
     /// The wanted length of the hard work as a distance, in meters, or `nil` for none (MVP5-157): "the last 3 to 10 km".
     ///
-    /// It is not matched against templates. The plan generator moves it from the lower bound in the first micro of
-    /// the phase to the upper bound in the last (``progressedWorkDistance(microIndex:of:)``), rounds it to the
+    /// It is not matched against templates. The plan generator moves it from the lower bound in the first loading
+    /// (non-recovery) micro of the phase to the upper bound in the last (``progressedWorkDistance(microIndex:of:)``;
+    /// a recovery micro holds the step before it), rounds it to the
     /// steps of ``ParameterGrid``, and hands it to ``TemplateFitter``. There, every hard step takes it: a step with a
     /// distance goal the distance, a step with a time goal the seconds the distance takes at the phase pace (the race
     /// pace divided by the ``raceTargetFraction``; left at its default when the race has no pace target). The finish
@@ -34,9 +35,9 @@ public struct SessionProfile: Sendable, Codable, Hashable {
     /// The intensity of the work as a fraction of the race target (race pace, say), or `nil`. Data
     /// only: it is not used for matching; ``StepTargetResolver`` turns it into step targets (MVP5-122).
     public var raceTargetFraction: Double?
-    /// The intensity in the last micro of the phase, as a fraction of the race target, or `nil` to keep
+    /// The intensity in the last loading micro of the phase, as a fraction of the race target, or `nil` to keep
     /// ``raceTargetFraction`` all phase. The fraction moves linearly from ``raceTargetFraction`` in the
-    /// first micro to this one in the last, see ``progressedRaceTargetFraction(microIndex:of:)``; it has
+    /// first loading (non-recovery) micro to this one in the last, see ``progressedRaceTargetFraction(microIndex:of:)``; it has
     /// no effect without a ``raceTargetFraction``.
     public var endRaceTargetFraction: Double?
 
@@ -70,16 +71,17 @@ public struct SessionProfile: Sendable, Codable, Hashable {
         self.endRaceTargetFraction = endRaceTargetFraction.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     }
 
-    /// The race-target fraction for micro `index` of `count` micros of a phase: it steps linearly from
-    /// ``raceTargetFraction`` in the first micro to ``endRaceTargetFraction`` in the last, so a fast
-    /// quality that starts at 1.14 and ends at 1.06 gets 1.10 in the middle of a three-micro phase.
+    /// The race-target fraction at step `index` of `count` steps of a phase's progression: it moves linearly from
+    /// ``raceTargetFraction`` at the first step to ``endRaceTargetFraction`` at the last, so a fast
+    /// quality that starts at 1.14 and ends at 1.06 gets 1.10 in the middle of three steps.
+    /// ``PlanGenerator`` counts a phase's loading (non-recovery) micros as its steps.
     ///
     /// Without an end fraction it is ``raceTargetFraction`` itself, and `nil` without a
-    /// ``raceTargetFraction``. A phase of one micro uses the start.
+    /// ``raceTargetFraction``. A progression of one step uses the start.
     ///
     /// - Parameters:
-    ///   - index: The micro's position in its phase, 0 for the first. Clamped to `0..<count`.
-    ///   - count: The number of micros in the phase.
+    ///   - index: The step, 0 for the first. Clamped to `0..<count`.
+    ///   - count: The number of steps in the phase.
     public func progressedRaceTargetFraction(microIndex index: Int, of count: Int) -> Double? {
         guard let start = raceTargetFraction else { return nil }
         guard let end = endRaceTargetFraction, count > 1 else { return start }
@@ -87,17 +89,17 @@ public struct SessionProfile: Sendable, Codable, Hashable {
         return start + (end - start) * position
     }
 
-    /// The work length for micro `index` of `count` micros of a phase, in seconds: it steps linearly
-    /// from the low end of ``workLength`` in the first micro to the high end in the last (parameter
-    /// progression).
+    /// The work length at step `index` of `count` steps of a phase's progression, in seconds: it moves linearly
+    /// from the low end of ``workLength`` at the first step to the high end at the last (parameter
+    /// progression). ``PlanGenerator`` counts a phase's loading (non-recovery) micros as its steps.
     ///
-    /// The result is the midpoint of the range for a phase of one micro, and `nil` for a profile
+    /// The result is the midpoint of the range for a progression of one step, and `nil` for a profile
     /// without a ``workLength``. The micro's length in days does not change it; the volume does
     /// that, through the repetitions ``TemplateFitter`` solves.
     ///
     /// - Parameters:
-    ///   - index: The micro's position in its phase, 0 for the first. Clamped to `0..<count`.
-    ///   - count: The number of micros in the phase.
+    ///   - index: The step, 0 for the first. Clamped to `0..<count`.
+    ///   - count: The number of steps in the phase.
     public func progressedWorkLength(microIndex index: Int, of count: Int) -> TimeInterval? {
         guard let workLength else { return nil }
         guard count > 1 else { return (workLength.lowerBound + workLength.upperBound) / 2 }
@@ -105,13 +107,13 @@ public struct SessionProfile: Sendable, Codable, Hashable {
         return workLength.lowerBound + (workLength.upperBound - workLength.lowerBound) * position
     }
 
-    /// The wanted work distance in the micro at `index` of `count` in the phase, in meters, moving linearly from
-    /// the lower bound of ``workDistance`` in the first micro to the upper bound in the last; the middle for a
-    /// phase of one micro.
+    /// The wanted work distance at step `index` of `count` steps of a phase's progression, in meters, moving linearly
+    /// from the lower bound of ``workDistance`` at the first step to the upper bound at the last; the middle for a
+    /// progression of one step. ``PlanGenerator`` counts a phase's loading (non-recovery) micros as its steps.
     ///
     /// - Parameters:
-    ///   - index: The micro's position in its phase, 0 for the first. Clamped to `0..<count`.
-    ///   - count: The number of micros in the phase.
+    ///   - index: The step, 0 for the first. Clamped to `0..<count`.
+    ///   - count: The number of steps in the phase.
     /// - Returns: The distance in meters, or `nil` without a ``workDistance``.
     public func progressedWorkDistance(microIndex index: Int, of count: Int) -> Double? {
         guard let workDistance else { return nil }

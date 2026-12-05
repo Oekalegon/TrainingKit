@@ -3,16 +3,19 @@ import Foundation
 /// A repeating build/recovery pattern applied within a mesocycle, so ``CycleLayoutBuilder``
 /// doesn't need every week laid out by hand.
 ///
-/// `microRoles` cycles across the micros of any ``MacroTemplate/MesoBlock`` that isn't `.taper`
-/// or `.race` — e.g. the classic "3:1" pattern (`[.build, .build, .build, .recovery]`) applied to
-/// an 8-micro base block produces `build, build, build, recovery, build, build, build, recovery`
-/// load roles; each micro keeps its block's ``CyclePhase``.
+/// A pattern ending in `.recovery` is the longest meso-cycle ``CycleLayoutBuilder`` splits a
+/// ``MacroTemplate/MesoBlock`` into — e.g. the classic "3:1" pattern
+/// (`[.build, .build, .build, .recovery]`) applied to an 8-micro base block produces two meso-cycles
+/// of `build, build, build, recovery`, and applied to a 6-micro block two of `build, build,
+/// recovery`. A pattern without a final recovery cycles across the whole block instead. Each micro
+/// keeps its block's ``CyclePhase``.
 /// Taper and race blocks are handled specially by the builder instead of cycling this pattern; see
 /// ``CycleLayoutBuilder``.
 public struct MesocycleTemplate: Sendable, Codable, Hashable {
     /// The template's display name, e.g. `"3:1"`.
     public var name: String
-    /// The repeating load-role pattern applied across a block's micros, e.g. `[.build, .build, .build, .recovery]`.
+    /// The load roles of one meso-cycle at its longest, e.g. `[.build, .build, .build, .recovery]`; a pattern
+    /// not ending in `.recovery` repeats across a block instead (see the type's documentation).
     public var microRoles: [MicroLoadRole]
     /// The length of each micro-cycle, in days.
     public var microLengthDays: Int
@@ -25,7 +28,7 @@ public struct MesocycleTemplate: Sendable, Codable, Hashable {
     ///
     /// - Parameters:
     ///   - name: The template's display name.
-    ///   - microRoles: The repeating load-role pattern applied across a block's micros.
+    ///   - microRoles: The load roles of one meso-cycle; see ``microRoles``.
     ///   - microLengthDays: The length of each micro-cycle, in days; defaults to 7.
     ///   - recoveryLoadFraction: A recovery micro's target load relative to the prior micro's peak;
     ///     defaults to 0.6.

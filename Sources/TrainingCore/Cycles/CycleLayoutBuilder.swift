@@ -11,16 +11,39 @@ import Foundation
 ///    `.taper`.
 ///    Taper and race blocks are recognised by the built-in `.taper` and `.race` phases only; a
 ///    paradigm's differently named taper phase is laid out like any other block.
-/// 4. Every micro in any other block cycles through its pattern's `microRoles` (e.g. "3:1"'s
-///    `build, build, build, recovery`), restarting the pattern at each block's boundary. The
-///    pattern is `meso`, unless the block sets its own ``MacroTemplate/MesoBlock/pattern``, so a
-///    single layout can mix e.g. a "2:1" base phase with a "3:1" build phase.
+/// 4. Every other block is split into meso-cycles that each end in recovery, none longer than its
+///    pattern (see below). The pattern is `meso`, unless the block sets its own
+///    ``MacroTemplate/MesoBlock/pattern``, so a single layout can mix e.g. a "2:1" base phase with a
+///    "3:1" build phase.
 /// 5. Filling continues backward through every block in `macro.mesoBlocks` until reaching `from`.
 ///    If `from` falls in the middle of the oldest surviving block, that block (and only that one)
 ///    is trimmed short rather than starting before `from`; if `from` falls so close to the race
 ///    that some of the oldest blocks wouldn't fit at all, they're dropped entirely instead of
 ///    producing a negative- or zero-length cycle — e.g. a race one week away with a multi-month
 ///    macro template still lays out cleanly as just the trimmed taper block plus the race micro.
+///
+/// ## Splitting a block into meso-cycles
+///
+/// A block of `n` micros with a pattern of `p` micros that ends in `.recovery` gets the fewest
+/// meso-cycles that fit, `n / p` rounded up, with lengths as equal as possible, the longer ones
+/// first. A meso shorter than the pattern takes the end of it, so it still ends in recovery. With
+/// "2:1" (B = build, R = recovery):
+///
+/// | micros | meso-cycles |
+/// |---|---|
+/// | 3 | BBR |
+/// | 4 | BR, BR |
+/// | 5 | BBR, BR |
+/// | 6 | BBR, BBR |
+/// | 7 | BBR, BR, BR |
+///
+/// A meso of one micro is a build micro, and goes first, so that the block still ends in recovery
+/// (only a two-micro pattern has these; a one-micro block is a single build micro). `n` counts the
+/// micros left after trimming to `from`.
+///
+/// Taper and race blocks, and blocks whose pattern does not end in `.recovery` (such as
+/// ``MesocycleTemplate/linear``), are one meso-cycle each; the latter cycle the pattern's roles from
+/// the block's start.
 ///
 /// For races besides this one, see ``KeyRaceLayout``.
 ///
@@ -77,7 +100,8 @@ public struct CycleLayoutBuilder: Sendable {
             return []
         }
 
-        return trimmed(micros: microSlots(macro: macro, meso: meso, raceDay: raceDay, calendar: calendar), toStartOn: startDay)
+        let slots = microSlots(macro: macro, meso: meso, startDay: startDay, raceDay: raceDay, calendar: calendar)
+        return trimmed(micros: slots, toStartOn: startDay)
     }
 
     /// Lays out one macrocycle, its mesocycles, and their micro-cycles from `start` through
@@ -91,8 +115,9 @@ public struct CycleLayoutBuilder: Sendable {
     ///   - meso: The default build/recovery pattern; see
     ///     ``microcycles(from:to:macro:meso:athlete:)``.
     ///   - athlete: Supplies the timezone used for all day-granular boundaries.
-    /// - Returns: One macro-level ``TrainingCycle``, one meso-level cycle per surviving
-    ///   ``MacroTemplate/MesoBlock``, and one micro-level cycle per surviving ``Microcycle`` —
+    /// - Returns: One macro-level ``TrainingCycle``, the meso-level cycles of each surviving
+    ///   ``MacroTemplate/MesoBlock`` (see the type's documentation on splitting), and one
+    ///   micro-level cycle per surviving ``Microcycle`` —
     ///   parented micro → meso → macro. Empty under the same conditions as
     ///   ``microcycles(from:to:macro:meso:athlete:)``.
     public func layout(
@@ -108,10 +133,11 @@ public struct CycleLayoutBuilder: Sendable {
         return cycles(from: micros, macro: macro, race: race)
     }
 
-    /// Generates every micro implied by `macro`, working backward from `raceDay`, then returns
-    /// them in chronological order. Each block uses its own ``MacroTemplate/MesoBlock/pattern``
-    /// when set, falling back to `meso` otherwise — so a single layout can mix patterns.
-    private func microSlots(macro: MacroTemplate, meso: MesocycleTemplate, raceDay: Date, calendar: Calendar) -> [Microcycle] {
+    /// Generates the micros implied by `macro`, working backward from `raceDay` until `startDay` is
+    /// reached, then returns them in chronological order. Each block uses its own
+    /// ``MacroTemplate/MesoBlock/pattern`` when set, falling back to `meso` otherwise — so a single
+    /// layout can mix patterns. The oldest micro may start before `startDay`.
+    private func microSlots(macro: MacroTemplate, meso: MesocycleTemplate, startDay: Date, raceDay: Date, calendar: Calendar) -> [Microcycle] {
         var slots: [Microcycle] = []
         var cursorEnd = raceDay
 
@@ -120,32 +146,63 @@ public struct CycleLayoutBuilder: Sendable {
             guard block.microCount > 0 else { continue }
             let pattern = block.pattern ?? meso
 
-            for positionFromBlockEnd in 0..<block.microCount {
-                let positionInBlock = block.microCount - 1 - positionFromBlockEnd
+            // Newest first. Only the micros reaching `startDay` exist, and the meso split counts those.
+            var ranges: [ClosedRange<Date>] = []
+            while ranges.count < block.microCount, cursorEnd >= startDay {
                 let lowerBound = calendar.date(byAdding: .day, value: -(pattern.microLengthDays - 1), to: cursorEnd)!
-                let role = loadRole(forPositionInBlock: positionInBlock, block: block, meso: pattern, isRaceMicro: slots.isEmpty)
-                slots.append(Microcycle(dateRange: lowerBound...cursorEnd, phase: block.phase, loadRole: role, mesoBlockIndex: blockIndex))
+                ranges.append(lowerBound...cursorEnd)
                 cursorEnd = calendar.date(byAdding: .day, value: -pattern.microLengthDays, to: cursorEnd)!
+            }
+            guard !ranges.isEmpty else { break }
+
+            let roles = roles(for: block, pattern: pattern, microCount: ranges.count)
+            for (range, role) in zip(ranges, roles.reversed()) {
+                // The newest micro of all holds race day.
+                slots.append(Microcycle(
+                    dateRange: range, phase: block.phase, loadRole: slots.isEmpty ? .taper : role.loadRole,
+                    mesoBlockIndex: blockIndex, mesoIndex: role.mesoIndex
+                ))
             }
         }
 
         return slots.reversed()
     }
 
-    private func loadRole(forPositionInBlock position: Int, block: MacroTemplate.MesoBlock, meso: MesocycleTemplate, isRaceMicro: Bool) -> MicroLoadRole {
-        guard !isRaceMicro else { return .taper }
-        if block.phase == .taper || block.phase == .race { return .taper }
-        guard !meso.microRoles.isEmpty else { return .build }
-        return meso.microRoles[position % meso.microRoles.count]
+    /// The load role and meso (counted from the block's start) of each of the `microCount` newest
+    /// micros of `block`, oldest first.
+    private func roles(for block: MacroTemplate.MesoBlock, pattern: MesocycleTemplate, microCount: Int) -> [(loadRole: MicroLoadRole, mesoIndex: Int)] {
+        // Positions are counted from the block's full length, so trimming drops the oldest ones.
+        let positions = (block.microCount - microCount)..<block.microCount
+        if block.phase == .taper || block.phase == .race {
+            return positions.map { _ in (.taper, 0) }
+        }
+        let cycle = pattern.microRoles
+        guard cycle.count > 1, cycle.last == .recovery else {
+            return positions.map { (cycle.isEmpty ? .build : cycle[$0 % cycle.count], 0) }
+        }
+        return mesoLengths(microCount: microCount, patternLength: cycle.count).enumerated().flatMap { mesoIndex, length in
+            var roles = Array(cycle.suffix(length))
+            // A meso must load before it recovers; this is what makes a one-micro meso a build micro.
+            if roles.allSatisfy({ $0 == .recovery }) { roles[0] = .build }
+            return roles.map { ($0, mesoIndex) }
+        }
     }
 
-    /// Drops any micro entirely before `startDay`, and clamps the one micro that straddles it —
-    /// the "trim the oldest block" behavior described in the type's documentation.
+    /// The lengths of the fewest meso-cycles of at most `patternLength` micros that hold
+    /// `microCount` micros: as equal as possible, longer ones first, except that when one of them is
+    /// a single micro the shortest go first, so the last meso can end in recovery.
+    private func mesoLengths(microCount: Int, patternLength: Int) -> [Int] {
+        let count = (microCount + patternLength - 1) / patternLength
+        let lengths = (0..<count).map { microCount / count + ($0 < microCount % count ? 1 : 0) }
+        return lengths.last == 1 ? lengths.reversed() : lengths
+    }
+
+    /// Clamps the micro that straddles `startDay` — the "trim the oldest block" behavior described
+    /// in the type's documentation. Micros entirely before `startDay` are never generated.
     private func trimmed(micros: [Microcycle], toStartOn startDay: Date) -> [Microcycle] {
-        micros.compactMap { slot in
-            guard slot.dateRange.upperBound >= startDay else { return nil }
+        micros.map { slot in
             guard slot.dateRange.lowerBound < startDay else { return slot }
-            return Microcycle(dateRange: startDay...slot.dateRange.upperBound, phase: slot.phase, loadRole: slot.loadRole, mesoBlockIndex: slot.mesoBlockIndex)
+            return slot.replacing(dateRange: startDay...slot.dateRange.upperBound)
         }
     }
 
@@ -160,8 +217,9 @@ public struct CycleLayoutBuilder: Sendable {
         var groupIndex = 0
         while groupStart < micros.count {
             let blockIndex = micros[groupStart].mesoBlockIndex
+            let mesoIndex = micros[groupStart].mesoIndex
             var groupEnd = groupStart
-            while groupEnd + 1 < micros.count, micros[groupEnd + 1].mesoBlockIndex == blockIndex {
+            while groupEnd + 1 < micros.count, micros[groupEnd + 1].mesoBlockIndex == blockIndex, micros[groupEnd + 1].mesoIndex == mesoIndex {
                 groupEnd += 1
             }
             let group = micros[groupStart...groupEnd]

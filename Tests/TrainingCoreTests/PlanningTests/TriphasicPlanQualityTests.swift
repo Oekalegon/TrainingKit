@@ -100,7 +100,9 @@ struct TriphasicPlanQualityTests {
 
         let bySeconds = try await PlanGenerator.generate(request(distance: Race.marathonDistanceMeters)).candidate
         #expect(!byDistance.plannedActivities.isEmpty)
-        #expect(byDistance.sessions.map(\.seconds).map { $0.rounded() } == bySeconds.sessions.map(\.seconds).map { $0.rounded() })
+        #expect(byDistance.sessions.count == bySeconds.sessions.count)
+        // Within a second: the conversion to distance and back is not exact in floating point.
+        #expect(zip(byDistance.sessions, bySeconds.sessions).allSatisfy { abs($0.seconds - $1.seconds) < 1 })
     }
 
     @Test("a TRIMP volume is still not supported")
@@ -540,9 +542,28 @@ struct TriphasicPlanQualityTests {
         // Every specific micro has one, and each is a multiple of the grid's step for it: no 5.33 km finish.
         #expect(finishes.count == micros(candidate).filter { $0.phase == .specific }.count, "\(finishes)")
         #expect(finishes.first == first, "\(finishes)")
-        #expect(finishes.last.map { $0 <= last && $0 > first } == true, "\(finishes)")
-        #expect(finishes == finishes.sorted(), "\(finishes)")
+        #expect(finishes.max().map { $0 <= last && $0 > first } == true, "\(finishes)")
+        // It grows over the build micros; a recovery micro holds the finish of the build before it, or less when
+        // its long run has no room for it.
+        let roles = micros(candidate).filter { $0.phase == .specific }.map(\.loadRole)
+        let building = zip(finishes, roles).filter { $0.1 != .recovery }.map(\.0)
+        #expect(building == building.sorted(), "\(finishes)")
+        #expect(zip(finishes.dropFirst(), zip(finishes, roles.dropFirst())).allSatisfy { $1.1 != .recovery || $0 <= $1.0 }, "\(finishes)")
         #expect(finishes.allSatisfy { $0 >= first && $0 <= last && $0.truncatingRemainder(dividingBy: 500) == 0 }, "\(finishes)")
+    }
+
+    @Test("a down week changes no other micro's step in the progression of the work")
+    func downWeekKeepsTheProgression() async throws {
+        var asked = generous(tenDayRequest(distance: Race.marathonDistanceMeters))
+        asked.targetRace.specificPhaseTarget = .pace(secondsPerKilometer: 270)
+        let generator = PlanGenerator(request: asked)
+        let plain = try await generator.candidate(levers: .none, today: monday)
+        let specific = micros(plain).filter { $0.phase == .specific }
+        // The fourth specific micro, a build micro, becomes a recovery micro.
+        #expect(specific[3].loadRole == .build)
+        let down = try await generator.candidate(levers: PlanLevers(downWeeks: [specific[3].dateRange.lowerBound]), today: monday)
+        #expect(Array(finishes(down).prefix(3)) == Array(finishes(plain).prefix(3)), "\(finishes(plain)) \(finishes(down))")
+        #expect(finishes(down)[4] == finishes(plain)[4], "\(finishes(plain)) \(finishes(down))")
     }
 
     @Test("an ultra's long run is not forced into a fast finish at race pace")

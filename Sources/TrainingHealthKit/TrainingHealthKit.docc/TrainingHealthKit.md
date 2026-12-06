@@ -1,6 +1,6 @@
 # ``TrainingHealthKit``
 
-Imports completed activities and heart-rate samples from HealthKit, plus resting heart rate and biological sex.
+Imports completed activities, their heart-rate samples and routes from HealthKit, plus resting heart rate and biological sex.
 
 ## Overview
 
@@ -16,6 +16,12 @@ Imports completed activities and heart-rate samples from HealthKit, plus resting
 
 - ``HealthKitActivityImporter``
 - ``HealthKitImportError``
+
+### Routes
+
+Given a `RouteStore`, ``HealthKitActivityImporter`` reads each workout's `HKWorkoutRoute`, stores it on the device and sets the activity's geographic bounds (MAC-108). For workouts imported before that, run `RouteCatchUp(healthStore:activityStore:routeStore:)`, which reads through ``HealthKitRouteReader``. Both need read access to `HKSeriesType.workoutRoute()`, part of ``HealthKitAuthorization/readTypes``.
+
+- ``HealthKitRouteReader``
 
 ### Athlete
 

@@ -1,9 +1,9 @@
 /// The geographic bounding box an ``Activity`` took place within.
 ///
-/// Deliberately not a route: `TrainingCore` never stores GPS trackpoints (they're large, mostly
-/// used for map display rather than any load/fitness math, and cheaply re-fetchable from the
-/// original source — HealthKit's route API, a FIT file — whenever a map view actually needs
-/// them). This bounding box is enough to answer "roughly where did this happen" without that cost.
+/// Not the route itself: the GPS points are an ``ActivityRoute`` in a ``RouteStore`` (MAC-108),
+/// kept apart because they're large and only needed for maps, never for any load or fitness math.
+/// This box, which ``ActivityRoute/geographicBounds`` computes, is enough to answer "roughly where
+/// did this happen" without loading them.
 public struct GeographicBounds: Sendable, Codable, Hashable {
     /// The southernmost latitude covered, in degrees.
     public var minLatitude: Double

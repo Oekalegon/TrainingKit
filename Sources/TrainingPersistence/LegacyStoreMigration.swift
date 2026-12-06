@@ -29,10 +29,14 @@ enum LegacyStoreMigration {
         case done
     }
 
-    /// The models the unsplit store held, for opening an old file: every current type except the
-    /// preferences record, which didn't exist.
+    /// The models the unsplit store held, for opening an old file: every current type except those
+    /// added since the split (the preferences record, and the route records of MAC-108), so opening
+    /// it adds no tables to the file being kept.
     private static var legacyModelTypes: [any PersistentModel.Type] {
-        TrainingPersistenceContainer.modelTypes.filter { $0 != AthletePreferencesRecord.self }
+        let addedSinceSplit: [any PersistentModel.Type] = [
+            AthletePreferencesRecord.self, ActivityRouteRecord.self, RoutelessActivityRecord.self,
+        ]
+        return TrainingPersistenceContainer.modelTypes.filter { type in !addedSinceSplit.contains { $0 == type } }
     }
 
     private static func stateURL(in directory: URL) -> URL { directory.appending(path: "split-migration-state") }

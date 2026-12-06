@@ -27,3 +27,5 @@ SwiftData models and CloudKit sync that conform to TrainingCore's store protocol
 - ``WorkoutTemplateRecord``
 - ``TrainingCycleRecord``
 - ``AthleteProfileRecord``
+- ``ActivityRouteRecord``
+- ``RoutelessActivityRecord``

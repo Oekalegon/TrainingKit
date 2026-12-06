@@ -7,8 +7,8 @@ extension Activity {
     /// Creates a completed activity from an `HKWorkout` and its heart-rate samples.
     ///
     /// Distance is mapped when the workout reports one, and speed when the caller passes it (MVP2-146);
-    /// elevation, cadence and geographic bounds aren't — those need `HKWorkoutRoute`/`HKSeriesSample`
-    /// parsing, out of scope for the HR-TRIMP import this adapter exists for. `perceivedExertion` is never set here; HealthKit
+    /// elevation and cadence aren't. Geographic bounds come from the workout's route, which
+    /// ``HealthKitActivityImporter`` reads and sets afterwards when it has a `RouteStore` (MAC-108). `perceivedExertion` is never set here; HealthKit
     /// doesn't report an RPE-equivalent, so it stays available for the user to enter by hand.
     ///
     /// - Parameters:

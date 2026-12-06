@@ -38,7 +38,7 @@ struct SplitContainerTests {
 
         for healthModel in [
             "ActivityRecord", "DeletedActivitySourceRecord", "ActivityJoinRecord", "AthleteProfileRecord",
-            "FitnessMetricsRecord", "FitnessMetricsCacheStateRecord",
+            "FitnessMetricsRecord", "FitnessMetricsCacheStateRecord", "ActivityRouteRecord", "RoutelessActivityRecord",
         ] {
             #expect(!synced.contains(healthModel), "\(healthModel) would sync to iCloud")
         }

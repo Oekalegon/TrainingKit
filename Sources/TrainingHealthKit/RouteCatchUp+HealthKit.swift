@@ -1,0 +1,23 @@
+import TrainingCore
+
+#if canImport(HealthKit)
+import HealthKit
+
+extension RouteCatchUp {
+    /// A catch-up pass that reads routes from HealthKit (MAC-108): the entry point for reading the
+    /// routes of workouts imported before routes were.
+    ///
+    /// - Parameters:
+    ///   - healthStore: The health store to read from, with read access to
+    ///     `HKSeriesType.workoutRoute()` requested (see ``HealthKitAuthorization``).
+    ///   - activityStore: Where the imported activities are.
+    ///   - routeStore: Where the routes are kept; local-only (see `RouteStore`).
+    ///   - batchSize: How many routes are read at once; defaults to `8`.
+    public init(healthStore: HKHealthStore, activityStore: any ActivityStore, routeStore: any RouteStore, batchSize: Int = 8) {
+        self.init(
+            activityStore: activityStore, routeStore: routeStore,
+            reader: HealthKitRouteReader(healthStore: healthStore), batchSize: batchSize
+        )
+    }
+}
+#endif

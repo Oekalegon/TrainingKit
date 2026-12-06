@@ -10,9 +10,11 @@ public enum HealthKitAuthorization {
     /// cycling, swimming, rowing), which a workout's steps summarise (MVP2-146), and the speed types
     /// (running, cycling), whose samples draw the pace chart and feed the pace forecasts: without
     /// distance a step has its times and heart rate but no distance or pace, and without speed an
-    /// activity has no pace chart.
+    /// activity has no pace chart; and workout routes (`HKSeriesType.workoutRoute()`, MAC-108), which
+    /// give an activity its route and `GeographicBounds`.
     public static var readTypes: Set<HKObjectType> {
         [
+            HKSeriesType.workoutRoute(),
             HKObjectType.workoutType(),
             HKQuantityType(.heartRate),
             HKQuantityType(.distanceWalkingRunning),

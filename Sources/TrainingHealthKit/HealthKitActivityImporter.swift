@@ -20,6 +20,12 @@ import WorkoutKit
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
 ///   reported workout (added *or* updated — HealthKit reports a modified workout back through the
 ///   same "added" channel) turning into a second row for the same source.
+/// - When `routeStore` is supplied (MAC-108), each workout's `HKWorkoutRoute` is read too (see
+///   ``HealthKitRouteReader``), stored in it under the activity's id, and its bounding box set as
+///   `Activity.geographicBounds`. The route is stored as it is read, rather than returned in the
+///   `ImportResult`, so a full import never holds every route in memory at once. A workout without
+///   a route, or whose route can't be read, keeps the bounds of the route already stored for it, if
+///   any; nothing is stored for it, and `RouteCatchUp` tries again later.
 public struct HealthKitActivityImporter: ActivityImporting {
     /// How many workouts are fetched (heart rate + existing-id lookup) concurrently during
     /// `importActivities(since:)`. See that method's doc comment for why this is bounded rather
@@ -30,6 +36,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
 
     private let healthStore: HKHealthStore
     private let activityStore: (any ActivityStore)?
+    private let routeStore: (any RouteStore)?
 
     /// Creates a HealthKit activity importer.
     ///
@@ -41,10 +48,19 @@ public struct HealthKitActivityImporter: ActivityImporting {
     ///     it rather than adding a duplicate. Pass `nil` only if the caller reconciles ids itself
     ///     before upserting `ImportResult.upserted`.
     ///   - maxConcurrentWorkouts: See this property's own doc comment; defaults to `8`.
-    public init(healthStore: HKHealthStore, activityStore: (any ActivityStore)? = nil, maxConcurrentWorkouts: Int = 8) {
+    ///   - routeStore: Where each imported workout's route is stored (MAC-108); `nil`, the default,
+    ///     reads no routes and leaves `Activity.geographicBounds` unset, as before routes were read.
+    ///     Must be local-only storage: a route is health information.
+    public init(
+        healthStore: HKHealthStore,
+        activityStore: (any ActivityStore)? = nil,
+        maxConcurrentWorkouts: Int = 8,
+        routeStore: (any RouteStore)? = nil
+    ) {
         self.healthStore = healthStore
         self.activityStore = activityStore
         self.maxConcurrentWorkouts = maxConcurrentWorkouts
+        self.routeStore = routeStore
     }
 
     /// See `ActivityImporting.importActivities(since:)`.
@@ -90,14 +106,20 @@ public struct HealthKitActivityImporter: ActivityImporting {
             async let speedTask = self.speedOrEmpty(for: workout)
             async let existingIDTask = self.activityStore?.activity(source: .healthKit(workout.uuid))?.id
             async let scheduledPlanIDTask = self.scheduledPlanID(for: workout)
+            async let routePointsTask = self.routePointsOrNil(for: workout)
             let heartRate = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
+            let routePoints = await routePointsTask
             let existingID = try await existingIDTask
-            return Activity(
+            var activity = Activity(
                 healthKitWorkout: workout, heartRate: heartRate, speed: speed, existingID: existingID,
                 scheduledPlanID: scheduledPlanID
             )
+            if let routeStore = self.routeStore {
+                activity.geographicBounds = try await Self.storeRoute(routePoints, of: activity, in: routeStore)
+            }
+            return activity
         }
 
         let deletedSources = result.deletedObjects.map { ActivitySource.healthKit($0.uuid) }
@@ -121,6 +143,33 @@ public struct HealthKitActivityImporter: ActivityImporting {
             )
             return nil
         }
+    }
+
+    /// The route's points (see ``HealthKitRouteReader/routePoints(for:)``), or `nil` when there is no
+    /// route store to keep them in, the workout has no route, or reading it failed: like
+    /// ``heartRateOrEmpty(for:)``, a failure is logged rather than thrown, so the workout still imports.
+    private func routePointsOrNil(for workout: HKWorkout) async -> [RoutePoint]? {
+        guard routeStore != nil else { return nil }
+        do {
+            return try await HealthKitRouteReader(healthStore: healthStore).routePoints(for: workout)
+        } catch {
+            Logging.importer.error(
+                "route read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public); continuing without its route"
+            )
+            return nil
+        }
+    }
+
+    /// Stores the route read for `activity`, and returns the bounds the activity should carry: the
+    /// new route's, or when none was read, those of the route already stored for it (a re-import
+    /// whose route read failed keeps its bounds).
+    static func storeRoute(_ points: [RoutePoint]?, of activity: Activity, in routeStore: any RouteStore) async throws -> GeographicBounds? {
+        guard let points else {
+            return try await routeStore.route(activityID: activity.id)?.geographicBounds
+        }
+        let route = ActivityRoute(activityID: activity.id, points: points)
+        try await routeStore.saveRoute(route)
+        return route.geographicBounds
     }
 
     /// Like ``heartRateSamples(for:)``, but a failed query is caught and logged rather than thrown,

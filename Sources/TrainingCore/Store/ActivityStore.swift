@@ -46,6 +46,15 @@ public protocol ActivityStore: Sendable {
     /// The activity with this id, if any.
     func activity(id: UUID) async throws -> Activity?
 
+    /// The source of every stored activity, keyed by activity id, with the pieces hidden by a join
+    /// included (MAC-108): what ``RouteCatchUp`` walks to find the activities it can read a route
+    /// for. Unlike ``activities(in:)`` nothing else is decoded, so a store holding years of history
+    /// answers this without building any samples.
+    ///
+    /// The default implementation reads every activity through ``activities(in:)`` and
+    /// ``components(ofJoinedActivity:)``; a store that can read the sources alone overrides it.
+    func activitySources() async throws -> [UUID: ActivitySource]
+
     /// The activities with these ids (hidden join pieces included, like ``activity(id:)``), keyed by
     /// id; ids that aren't in the store are simply absent. One store round trip where a backing
     /// store can do it — an import checks every upserted activity for an existing record, and doing
@@ -131,6 +140,21 @@ extension ActivityStore {
         var result: [UUID: Activity] = [:]
         for id in ids {
             if let activity = try await activity(id: id) { result[id] = activity }
+        }
+        return result
+    }
+}
+
+extension ActivityStore {
+    /// Default ``activitySources()``: every activity ``activities(in:)`` shows over all time, plus
+    /// the pieces of each one that is a join.
+    public func activitySources() async throws -> [UUID: ActivitySource] {
+        var result: [UUID: ActivitySource] = [:]
+        for activity in try await activities(in: Date.distantPast...Date.distantFuture) {
+            result[activity.id] = activity.source
+            for component in try await components(ofJoinedActivity: activity.id) {
+                result[component.id] = component.source
+            }
         }
         return result
     }

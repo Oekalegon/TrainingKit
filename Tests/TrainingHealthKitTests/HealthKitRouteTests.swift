@@ -47,6 +47,13 @@ struct HealthKitRouteTests {
         #expect(HealthKitAuthorization.readTypes.contains(HKSeriesType.workoutRoute()))
     }
 
+    @Test("route access is always checked together with workouts, both of which are requested (MAC-108)")
+    func accessCheckIncludesWorkouts() {
+        #expect(HealthKitRouteReader.accessCheckTypes.contains(HKObjectType.workoutType()))
+        #expect(HealthKitRouteReader.accessCheckTypes.contains(HKSeriesType.workoutRoute()))
+        #expect(HealthKitRouteReader.accessCheckTypes.isSubset(of: HealthKitAuthorization.readTypes))
+    }
+
     @Test("the reader serves HealthKit activities only")
     func readerServesHealthKitOnly() {
         let reader = HealthKitRouteReader(healthStore: HKHealthStore())

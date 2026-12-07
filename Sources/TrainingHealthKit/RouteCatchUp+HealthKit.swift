@@ -12,7 +12,8 @@ extension RouteCatchUp {
     ///
     /// - Parameters:
     ///   - healthStore: The health store to read from, with read access to
-    ///     `HKSeriesType.workoutRoute()` requested (see ``HealthKitAuthorization``).
+    ///     `HKSeriesType.workoutRoute()` and `HKObjectType.workoutType()` requested together (see
+    ///     ``HealthKitAuthorization``).
     ///   - activityStore: Where the imported activities are.
     ///   - routeStore: Where the routes are kept; local-only (see `RouteStore`).
     ///   - batchSize: How many routes are read at once; defaults to `8`.

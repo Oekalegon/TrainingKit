@@ -46,6 +46,19 @@ public protocol ActivityStore: Sendable {
     /// The activity with this id, if any.
     func activity(id: UUID) async throws -> Activity?
 
+    /// The id, source and start of every stored activity, the pieces hidden by a join included
+    /// (MAC-108): what ``RouteCatchUp`` walks to find the activities it can read a route for. Unlike
+    /// ``activities(in:)`` nothing else is decoded, so a store holding years of history answers this
+    /// without building any samples.
+    ///
+    /// The default implementation reads every activity through ``activities(in:)`` and
+    /// ``components(ofJoinedActivity:)``; a store that can read these columns alone overrides it.
+    ///
+    /// - Returns: One entry per stored activity, newest ``ActivitySourceEntry/start`` first (ties in
+    ///   no particular order).
+    /// - Throws: Whatever reading the store throws.
+    func activitySources() async throws -> [ActivitySourceEntry]
+
     /// The activities with these ids (hidden join pieces included, like ``activity(id:)``), keyed by
     /// id; ids that aren't in the store are simply absent. One store round trip where a backing
     /// store can do it — an import checks every upserted activity for an existing record, and doing
@@ -133,6 +146,21 @@ extension ActivityStore {
             if let activity = try await activity(id: id) { result[id] = activity }
         }
         return result
+    }
+}
+
+extension ActivityStore {
+    /// Default ``activitySources()``: every activity ``activities(in:)`` shows over all time, plus
+    /// the pieces of each one that is a join.
+    public func activitySources() async throws -> [ActivitySourceEntry] {
+        var result: [UUID: ActivitySourceEntry] = [:]
+        for activity in try await activities(in: Date.distantPast...Date.distantFuture) {
+            result[activity.id] = ActivitySourceEntry(activity)
+            for component in try await components(ofJoinedActivity: activity.id) {
+                result[component.id] = ActivitySourceEntry(component)
+            }
+        }
+        return result.values.sorted { $0.start > $1.start }
     }
 }
 

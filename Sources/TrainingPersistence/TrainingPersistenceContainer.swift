@@ -21,7 +21,7 @@ public enum TrainingPersistenceContainer {
     /// The models that stay on the device (MVP2-131): everything read from or derived from HealthKit,
     /// since Apple's guideline 5.1.3(ii) forbids storing health information in iCloud. Activities
     /// carry heart-rate samples; the profile carries sex, date of birth and heart-rate settings; the
-    /// fitness metrics are computed from both.
+    /// fitness metrics are computed from both; routes are where the athlete was (MAC-108).
     public static var localModelTypes: [any PersistentModel.Type] {
         [
             ActivityRecord.self,
@@ -30,6 +30,8 @@ public enum TrainingPersistenceContainer {
             AthleteProfileRecord.self,
             FitnessMetricsRecord.self,
             FitnessMetricsCacheStateRecord.self,
+            ActivityRouteRecord.self,
+            RoutelessActivityRecord.self,
         ]
     }
 

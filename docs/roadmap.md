@@ -147,6 +147,12 @@ Show a history of biometrics (RHR, MaxHR, LTHR, and others) over time on the Ath
 
 Allow the user to train and plan by pace or power zones instead of heart-rate zones. Touches zone settings, `TRIMP`/load calculation, `IntensityTarget`, and guardrails — deep enough into the core model that it needs its own scoping session before todos beyond the placeholder exist.
 
+## MAC — Mac planning app
+
+The Mac planning app lives in TrainingApp (design: `TrainingApp/docs/design/mac-app.md`); completed workouts, the athlete profile and routes reach it over a direct iPhone-to-Mac link, never iCloud.
+
+Routes of completed workouts (MAC-108, kit side): `ActivityRoute` (ordered `RoutePoint`s: latitude, longitude, optional altitude, time, optional horizontal accuracy) with `geographicBounds`, and `GeographicBounds(enclosing:)`. A `RouteStore` (save, fetch by activity id, the ids with a route, delete, plus "checked without a route" marks) in `InMemoryStore` and in `SwiftDataStore`'s local-only store (`ActivityRouteRecord`, points in a compact binary payload; `RoutelessActivityRecord`); deleting an activity deletes its route. `StoreSet.routeStore` (optional). `HealthKitActivityImporter(routeStore:)` reads each workout's `HKWorkoutRoute`, stores it and sets `Activity.geographicBounds`; `HealthKitAuthorization.readTypes` includes `HKSeriesType.workoutRoute()`. `RouteCatchUp` reads the routes of activities imported earlier, newest first, through the `ActivityRouteReading` seam (`HealthKitRouteReader`), resumable, limited per pass and safe to repeat; `TrainingModel.catchUpRoutes(using:limit:)` queues it with the imports and shows the new bounds, `TrainingModel.route(activityID:)` reads a route and `TrainingModel.forgetRouteChecks()` asks again after route access changes. A joined activity's bounds follow its pieces'. Routes of deleted workouts are never kept. `ActivityStore.activitySources()` lists every activity's id, source and start without decoding samples. Still to do: sending routes over the direct link and storing them on the Mac (TrainingApp), courses for planned workouts, maps (MVP4-106).
+
 ## MVP 3 — Calibration
 
 **Status: not started.**

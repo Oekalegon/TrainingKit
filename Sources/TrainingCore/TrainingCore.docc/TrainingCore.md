@@ -46,6 +46,15 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``Venue``
 - ``ActivitySource``
 
+### Routes
+
+- ``ActivityRoute``
+- ``RoutePoint``
+- ``RouteStore``
+- ``ActivityRouteReading``
+- ``RouteCatchUp``
+- ``RouteCatchUpResult``
+
 ### Training Load
 
 - ``TrainingLoad``
@@ -140,6 +149,7 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 
 - ``ActivitySummary``
 - ``ActivityListItem``
+- ``ActivitySourceEntry``
 - ``TimeInZone``
 - ``WeeklyStats``
 - ``WeeklyDelta``

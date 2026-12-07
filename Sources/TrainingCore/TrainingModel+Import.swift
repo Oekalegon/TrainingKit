@@ -134,6 +134,13 @@ extension TrainingModel {
         // cleaned up, since the external source has no notion of TrainingKit's own deletes.
         let tombstoned = try await stores.activityStore.tombstonedSources(among: result.upserted.map(\.source))
         let untombstoned = tombstoned.isEmpty ? result.upserted : result.upserted.filter { !tombstoned.contains($0.source) }
+        // An importer may have stored a route for an activity it reported (MAC-108); one that isn't
+        // kept leaves no route behind.
+        if let routeStore = stores.routeStore {
+            for dropped in result.upserted where tombstoned.contains(dropped.source) {
+                try await routeStore.deleteRoute(activityID: dropped.id)
+            }
+        }
 
         // An importer builds each activity fresh, without the athlete's or reconciler's plan link
         // (see ``Activity/linkedPlanID``); carry an existing link over so a re-import of a changed

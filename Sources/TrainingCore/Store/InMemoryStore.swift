@@ -7,7 +7,7 @@ import Foundation
 /// `delete(id:)`) — Swift can't satisfy identically-shaped requirements from different protocols
 /// with different implementations on one conforming type.
 public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, WorkoutTemplateStore, CycleStore,
-    AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore {
+    AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore, RouteStore {
     private var activitiesByID: [UUID: Activity] = [:]
     private var deletedSources: Set<ActivitySource> = []
     /// Joined activity id → its component ids. See ``ActivityStore/saveJoin(_:components:replacing:)``.
@@ -23,6 +23,8 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     private var anchor: ImportAnchor?
     private var cachedMetricsByDay: [Date: FitnessMetrics] = [:]
     private var cacheDirtyWatermark: Date?
+    private var routesByActivityID: [UUID: ActivityRoute] = [:]
+    private var activityIDsWithoutRoute: Set<UUID> = []
 
     /// Creates an empty in-memory store.
     public init() {}
@@ -104,10 +106,17 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         activitiesByID[id]
     }
 
-    /// See ``ActivityStore/deleteActivity(source:)``.
+    /// See ``ActivityStore/activitySources()``.
+    public func activitySources() async throws -> [ActivitySourceEntry] {
+        activitiesByID.values.map(ActivitySourceEntry.init).sorted { $0.start > $1.start }
+    }
+
+    /// See ``ActivityStore/deleteActivity(source:)``. Deletes the activity's route too (see
+    /// ``RouteStore``).
     public func deleteActivity(source: ActivitySource) async throws {
         guard let id = activitiesByID.values.first(where: { $0.source == source })?.id else { return }
         activitiesByID.removeValue(forKey: id)
+        forgetRoute(activityID: id)
         // A piece removed at its origin leaves its joined activity describing a session that no
         // longer exists as recorded, so the join dissolves and the surviving pieces reappear.
         for (joinID, componentIDs) in componentIDsByJoinID where componentIDs.contains(id) {
@@ -116,7 +125,8 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         }
     }
 
-    /// See ``ActivityStore/deleteActivity(id:)``.
+    /// See ``ActivityStore/deleteActivity(id:)``. Deletes the activity's route too (and those of
+    /// the join pieces deleted with it; see ``RouteStore``).
     public func deleteActivity(id: UUID) async throws {
         if let componentIDs = componentIDsByJoinID.removeValue(forKey: id) {
             let stillJoined = Set(componentIDsByJoinID.values.joined())
@@ -128,6 +138,13 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
             deletedSources.insert(activity.source)
         }
         activitiesByID.removeValue(forKey: id)
+        forgetRoute(activityID: id)
+    }
+
+    /// Removes the route of a deleted activity and its "checked without a route" mark.
+    private func forgetRoute(activityID: UUID) {
+        routesByActivityID.removeValue(forKey: activityID)
+        activityIDsWithoutRoute.remove(activityID)
     }
 
     /// See ``ActivityStore/tombstonedSources(among:)``.
@@ -149,6 +166,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
             let sorted = ActivityDeduplication.ordered(group)
             for duplicate in sorted.dropFirst() {
                 activitiesByID.removeValue(forKey: duplicate.id)
+                forgetRoute(activityID: duplicate.id)
                 removed.append(duplicate)
             }
         }
@@ -449,5 +467,43 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         for plan in plansByID.values where plan.planID == id {
             plansByID.removeValue(forKey: plan.id)
         }
+    }
+
+    // MARK: RouteStore
+
+    /// See ``RouteStore/saveRoute(_:)``.
+    public func saveRoute(_ route: ActivityRoute) async throws {
+        routesByActivityID[route.activityID] = route
+        activityIDsWithoutRoute.remove(route.activityID)
+    }
+
+    /// See ``RouteStore/route(activityID:)``.
+    public func route(activityID: UUID) async throws -> ActivityRoute? {
+        routesByActivityID[activityID]
+    }
+
+    /// See ``RouteStore/activityIDsWithRoute()``.
+    public func activityIDsWithRoute() async throws -> Set<UUID> {
+        Set(routesByActivityID.keys)
+    }
+
+    /// See ``RouteStore/deleteRoute(activityID:)``.
+    public func deleteRoute(activityID: UUID) async throws {
+        routesByActivityID.removeValue(forKey: activityID)
+    }
+
+    /// See ``RouteStore/activityIDsCheckedWithoutRoute()``.
+    public func activityIDsCheckedWithoutRoute() async throws -> Set<UUID> {
+        activityIDsWithoutRoute
+    }
+
+    /// See ``RouteStore/markCheckedWithoutRoute(_:)``.
+    public func markCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
+        activityIDsWithoutRoute.formUnion(activityIDs.filter { routesByActivityID[$0] == nil })
+    }
+
+    /// See ``RouteStore/unmarkCheckedWithoutRoute(_:)``.
+    public func unmarkCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
+        activityIDsWithoutRoute.subtract(activityIDs)
     }
 }

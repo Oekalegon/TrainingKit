@@ -138,6 +138,16 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         try fetchActivityRecord(source: source)?.toActivity()
     }
 
+    /// See `ActivityStore/activitySources()`. Reads the id, source and start columns only, never a
+    /// payload. A record whose source key can't be read is left out.
+    public func activitySources() async throws -> [ActivitySourceEntry] {
+        var descriptor = FetchDescriptor<ActivityRecord>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.propertiesToFetch = [\.id, \.sourceKey, \.start]
+        return try modelContext.fetch(descriptor).compactMap { record in
+            ActivitySource(persistenceKey: record.sourceKey).map { ActivitySourceEntry(id: record.id, source: $0, start: record.start) }
+        }
+    }
+
     /// See `ActivityStore/activity(id:)`.
     public func activity(id: UUID) async throws -> Activity? {
         try fetchActivityRecord(id: id)?.toActivity()
@@ -154,7 +164,7 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return result
     }
 
-    /// See `ActivityStore/deleteActivity(source:)`.
+    /// See `ActivityStore/deleteActivity(source:)`. Deletes the activity's route too (see `RouteStore`).
     public func deleteActivity(source: ActivitySource) async throws {
         guard let record = try fetchActivityRecord(source: source) else { return }
         // A piece removed at its origin dissolves any join it belongs to, so the surviving pieces
@@ -164,11 +174,13 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             try deleteJoinRecords(joinID: joinID)
             if let joined = try fetchActivityRecord(id: joinID) { modelContext.delete(joined) }
         }
+        try forgetRoutes(activityIDs: [removedID])
         modelContext.delete(record)
         try modelContext.save()
     }
 
-    /// See `ActivityStore/deleteActivity(id:)`.
+    /// See `ActivityStore/deleteActivity(id:)`. Deletes the activity's route too, and those of the
+    /// join pieces deleted with it (see `RouteStore`).
     public func deleteActivity(id: UUID) async throws {
         guard let record = try fetchActivityRecord(id: id) else { return }
         // Deleting a joined activity deletes its components too (each tombstoned below).
@@ -182,12 +194,14 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
                 if !ActivitySource.keysWithoutNaturalKey.contains(component.sourceKey) {
                     try tombstone(sourceKey: component.sourceKey)
                 }
+                try forgetRoutes(activityIDs: [componentID])
                 modelContext.delete(component)
             }
         }
         if !ActivitySource.keysWithoutNaturalKey.contains(record.sourceKey) {
             try tombstone(sourceKey: record.sourceKey)
         }
+        try forgetRoutes(activityIDs: [id])
         modelContext.delete(record)
         try modelContext.save()
     }
@@ -229,6 +243,8 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         for record in records {
             modelContext.delete(record)
         }
+        try modelContext.delete(model: ActivityRouteRecord.self)
+        try modelContext.delete(model: RoutelessActivityRecord.self)
         try modelContext.save()
         return records.count
     }
@@ -252,6 +268,7 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             let keptID = ActivityDeduplication.ordered(decoded.map(\.activity)).first?.id
             for pair in decoded where pair.activity.id != keptID {
                 removed.append(pair.activity)
+                try forgetRoutes(activityIDs: [pair.activity.id])
                 modelContext.delete(pair.record)
             }
         }

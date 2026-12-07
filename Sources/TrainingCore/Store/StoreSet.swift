@@ -27,6 +27,13 @@ public struct StoreSet: Sendable {
     /// entirely — ``TrainingModel`` recomputes the full daily series from scratch on every
     /// `recompute(asOf:)`, exactly as it did before this store existed.
     public var fitnessMetricsCacheStore: (any FitnessMetricsCacheStore)?
+    /// Storage for the routes of completed activities (MAC-108), kept on the device: what
+    /// ``TrainingModel/route(activityID:)`` reads and ``TrainingModel/catchUpRoutes(using:limit:)``
+    /// fills, and where an import's routes of workouts it doesn't keep (a deleted source) are
+    /// removed from. Give an importer the same store (`HealthKitActivityImporter`'s `routeStore`).
+    /// `nil` means routes aren't kept: ``TrainingModel/route(activityID:)`` returns `nil` and
+    /// ``TrainingModel/catchUpRoutes(using:limit:)`` does nothing.
+    public var routeStore: (any RouteStore)?
 
     /// Creates a store set.
     ///
@@ -45,6 +52,8 @@ public struct StoreSet: Sendable {
     ///     existing caller is unaffected.
     ///   - trainingPlanStore: Storage for training plans; defaults to `nil` (no plans: every planned
     ///     workout and cycle counts), so every existing caller is unaffected.
+    ///   - routeStore: Storage for activity routes; defaults to `nil` (routes aren't kept), so every
+    ///     existing caller is unaffected.
     public init(
         activityStore: any ActivityStore,
         planStore: any PlanStore,
@@ -55,7 +64,8 @@ public struct StoreSet: Sendable {
         fitnessMetricsCacheStore: (any FitnessMetricsCacheStore)? = nil,
         goalStore: (any GoalStore)? = nil,
         templateStore: (any WorkoutTemplateStore)? = nil,
-        trainingPlanStore: (any TrainingPlanStore)? = nil
+        trainingPlanStore: (any TrainingPlanStore)? = nil,
+        routeStore: (any RouteStore)? = nil
     ) {
         self.activityStore = activityStore
         self.planStore = planStore
@@ -67,5 +77,6 @@ public struct StoreSet: Sendable {
         self.goalStore = goalStore
         self.templateStore = templateStore
         self.trainingPlanStore = trainingPlanStore
+        self.routeStore = routeStore
     }
 }

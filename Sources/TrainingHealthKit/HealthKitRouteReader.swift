@@ -24,6 +24,14 @@ public struct HealthKitRouteReader: ActivityRouteReading {
     /// before its route.
     static let routeSettlingInterval: TimeInterval = 60 * 60
 
+    /// The types ``readRoute(activityID:source:)`` asks HealthKit's authorization status for.
+    ///
+    /// Routes are asked about together with workouts: HealthKit raises an Objective-C exception,
+    /// which Swift can't catch and so crashes the app, for a route request without its parent
+    /// workout type (MAC-108). Workouts are always asked for on a device that imports, so
+    /// `.unnecessary` for the pair still means route access was asked for.
+    static let accessCheckTypes: Set<HKObjectType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
+
     private let healthStore: HKHealthStore
     private let now: @Sendable () -> Date
 
@@ -55,13 +63,8 @@ public struct HealthKitRouteReader: ActivityRouteReading {
     /// Throws while route access hasn't been asked for (see the type's discussion).
     public func readRoute(activityID: UUID, source: ActivitySource) async throws -> ActivityRoute? {
         guard case .healthKit(let workoutID) = source else { return nil }
-        // Routes are asked about together with workouts: HealthKit raises an Objective-C exception,
-        // which Swift can't catch and so crashes the app, for a route request without its parent
-        // workout type (MAC-108). Workouts are always asked for on a device that imports, so
-        // `.unnecessary` for the pair still means route access was asked for.
-        let access = try await healthStore.statusForAuthorizationRequest(
-            toShare: [], read: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
-        )
+        // Never routes alone: see `accessCheckTypes` (MAC-108).
+        let access = try await healthStore.statusForAuthorizationRequest(toShare: [], read: Self.accessCheckTypes)
         guard access == .unnecessary else { throw RouteAccessNotRequested() }
         let descriptor = HKSampleQueryDescriptor(
             predicates: [.workout(HKQuery.predicateForObject(with: workoutID))],

@@ -138,16 +138,14 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         try fetchActivityRecord(source: source)?.toActivity()
     }
 
-    /// See `ActivityStore/activitySources()`. Reads the id and source columns only, never a payload.
-    public func activitySources() async throws -> [UUID: ActivitySource] {
-        var descriptor = FetchDescriptor<ActivityRecord>()
-        descriptor.propertiesToFetch = [\.id, \.sourceKey]
-        var result: [UUID: ActivitySource] = [:]
-        for record in try modelContext.fetch(descriptor) {
-            guard let source = ActivitySource(persistenceKey: record.sourceKey) else { continue }
-            result[record.id] = source
+    /// See `ActivityStore/activitySources()`. Reads the id, source and start columns only, never a
+    /// payload. A record whose source key can't be read is left out.
+    public func activitySources() async throws -> [ActivitySourceEntry] {
+        var descriptor = FetchDescriptor<ActivityRecord>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.propertiesToFetch = [\.id, \.sourceKey, \.start]
+        return try modelContext.fetch(descriptor).compactMap { record in
+            ActivitySource(persistenceKey: record.sourceKey).map { ActivitySourceEntry(id: record.id, source: $0, start: record.start) }
         }
-        return result
     }
 
     /// See `ActivityStore/activity(id:)`.

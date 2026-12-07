@@ -42,4 +42,13 @@ public protocol RouteStore: Sendable {
     ///
     /// - Parameter activityIDs: The ``Activity/id``s to mark.
     func markCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws
+
+    /// Removes the "checked without a route" mark of these activities, so the next
+    /// ``RouteCatchUp`` pass asks their source again. Ids without a mark are ignored.
+    ///
+    /// ``RouteCatchUp/forgetChecksWithoutRoute()`` calls it for every mark, for when route access
+    /// may have changed; ``RouteCatchUp/run(limit:)`` calls it for marks whose activity is gone.
+    ///
+    /// - Parameter activityIDs: The ``Activity/id``s to unmark.
+    func unmarkCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws
 }

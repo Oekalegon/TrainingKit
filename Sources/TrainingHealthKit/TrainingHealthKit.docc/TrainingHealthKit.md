@@ -19,7 +19,7 @@ Imports completed activities, their heart-rate samples and routes from HealthKit
 
 ### Routes
 
-Given a `RouteStore`, ``HealthKitActivityImporter`` reads each workout's `HKWorkoutRoute`, stores it on the device and sets the activity's geographic bounds (MAC-108). For workouts imported before that, run `RouteCatchUp(healthStore:activityStore:routeStore:)`, which reads through ``HealthKitRouteReader``. Both need read access to `HKSeriesType.workoutRoute()`, part of ``HealthKitAuthorization/readTypes``.
+Given a `RouteStore`, ``HealthKitActivityImporter`` reads each workout's `HKWorkoutRoute`, stores it on the device and sets the activity's geographic bounds (MAC-108). For workouts imported before that, run `TrainingModel.catchUpRoutes(using:limit:)` with a ``HealthKitRouteReader``, which queues the pass with the imports. Until route access has been asked for, the reader's reads throw, so nothing is marked as having no route; after asking again, call `TrainingModel.forgetRouteChecks()`. Both need read access to `HKSeriesType.workoutRoute()`, part of ``HealthKitAuthorization/readTypes``.
 
 - ``HealthKitRouteReader``
 

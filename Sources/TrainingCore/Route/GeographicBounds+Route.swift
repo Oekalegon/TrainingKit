@@ -27,4 +27,17 @@ extension GeographicBounds {
         guard let bounds else { return nil }
         self = bounds
     }
+
+    /// The smallest box enclosing both this box and `other`.
+    ///
+    /// Longitudes are compared as plain numbers, as in ``init(enclosing:)``.
+    ///
+    /// - Parameter other: The box to include.
+    /// - Returns: The enclosing box.
+    public func union(_ other: GeographicBounds) -> GeographicBounds {
+        GeographicBounds(
+            minLatitude: Swift.min(minLatitude, other.minLatitude), maxLatitude: Swift.max(maxLatitude, other.maxLatitude),
+            minLongitude: Swift.min(minLongitude, other.minLongitude), maxLongitude: Swift.max(maxLongitude, other.maxLongitude)
+        )
+    }
 }

@@ -7,7 +7,7 @@ public struct RouteCatchUpResult: Sendable, Hashable {
     /// How many reads failed; those activities are tried again on the next pass.
     public var failed: Int
     /// How many activities are still to be checked: those beyond the pass's limit, those not
-    /// reached because the pass was cancelled, and the failed ones.
+    /// reached because the pass was cancelled (reads it interrupted included), and the failed ones.
     public var remaining: Int
 
     /// Creates a result.

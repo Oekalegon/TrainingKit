@@ -70,18 +70,33 @@ struct InMemoryRouteStoreTests {
         #expect(try await store.activityIDsCheckedWithoutRoute().isEmpty)
     }
 
-    @Test("activitySources lists every activity, join pieces included")
+    @Test("activitySources lists every activity, join pieces included, newest first")
     func activitySourcesIncludesJoinPieces() async throws {
         let store = InMemoryStore()
-        let first = activity(start: 1_700_000_000), second = activity(start: 1_700_001_000), manual = activity(.manual)
+        let first = activity(start: 1_700_000_000), second = activity(start: 1_700_001_000), manual = activity(.manual, start: 1_600_000_000)
         try await store.upsert([first, second, manual])
         let joined = Activity.joined(first, second)
         try await store.saveJoin(joined, components: [first.id, second.id], replacing: [])
 
-        let sources = try await store.activitySources()
+        let entries = try await store.activitySources()
 
-        #expect(sources == [
-            first.id: first.source, second.id: second.source, manual.id: .manual, joined.id: joined.source,
+        #expect(Set(entries) == [
+            ActivitySourceEntry(first), ActivitySourceEntry(second), ActivitySourceEntry(manual), ActivitySourceEntry(joined),
         ])
+        #expect(entries.count == 4)
+        #expect(entries.map(\.start) == entries.map(\.start).sorted(by: >))
+        #expect(entries.first?.id == second.id)
+        #expect(entries.last?.id == manual.id)
+    }
+
+    @Test("unmarking removes only the given marks, and ignores ids without one")
+    func unmark() async throws {
+        let store = InMemoryStore()
+        let kept = UUID(), unmarked = UUID()
+        try await store.markCheckedWithoutRoute([kept, unmarked])
+
+        try await store.unmarkCheckedWithoutRoute([unmarked, UUID()])
+
+        #expect(try await store.activityIDsCheckedWithoutRoute() == [kept])
     }
 }

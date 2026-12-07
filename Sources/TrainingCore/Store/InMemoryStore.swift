@@ -107,8 +107,8 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     }
 
     /// See ``ActivityStore/activitySources()``.
-    public func activitySources() async throws -> [UUID: ActivitySource] {
-        activitiesByID.mapValues(\.source)
+    public func activitySources() async throws -> [ActivitySourceEntry] {
+        activitiesByID.values.map(ActivitySourceEntry.init).sorted { $0.start > $1.start }
     }
 
     /// See ``ActivityStore/deleteActivity(source:)``. Deletes the activity's route too (see
@@ -500,5 +500,10 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``RouteStore/markCheckedWithoutRoute(_:)``.
     public func markCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
         activityIDsWithoutRoute.formUnion(activityIDs.filter { routesByActivityID[$0] == nil })
+    }
+
+    /// See ``RouteStore/unmarkCheckedWithoutRoute(_:)``.
+    public func unmarkCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
+        activityIDsWithoutRoute.subtract(activityIDs)
     }
 }

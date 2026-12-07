@@ -4,8 +4,11 @@ import TrainingCore
 import HealthKit
 
 extension RouteCatchUp {
-    /// A catch-up pass that reads routes from HealthKit (MAC-108): the entry point for reading the
-    /// routes of workouts imported before routes were.
+    /// A catch-up pass that reads routes from HealthKit (MAC-108).
+    ///
+    /// An app with a `TrainingModel` runs passes through `TrainingModel.catchUpRoutes(using:limit:)`
+    /// with a ``HealthKitRouteReader`` instead, which queues them with the imports; see
+    /// `RouteCatchUp`.
     ///
     /// - Parameters:
     ///   - healthStore: The health store to read from, with read access to

@@ -27,8 +27,12 @@ public struct StoreSet: Sendable {
     /// entirely — ``TrainingModel`` recomputes the full daily series from scratch on every
     /// `recompute(asOf:)`, exactly as it did before this store existed.
     public var fitnessMetricsCacheStore: (any FitnessMetricsCacheStore)?
-    /// Storage for the routes of completed activities (MAC-108), kept on the device. `nil` means
-    /// routes aren't kept: an import then doesn't read them, and ``RouteCatchUp`` can't run.
+    /// Storage for the routes of completed activities (MAC-108), kept on the device: what
+    /// ``TrainingModel/route(activityID:)`` reads and ``TrainingModel/catchUpRoutes(using:limit:)``
+    /// fills, and where an import's routes of workouts it doesn't keep (a deleted source) are
+    /// removed from. Give an importer the same store (`HealthKitActivityImporter`'s `routeStore`).
+    /// `nil` means routes aren't kept: ``TrainingModel/route(activityID:)`` returns `nil` and
+    /// ``TrainingModel/catchUpRoutes(using:limit:)`` does nothing.
     public var routeStore: (any RouteStore)?
 
     /// Creates a store set.

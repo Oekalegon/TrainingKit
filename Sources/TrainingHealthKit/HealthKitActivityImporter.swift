@@ -25,7 +25,11 @@ import WorkoutKit
 ///   `Activity.geographicBounds`. The route is stored as it is read, rather than returned in the
 ///   `ImportResult`, so a full import never holds every route in memory at once. A workout without
 ///   a route, or whose route can't be read, keeps the bounds of the route already stored for it, if
-///   any; nothing is stored for it, and `RouteCatchUp` tries again later.
+///   any; nothing is stored for it, and `RouteCatchUp` tries again later. A workout the athlete
+///   deleted (a tombstoned source) gets no route, and a failure to store a route doesn't fail the
+///   import. Use the same route store as `StoreSet.routeStore`, so `TrainingModel` can remove the
+///   route of a workout it doesn't keep, and pass `activityStore` too: without it a workout gets a
+///   new id on every import and its route is stored under each one.
 public struct HealthKitActivityImporter: ActivityImporting {
     /// How many workouts are fetched (heart rate + existing-id lookup) concurrently during
     /// `importActivities(since:)`. See that method's doc comment for why this is bounded rather
@@ -117,7 +121,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
                 scheduledPlanID: scheduledPlanID
             )
             if let routeStore = self.routeStore {
-                activity.geographicBounds = try await Self.storeRoute(routePoints, of: activity, in: routeStore)
+                activity.geographicBounds = await self.storeRouteOrKeepBounds(routePoints, of: activity, in: routeStore)
             }
             return activity
         }
@@ -155,6 +159,24 @@ public struct HealthKitActivityImporter: ActivityImporting {
         } catch {
             Logging.importer.error(
                 "route read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public); continuing without its route"
+            )
+            return nil
+        }
+    }
+
+    /// ``storeRoute(_:of:in:)``, except that a workout the athlete deleted (a tombstoned source,
+    /// which `TrainingModel` won't store) gets no route, and a failure is logged rather than thrown,
+    /// like a failed route read: the workout still imports, without bounds, and
+    /// `RouteCatchUp` stores its route later.
+    private func storeRouteOrKeepBounds(_ points: [RoutePoint]?, of activity: Activity, in routeStore: any RouteStore) async -> GeographicBounds? {
+        do {
+            if let activityStore, try await !activityStore.tombstonedSources(among: [activity.source]).isEmpty {
+                return nil
+            }
+            return try await Self.storeRoute(points, of: activity, in: routeStore)
+        } catch {
+            Logging.importer.error(
+                "storing the route of workout \(String(describing: activity.source), privacy: .public) failed: \(String(describing: error), privacy: .public); continuing without it"
             )
             return nil
         }

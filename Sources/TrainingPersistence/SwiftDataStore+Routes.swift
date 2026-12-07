@@ -16,9 +16,21 @@ extension SwiftDataStore: RouteStore {
         try modelContext.save()
     }
 
-    /// See `RouteStore/route(activityID:)`.
+    /// See `RouteStore/route(activityID:)`. A route whose points can't be decoded (damaged, or
+    /// written by a newer version) is logged and deleted, and reads as none, so the next
+    /// `RouteCatchUp` pass reads it from its source again instead of it failing for good.
     public func route(activityID: UUID) async throws -> ActivityRoute? {
-        try fetchRouteRecord(activityID: activityID)?.toRoute()
+        guard let record = try fetchRouteRecord(activityID: activityID) else { return nil }
+        do {
+            return try record.toRoute()
+        } catch let error as RoutePointCoding.DecodingError {
+            Logging.persistence.error(
+                "route of activity \(activityID, privacy: .public) can't be decoded (\(String(describing: error), privacy: .public)); deleting it so it is read again"
+            )
+            modelContext.delete(record)
+            try modelContext.save()
+            return nil
+        }
     }
 
     /// See `RouteStore/activityIDsWithRoute()`. Reads the id column only, never a payload.
@@ -43,10 +55,17 @@ extension SwiftDataStore: RouteStore {
     public func markCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
         guard !activityIDs.isEmpty else { return }
         let skipped = try await activityIDsWithRoute().union(activityIDsCheckedWithoutRoute())
+        // `checkedAt` is for diagnostics only; nothing decides anything on it.
         let now = Date.now
         for id in activityIDs where !skipped.contains(id) {
             modelContext.insert(RoutelessActivityRecord(activityID: id, checkedAt: now))
         }
+        try modelContext.save()
+    }
+
+    /// See `RouteStore/unmarkCheckedWithoutRoute(_:)`.
+    public func unmarkCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
+        try deleteRoutelessMarks(activityIDs: Array(activityIDs))
         try modelContext.save()
     }
 

@@ -69,11 +69,7 @@ extension Activity {
         }
 
         let bounds: GeographicBounds? = switch (first.geographicBounds, second.geographicBounds) {
-        case let (x?, y?):
-            GeographicBounds(
-                minLatitude: min(x.minLatitude, y.minLatitude), maxLatitude: max(x.maxLatitude, y.maxLatitude),
-                minLongitude: min(x.minLongitude, y.minLongitude), maxLongitude: max(x.maxLongitude, y.maxLongitude)
-            )
+        case let (x?, y?): x.union(y)
         case let (x?, nil): x
         case let (nil, y?): y
         case (nil, nil): nil

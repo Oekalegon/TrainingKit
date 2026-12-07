@@ -11,13 +11,19 @@ struct SwiftDataRouteStoreTests {
     }
 
     private func route(for activityID: UUID, latitude: Double = 52, count: Int = 3) -> ActivityRoute {
-        ActivityRoute(activityID: activityID, points: (0..<count).map { index in
-            RoutePoint(
-                latitude: latitude + Double(index) / 1000, longitude: 5.1, altitude: index == 1 ? nil : 2.5,
-                timestamp: Date(timeIntervalSinceReferenceDate: 800_000_000 + Double(index)),
-                horizontalAccuracy: index == 2 ? nil : 4
-            )
-        })
+        // Spelled out step by step: as one `map` closure the expression took the CI runner's compiler
+        // too long to type-check.
+        var points: [RoutePoint] = []
+        for index in 0..<count {
+            let offset: Double = Double(index) / 1000
+            let altitude: Double? = index == 1 ? nil : 2.5
+            let accuracy: Double? = index == 2 ? nil : 4
+            let time = Date(timeIntervalSinceReferenceDate: 800_000_000 + Double(index))
+            points.append(RoutePoint(
+                latitude: latitude + offset, longitude: 5.1, altitude: altitude, timestamp: time, horizontalAccuracy: accuracy
+            ))
+        }
+        return ActivityRoute(activityID: activityID, points: points)
     }
 
     private func activity(_ source: ActivitySource = .healthKit(UUID()), start: Double = 1_700_000_000) -> Activity {
@@ -91,21 +97,78 @@ struct SwiftDataRouteStoreTests {
         #expect(try await store.activityIDsCheckedWithoutRoute().isEmpty)
     }
 
-    @Test("activitySources lists every activity with its source, join pieces included")
+    @Test("activitySources lists every activity with its source and start, join pieces included, newest first")
     func activitySources() async throws {
         let store = try makeStore()
-        let health = activity(), manual = activity(.manual), file = activity(.fitFile(URL(fileURLWithPath: "/tmp/run.fit")))
+        let health = activity(start: 1_600_000_000), manual = activity(.manual, start: 1_650_000_000)
+        let file = activity(.fitFile(URL(fileURLWithPath: "/tmp/run.fit")), start: 1_690_000_000)
         let first = activity(start: 1_700_100_000), second = activity(start: 1_700_101_000)
         try await store.upsert([health, manual, file, first, second])
         let joined = Activity.joined(first, second)
         try await store.saveJoin(joined, components: [first.id, second.id], replacing: [])
 
-        let sources = try await store.activitySources()
+        let entries = try await store.activitySources()
 
-        #expect(sources == [
-            health.id: health.source, manual.id: .manual, file.id: .fitFile(URL(string: "file:///tmp/run.fit")!),
-            first.id: first.source, second.id: second.source, joined.id: joined.source,
+        #expect(Set(entries) == [
+            ActivitySourceEntry(health), ActivitySourceEntry(manual),
+            ActivitySourceEntry(id: file.id, source: .fitFile(URL(string: "file:///tmp/run.fit")!), start: file.start),
+            ActivitySourceEntry(first), ActivitySourceEntry(second), ActivitySourceEntry(joined),
         ])
+        #expect(entries.count == 6)
+        #expect(entries.map(\.start) == entries.map(\.start).sorted(by: >))
+        #expect(entries.last?.id == health.id)
+    }
+
+    @Test("unmarking removes only the given marks, and ignores ids without one")
+    func unmark() async throws {
+        let store = try makeStore()
+        let kept = UUID(), unmarked = UUID()
+        try await store.markCheckedWithoutRoute([kept, unmarked])
+
+        try await store.unmarkCheckedWithoutRoute([unmarked, UUID()])
+
+        #expect(try await store.activityIDsCheckedWithoutRoute() == [kept])
+    }
+
+    @Test("a route that can't be decoded reads as none and is deleted, so it is read again")
+    func damagedPayload() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        let id = UUID()
+        let context = ModelContext(container)
+        context.insert(ActivityRouteRecord(activityID: id, pointCount: 1, payload: Data([9, 9, 9])))
+        try context.save()
+        #expect(try await store.activityIDsWithRoute() == [id])
+
+        #expect(try await store.route(activityID: id) == nil)
+        #expect(try await store.activityIDsWithRoute().isEmpty)
+    }
+
+    @Test("removing duplicates, or every activity, removes their routes and marks")
+    func bulkDeletesForgetRoutes() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        let source = ActivitySource.healthKit(UUID())
+        // Duplicates sharing a source, planted past `upsert` as in the other dedupe tests.
+        let context = ModelContext(container)
+        let first = Activity(source: source, sport: .running, start: Date(timeIntervalSince1970: 1_700_000_000), duration: 1800)
+        let second = Activity(source: source, sport: .running, start: Date(timeIntervalSince1970: 1_700_000_100), duration: 1800)
+        context.insert(try ActivityRecord(activity: first))
+        context.insert(try ActivityRecord(activity: second))
+        try context.save()
+        try await store.saveRoute(route(for: first.id))
+        try await store.saveRoute(route(for: second.id))
+
+        let removed = try await store.deduplicateActivities()
+
+        #expect(removed.count == 1)
+        let keptID = try #require(try await store.activity(source: source)).id
+        #expect(try await store.activityIDsWithRoute() == [keptID])
+
+        try await store.markCheckedWithoutRoute([UUID()])
+        _ = try await store.deleteAllActivities()
+        #expect(try await store.activityIDsWithRoute().isEmpty)
+        #expect(try await store.activityIDsCheckedWithoutRoute().isEmpty)
     }
 
     @Test("routes are written to the local-only store file, not the synced one")

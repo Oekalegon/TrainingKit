@@ -10,6 +10,8 @@ private actor StubRouteReader: ActivityRouteReading {
     var routes: [UUID: [RoutePoint]]
     /// Workouts whose read throws.
     var failing: Set<UUID>
+    /// Workouts whose read throws `CancellationError`, as a read stopped by cancellation does.
+    var cancelled: Set<UUID> = []
     /// Called during each read, before it returns; lets a test change the store mid-pass.
     var onRead: (@Sendable (UUID) async -> Void)?
     private(set) var reads: [UUID] = []
@@ -20,6 +22,7 @@ private actor StubRouteReader: ActivityRouteReading {
     }
 
     func setFailing(_ ids: Set<UUID>) { failing = ids }
+    func setCancelled(_ ids: Set<UUID>) { cancelled = ids }
     func setOnRead(_ handler: @escaping @Sendable (UUID) async -> Void) { onRead = handler }
 
     nonisolated func canReadRoute(for source: ActivitySource) -> Bool {
@@ -31,6 +34,7 @@ private actor StubRouteReader: ActivityRouteReading {
         reads.append(activityID)
         await onRead?(activityID)
         if failing.contains(workoutID) { throw Failure() }
+        if cancelled.contains(workoutID) { throw CancellationError() }
         return routes[workoutID].map { ActivityRoute(activityID: UUID(), points: $0) }
     }
 }
@@ -43,9 +47,9 @@ struct RouteCatchUpTests {
         }
     }
 
-    private func healthActivity() -> (activity: Activity, workoutID: UUID) {
+    private func healthActivity(start: Double = 1_700_000_000) -> (activity: Activity, workoutID: UUID) {
         let workoutID = UUID()
-        return (Activity(source: .healthKit(workoutID), sport: .running, start: Date(timeIntervalSince1970: 1_700_000_000), duration: 1800), workoutID)
+        return (Activity(source: .healthKit(workoutID), sport: .running, start: Date(timeIntervalSince1970: start), duration: 1800), workoutID)
     }
 
     @Test("a route is stored under the activity's id, and the activity gets its bounds")
@@ -182,5 +186,81 @@ struct RouteCatchUpTests {
         #expect(try await store.activity(id: withRoute.id) == nil)
         #expect(try await store.activityIDsWithRoute().isEmpty)
         #expect(try await store.activityIDsCheckedWithoutRoute().isEmpty)
+    }
+
+    @Test("activities are checked newest first")
+    func newestFirst() async throws {
+        let store = InMemoryStore()
+        let old = healthActivity(start: 1_600_000_000), recent = healthActivity(start: 1_700_000_000), middle = healthActivity(start: 1_650_000_000)
+        try await store.upsert([old.activity, recent.activity, middle.activity])
+        let catchUp = RouteCatchUp(activityStore: store, routeStore: store, reader: StubRouteReader())
+
+        #expect(try await catchUp.pendingActivityIDs() == [recent.activity.id, middle.activity.id, old.activity.id])
+    }
+
+    @Test("a pass removes the routes and marks of activities no longer stored, and nothing else")
+    func removesOrphans() async throws {
+        let store = InMemoryStore()
+        let (kept, _) = healthActivity()
+        try await store.upsert([kept])
+        try await store.saveRoute(ActivityRoute(activityID: kept.id, points: points([52])))
+        let orphanRoute = UUID(), orphanMark = UUID()
+        try await store.saveRoute(ActivityRoute(activityID: orphanRoute, points: points([40])))
+        try await store.markCheckedWithoutRoute([orphanMark])
+
+        let result = try await RouteCatchUp(activityStore: store, routeStore: store, reader: StubRouteReader()).run()
+
+        #expect(result == RouteCatchUpResult())
+        #expect(try await store.activityIDsWithRoute() == [kept.id])
+        #expect(try await store.activityIDsCheckedWithoutRoute().isEmpty)
+    }
+
+    @Test("a joined activity's bounds grow to enclose its pieces' new bounds")
+    func widensJoinedBounds() async throws {
+        let store = InMemoryStore()
+        let first = healthActivity(start: 1_700_000_000), second = healthActivity(start: 1_700_001_000)
+        try await store.upsert([first.activity, second.activity])
+        let joined = Activity.joined(first.activity, second.activity)
+        try await store.saveJoin(joined, components: [first.activity.id, second.activity.id], replacing: [])
+        let reader = StubRouteReader(routes: [first.workoutID: points([52, 52.5]), second.workoutID: points([53])])
+
+        try await RouteCatchUp(activityStore: store, routeStore: store, reader: reader).run()
+
+        let bounds = try #require(try await store.activity(id: joined.id)?.geographicBounds)
+        #expect(bounds == GeographicBounds(minLatitude: 52, maxLatitude: 53, minLongitude: 5, maxLongitude: 5))
+        let shown = try await store.activities(in: Date.distantPast...Date.distantFuture)
+        #expect(shown.map(\.id) == [joined.id])
+        #expect(shown.first?.geographicBounds == bounds)
+    }
+
+    @Test("a read stopped by cancellation isn't counted as failed, and is left for the next pass")
+    func interruptedReadIsNotAFailure() async throws {
+        let store = InMemoryStore()
+        let (activity, workoutID) = healthActivity()
+        try await store.upsert([activity])
+        let reader = StubRouteReader(routes: [workoutID: points([52])])
+        await reader.setCancelled([workoutID])
+        let catchUp = RouteCatchUp(activityStore: store, routeStore: store, reader: reader)
+
+        let result = try await catchUp.run()
+
+        #expect(result == RouteCatchUpResult(remaining: 1))
+        #expect(try await catchUp.pendingActivityIDs() == [activity.id])
+    }
+
+    @Test("forgetting the checks lets the next pass ask again about activities marked without a route")
+    func forgetChecks() async throws {
+        let store = InMemoryStore()
+        let (activity, workoutID) = healthActivity()
+        try await store.upsert([activity])
+        let reader = StubRouteReader()
+        let catchUp = RouteCatchUp(activityStore: store, routeStore: store, reader: reader)
+        #expect(try await catchUp.run() == RouteCatchUpResult(checkedWithoutRoute: 1))
+        #expect(try await catchUp.pendingActivityIDs().isEmpty)
+
+        try await catchUp.forgetChecksWithoutRoute()
+        let withAccess = RouteCatchUp(activityStore: store, routeStore: store, reader: StubRouteReader(routes: [workoutID: points([52])]))
+
+        #expect(try await withAccess.run() == RouteCatchUpResult(routesSaved: 1))
     }
 }

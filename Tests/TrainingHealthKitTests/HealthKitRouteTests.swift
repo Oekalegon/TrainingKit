@@ -56,6 +56,18 @@ struct HealthKitRouteTests {
         #expect(!reader.canReadRoute(for: .fitFile(URL(fileURLWithPath: "/tmp/run.fit"))))
     }
 
+    @Test("a workout's missing route counts as settled from exactly an hour after it ended")
+    func settlingBoundary() {
+        let end = time
+        let hour = HealthKitRouteReader.routeSettlingInterval
+
+        #expect(hour == 3600)
+        #expect(!HealthKitRouteReader.isSettled(workoutEnd: end, asOf: end))
+        #expect(!HealthKitRouteReader.isSettled(workoutEnd: end, asOf: end.addingTimeInterval(hour - 1)))
+        #expect(HealthKitRouteReader.isSettled(workoutEnd: end, asOf: end.addingTimeInterval(hour)))
+        #expect(HealthKitRouteReader.isSettled(workoutEnd: end, asOf: end.addingTimeInterval(86_400)))
+    }
+
     @Test("an imported route is stored under the activity's id and gives the bounds")
     func importStoresRoute() async throws {
         let store = InMemoryStore()

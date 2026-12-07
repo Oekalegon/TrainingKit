@@ -66,4 +66,13 @@ struct ActivityRouteTests {
         #expect(point(90, 180, at: 0).hasValidCoordinate)
         #expect(point(-90, -180, at: 0).hasValidCoordinate)
     }
+
+    @Test("the union of two boxes encloses both")
+    func union() {
+        let a = GeographicBounds(minLatitude: 50, maxLatitude: 51, minLongitude: 4, maxLongitude: 5)
+        let b = GeographicBounds(minLatitude: 50.5, maxLatitude: 52, minLongitude: 3, maxLongitude: 4.5)
+
+        #expect(a.union(b) == GeographicBounds(minLatitude: 50, maxLatitude: 52, minLongitude: 3, maxLongitude: 5))
+        #expect(a.union(a) == a)
+    }
 }

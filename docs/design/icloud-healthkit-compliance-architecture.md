@@ -20,7 +20,7 @@ store files (`TrainingPersistenceContainer.make(...)`):
 | Store | File | CloudKit | Models |
 |---|---|---|---|
 | Synced ("default") | `default.store` | `.automatic` (the app's iCloud container) | `PlannedActivityRecord`, `StructuredWorkoutRecord`, `TrainingCycleRecord`, `RaceRecord`, `GoalRecord`, `TrainingPlanRecord`, `WorkoutTemplateRecord`, `AthletePreferencesRecord` |
-| Local ("Local") | `Local.store` | none | `ActivityRecord` (with its heart-rate samples), `DeletedActivitySourceRecord`, `ActivityJoinRecord`, `AthleteProfileRecord`, `FitnessMetricsRecord`, `FitnessMetricsCacheStateRecord`, `ActivityRouteRecord` and `RoutelessActivityRecord` (routes, MAC-108) |
+| Local ("Local") | `Local.store` | none | `ActivityRecord` (with its heart-rate samples), `DeletedActivitySourceRecord`, `ActivityJoinRecord`, `AthleteProfileRecord`, `FitnessMetricsRecord`, `FitnessMetricsCacheStateRecord`, `WorkoutTrackRecord` and `WorkoutTracklessRecord` (routes, MAC-108) |
 
 - **The athlete profile is split.** `AthleteProfileRecord` (local) holds the whole profile and the
   HealthKit import anchor. `AthletePreferencesRecord` (synced) holds only what the athlete types or

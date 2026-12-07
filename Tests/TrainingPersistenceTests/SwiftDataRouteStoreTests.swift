@@ -43,7 +43,7 @@ struct SwiftDataRouteStoreTests {
         #expect(try await store.route(activityID: id) == route(for: id, latitude: 40, count: 5))
         #expect(try await store.route(activityID: UUID()) == nil)
         #expect(try await store.activityIDsWithRoute() == [id])
-        let rows = try ModelContext(container).fetch(FetchDescriptor<ActivityRouteRecord>())
+        let rows = try ModelContext(container).fetch(FetchDescriptor<WorkoutTrackRecord>())
         #expect(rows.count == 1)
         #expect(rows.first?.pointCount == 5)
     }
@@ -71,7 +71,7 @@ struct SwiftDataRouteStoreTests {
         try await store.markCheckedWithoutRoute([withRoute, without, later])
         try await store.markCheckedWithoutRoute([without])
         #expect(try await store.activityIDsCheckedWithoutRoute() == [without, later])
-        #expect(try ModelContext(container).fetch(FetchDescriptor<RoutelessActivityRecord>()).count == 2)
+        #expect(try ModelContext(container).fetch(FetchDescriptor<WorkoutTracklessRecord>()).count == 2)
 
         try await store.saveRoute(route(for: later))
         #expect(try await store.activityIDsCheckedWithoutRoute() == [without])
@@ -136,7 +136,7 @@ struct SwiftDataRouteStoreTests {
         let store = SwiftDataStore(modelContainer: container)
         let id = UUID()
         let context = ModelContext(container)
-        context.insert(ActivityRouteRecord(activityID: id, pointCount: 1, payload: Data([9, 9, 9])))
+        context.insert(WorkoutTrackRecord(activityID: id, pointCount: 1, payload: Data([9, 9, 9])))
         try context.save()
         #expect(try await store.activityIDsWithRoute() == [id])
 
@@ -187,8 +187,8 @@ struct SwiftDataRouteStoreTests {
             "Local", schema: localSchema, url: LegacyStoreMigration.localStoreURL(in: directory), cloudKitDatabase: .none
         )])
         let context = ModelContext(local)
-        #expect(try context.fetch(FetchDescriptor<ActivityRouteRecord>()).map(\.activityID) == [id])
-        #expect(try context.fetch(FetchDescriptor<RoutelessActivityRecord>()).count == 1)
+        #expect(try context.fetch(FetchDescriptor<WorkoutTrackRecord>()).map(\.activityID) == [id])
+        #expect(try context.fetch(FetchDescriptor<WorkoutTracklessRecord>()).count == 1)
     }
 
     @Test("the catch-up pass works against the SwiftData store")

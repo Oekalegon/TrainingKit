@@ -1,7 +1,7 @@
 import Foundation
 import TrainingCore
 
-/// The binary form ``ActivityRouteRecord`` stores a route's points in.
+/// The binary form ``WorkoutTrackRecord`` stores a route's points in.
 ///
 /// A route has a point a second or so, thousands per workout, which as JSON (what
 /// `PersistenceCoding` writes for the other records) costs well over 100 bytes a point. Here every

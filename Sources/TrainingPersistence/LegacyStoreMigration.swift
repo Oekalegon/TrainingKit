@@ -34,7 +34,7 @@ enum LegacyStoreMigration {
     /// it adds no tables to the file being kept.
     private static var legacyModelTypes: [any PersistentModel.Type] {
         let addedSinceSplit: [any PersistentModel.Type] = [
-            AthletePreferencesRecord.self, ActivityRouteRecord.self, RoutelessActivityRecord.self,
+            AthletePreferencesRecord.self, WorkoutTrackRecord.self, WorkoutTracklessRecord.self,
         ]
         return TrainingPersistenceContainer.modelTypes.filter { type in !addedSinceSplit.contains { $0 == type } }
     }

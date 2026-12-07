@@ -243,8 +243,8 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         for record in records {
             modelContext.delete(record)
         }
-        try modelContext.delete(model: ActivityRouteRecord.self)
-        try modelContext.delete(model: RoutelessActivityRecord.self)
+        try modelContext.delete(model: WorkoutTrackRecord.self)
+        try modelContext.delete(model: WorkoutTracklessRecord.self)
         try modelContext.save()
         return records.count
     }

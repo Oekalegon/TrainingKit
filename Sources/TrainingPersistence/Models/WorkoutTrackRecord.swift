@@ -11,8 +11,13 @@ import TrainingCore
 ///
 /// Every stored property has a default and none is `@Attribute(.unique)`, as for the other records;
 /// ``SwiftDataStore`` keeps one row per activity by looking it up before inserting.
+///
+/// Named "track", not "route" (it was briefly `ActivityRouteRecord`), so
+/// that it sorts after every model that existed before it: Core Data numbers entities alphabetically,
+/// and a new name in the middle renumbers existing entities, which breaks the upgrade of a store whose
+/// CloudKit mirror metadata carries the old numbers. See ``TrainingPersistenceContainer/modelTypes``.
 @Model
-public final class ActivityRouteRecord {
+public final class WorkoutTrackRecord {
     /// The route's `ActivityRoute/activityID`.
     public var activityID: UUID = UUID()
     /// How many points ``payload`` holds, so the count is readable without decoding.
@@ -27,7 +32,7 @@ public final class ActivityRouteRecord {
     }
 }
 
-extension ActivityRouteRecord {
+extension WorkoutTrackRecord {
     /// Creates a record by encoding `route`.
     ///
     /// - Parameter route: The route to persist.

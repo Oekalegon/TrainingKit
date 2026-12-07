@@ -30,14 +30,24 @@ public enum TrainingPersistenceContainer {
             AthleteProfileRecord.self,
             FitnessMetricsRecord.self,
             FitnessMetricsCacheStateRecord.self,
-            ActivityRouteRecord.self,
-            RoutelessActivityRecord.self,
+            WorkoutTrackRecord.self,
+            WorkoutTracklessRecord.self,
         ]
     }
 
     /// Every model type this package persists, for building a `Schema`/`ModelContainer` that
     /// includes all of them together — they share one container since ``SwiftDataStore`` is one
     /// actor over all the store protocols. ``syncedModelTypes`` and ``localModelTypes`` partition it.
+    ///
+    /// **A new model's name must sort after every existing model's name.** Both store files get a
+    /// table for every type here, and Core Data numbers the entities in alphabetical order
+    /// (`Z_PRIMARYKEY.Z_ENT`). A name that sorts into the middle renumbers every entity after it, and
+    /// the upgrade then renumbers the CloudKit mirror's metadata (`ANSCKRECORDMETADATA.ZENTITYID`).
+    /// Synced stores written before the split (MVP2-131) still hold mirror metadata with the old
+    /// numbering, so the renumbered rows collide with them and the store can't be opened
+    /// (`NSCocoaErrorDomain` 134110, a `UNIQUE` constraint failure). Renaming an existing model has the
+    /// same effect. The route models are named ``WorkoutTrackRecord`` and ``WorkoutTracklessRecord``
+    /// for this reason; the tests keep the list of shipped names and fail for a new one in the middle.
     public static var modelTypes: [any PersistentModel.Type] {
         syncedModelTypes + localModelTypes
     }

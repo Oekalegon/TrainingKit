@@ -13,11 +13,11 @@ import HealthKit
 /// `RouteCatchUp/init(healthStore:activityStore:routeStore:batchSize:)`).
 ///
 /// Needs read access to `HKSeriesType.workoutRoute()` and its parent `HKObjectType.workoutType()`,
-/// which ``HealthKitAuthorization/readTypes`` both includes. While that access hasn't been asked for, every read throws, so `RouteCatchUp` doesn't
-/// mark workouts as routeless before the athlete could answer. HealthKit doesn't say whether read
-/// access was *refused*, though: a refused route reads as no route, so call
-/// `RouteCatchUp/forgetChecksWithoutRoute()` (or `TrainingModel.forgetRouteChecks()`) after asking
-/// for access again.
+/// both of which ``HealthKitAuthorization/readTypes`` includes. While that access hasn't been asked
+/// for, every read throws, so `RouteCatchUp` doesn't mark workouts as routeless before the athlete
+/// could answer. HealthKit doesn't say whether read access was *refused*, though: a refused route
+/// reads as no route, so call `RouteCatchUp/forgetChecksWithoutRoute()` (or
+/// `TrainingModel.forgetRouteChecks()`) after asking for access again.
 public struct HealthKitRouteReader: ActivityRouteReading {
     /// How long after a workout ends a missing route still counts as "not saved yet" rather than
     /// "none": the Watch saves the route after the workout itself, so an import can see the workout

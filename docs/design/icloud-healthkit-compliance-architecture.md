@@ -22,6 +22,8 @@ store files (`TrainingPersistenceContainer.make(...)`):
 | Synced ("default") | `default.store` | `.automatic` (the app's iCloud container) | `PlannedActivityRecord`, `StructuredWorkoutRecord`, `TrainingCycleRecord`, `RaceRecord`, `GoalRecord`, `TrainingPlanRecord`, `WorkoutTemplateRecord`, `AthletePreferencesRecord` |
 | Local ("Local") | `Local.store` | none | `ActivityRecord` (with its heart-rate samples), `DeletedActivitySourceRecord`, `ActivityJoinRecord`, `AthleteProfileRecord`, `FitnessMetricsRecord`, `FitnessMetricsCacheStateRecord`, `WorkoutTrackRecord` and `WorkoutTracklessRecord` (routes, MAC-108) |
 
+Adding a model: its name must sort after every existing model's, and an existing model is never renamed, or stores synced before the split fail to upgrade (see `trainingKit-design.md` §4, "Model names only grow at the end").
+
 - **The athlete profile is split.** `AthleteProfileRecord` (local) holds the whole profile and the
   HealthKit import anchor. `AthletePreferencesRecord` (synced) holds only what the athlete types or
   chooses: name, picture, time zone, week start, main sport, the pace history, the HealthKit

@@ -190,6 +190,9 @@ is linked to the plan, `TrainingModel.fieldTestResult(forActivity:)` measures it
 - **Completed:** a skipped step is 0; a time step is recorded over planned time, a distance step recorded over planned distance (time if no distance), at most 1; a recorded open step is 1. Skipped steps lower completed only: they have no judged time, so on target is unchanged.
 - **Heart-rate steps** (zone targets become bpm with the zone settings of the activity's day): the start is ignored until the heart rate first reaches the target, for at most 30 s per zone between the heart rate at the start of the step and the target's zone, and never more than 2 min (2 min when the heart rate at the start is unknown).
 - **Pace steps:** the first 10 s are ignored, then the speed is averaged over the last 10 s and that is judged against the pace range.
+- **Planned time** (the weight of a step in overall `completed`): a time goal as it is; a distance goal paced with the pace model and zone settings of the activity's day; an open step as long as it was recorded.
+- **Pace steps** average the speed over the last 10 s weighted by how long each reading holds, and a speed under `PaceHistory.minimumMovingSpeed` (0.5 m/s) is a stop and is not judged.
+- Each step carries a `judgement` (`judged`, `skipped`, `notTargeted`, `unresolvedTarget`, `noReadings`) so a screen can say why a step has no on-target figure. The calculator is not wired into `TrainingModel`: the caller supplies the activity, its workout and the athlete.
 - A reading holds until the next for at most 30 s; time with no reading is not judged, in or out. Power, effort and missing targets are not judged. The 30 s, 2 min, 10 s and 10 s figures are the ticket's; the 30 s reading hold and the zone-at-start definition of "zone of change" are our choices.
 
 Like the max HR suggestion, the result is offered and applied only when the athlete confirms

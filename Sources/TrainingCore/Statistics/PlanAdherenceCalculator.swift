@@ -48,20 +48,20 @@ public enum PlanAdherenceCalculator {
     public static func score(_ activity: Activity, against workout: StructuredWorkout, athlete: AthleteProfile) -> PlanAdherence? {
         guard let aligned = ActivityStepAligner.align(activity.steps, with: workout) else { return nil }
         let planned = PaceHistory.expandedSteps(of: workout)
-        guard planned.count == aligned.count else { return nil }
 
         let resolved = StepTargetResolver.resolveBPM(workout, on: activity.start, athlete: athlete).workout
         let zoneModel = athlete.heartRateZoneSettings(asOf: activity.start).map { HeartRateZoneModel(settings: $0) }
-        let estimator = WorkoutDurationEstimator()
+        let paceModel = athlete.paceModel(asOf: activity.start)
         let heartRate = activity.heartRate.sorted { $0.time < $1.time }
         let speed = activity.speed.sorted { $0.time < $1.time }
 
         var steps: [PlanAdherence.Step] = []
         for (expanded, recorded) in zip(planned, aligned) {
             let step = resolved.blocks[expanded.position.block].steps[expanded.position.step]
-            let plannedSeconds = max(estimator.duration(for: step, athlete: athlete), 0)
+            let plannedSeconds = plannedSeconds(step, recorded: recorded, paceModel: paceModel, zoneModel: zoneModel)
             var scored: TimeInterval = 0
             var inTarget: TimeInterval = 0
+            var judgement = PlanAdherence.Judgement.judged
             if let recorded {
                 let window = recorded.start...max(recorded.start, recorded.end)
                 switch step.target {
@@ -69,18 +69,40 @@ public enum PlanAdherenceCalculator {
                     (scored, inTarget) = heartRateTime(heartRate, in: window, target: low...high, zoneModel: zoneModel)
                 case .pace(let range):
                     (scored, inTarget) = paceTime(speed, in: window, target: range)
+                case .heartRateZone, .heartRateZoneRange:
+                    judgement = .unresolvedTarget
                 default:
-                    break
+                    judgement = .notTargeted
                 }
+                if judgement == .judged, scored <= 0 { judgement = .noReadings }
+            } else {
+                judgement = .skipped
             }
             steps.append(PlanAdherence.Step(
                 block: expanded.position.block, step: expanded.position.step, repetition: expanded.repetition,
                 kind: step.kind, plannedSeconds: plannedSeconds, recorded: recorded,
                 completed: completed(step, recorded: recorded, plannedSeconds: plannedSeconds),
-                scoredSeconds: scored, secondsInTarget: inTarget
+                scoredSeconds: scored, secondsInTarget: inTarget, judgement: judgement
             ))
         }
         return PlanAdherence(steps: steps)
+    }
+
+    /// The planned seconds of a step, the weight of its ``PlanAdherence/Step/completed``: a time goal as it is, a
+    /// distance goal paced with the pace model and zone settings in force on the activity's day, and an open step
+    /// as long as it was recorded (it has no plan of its own).
+    private static func plannedSeconds(
+        _ step: WorkoutStep, recorded: ActivityStep?, paceModel: PaceModel, zoneModel: HeartRateZoneModel?
+    ) -> TimeInterval {
+        switch step.goal {
+        case .time(let seconds):
+            return max(seconds, 0)
+        case .distance(let meters):
+            let zone = zoneModel?.zone(for: step.target) ?? HeartRateZoneModel.fallbackZone(for: step.target)
+            return max(paceModel.duration(forMeters: meters, atZone: zone), 0)
+        case .open:
+            return max(recorded?.duration ?? WorkoutDurationEstimator().defaultOpenStepDuration, 0)
+        }
     }
 
     private static func completed(_ step: WorkoutStep, recorded: ActivityStep?, plannedSeconds: TimeInterval) -> Double {
@@ -139,29 +161,50 @@ public enum PlanAdherenceCalculator {
     // MARK: Pace
 
     /// The judged seconds and the seconds in `target` (seconds per kilometer) of a pace step.
+    ///
+    /// The speed is averaged over the last ``paceAveragingSeconds``, each reading weighted by how long it holds. Only
+    /// the readings from `paceAveragingSeconds` before the judged part are read, so a long activity costs no more
+    /// than the step. A speed below ``PaceHistory/minimumMovingSpeed`` is a stop and is not judged.
     private static func paceTime(
         _ samples: [SpeedSample], in window: ClosedRange<Date>, target: ClosedRange<Double>
     ) -> (scored: TimeInterval, inTarget: TimeInterval) {
-        let readings = samples.map { (time: $0.time, value: $0.metersPerSecond) }.filter { $0.value.isFinite && $0.value >= 0 }
-        // The speed averaged over the last few seconds, as a reading at each sample time.
-        let averaged: [(time: Date, value: Double)] = readings.enumerated().map { index, reading in
-            let from = reading.time.addingTimeInterval(-paceAveragingSeconds)
-            let recent = readings[...index].filter { $0.time > from }
-            return (reading.time, recent.reduce(0) { $0 + $1.value } / Double(recent.count))
-        }
         let from = window.lowerBound.addingTimeInterval(paceSettleSeconds)
         guard from < window.upperBound else { return (0, 0) }
+        let relevantFrom = from.addingTimeInterval(-paceAveragingSeconds)
+        let readings = samples
+            .filter { $0.time >= relevantFrom && $0.time <= window.upperBound && $0.metersPerSecond.isFinite && $0.metersPerSecond >= 0 }
+            .map { (time: $0.time, value: $0.metersPerSecond) }
+        // How long each reading holds, for weighting; the last one repeats the one before it.
+        let weights: [Double] = readings.indices.map { index in
+            if index + 1 < readings.count { return min(readings[index + 1].time.timeIntervalSince(readings[index].time), maximumReadingGap) }
+            return index > 0 ? min(readings[index].time.timeIntervalSince(readings[index - 1].time), maximumReadingGap) : 1
+        }
+        var averaged: [(time: Date, value: Double)] = []
+        var low = 0
+        for index in readings.indices {
+            let cutoff = readings[index].time.addingTimeInterval(-paceAveragingSeconds)
+            while readings[low].time <= cutoff { low += 1 }
+            var weighted = 0.0
+            var total = 0.0
+            for inner in low...index {
+                weighted += readings[inner].value * weights[inner]
+                total += weights[inner]
+            }
+            averaged.append((readings[index].time, total > 0 ? weighted / total : readings[index].value))
+        }
         return held(averaged, in: from...window.upperBound) { speed in
-            speed > 0 && target.contains(1000 / speed)
+            guard speed >= PaceHistory.minimumMovingSpeed else { return nil }
+            return target.contains(1000 / speed)
         }
     }
 
     // MARK: Shared
 
     /// Each reading holds until the next, for at most ``maximumReadingGap``; the part of that inside `window` is
-    /// judged. Returns the judged seconds and those where `isIn` holds.
+    /// judged. Returns the judged seconds and those where `isIn` holds; `isIn` returns `nil` for a reading that is not
+    /// judged.
     private static func held(
-        _ readings: [(time: Date, value: Double)], in window: ClosedRange<Date>, isIn: (Double) -> Bool
+        _ readings: [(time: Date, value: Double)], in window: ClosedRange<Date>, isIn: (Double) -> Bool?
     ) -> (scored: TimeInterval, inTarget: TimeInterval) {
         var scored: TimeInterval = 0
         var inTarget: TimeInterval = 0
@@ -170,9 +213,10 @@ public enum PlanAdherenceCalculator {
             let end = min(next, reading.time.addingTimeInterval(maximumReadingGap), window.upperBound)
             let start = max(reading.time, window.lowerBound)
             guard end > start else { continue }
+            guard let isInTarget = isIn(reading.value) else { continue }
             let seconds = end.timeIntervalSince(start)
             scored += seconds
-            if isIn(reading.value) { inTarget += seconds }
+            if isInTarget { inTarget += seconds }
         }
         return (scored, inTarget)
     }

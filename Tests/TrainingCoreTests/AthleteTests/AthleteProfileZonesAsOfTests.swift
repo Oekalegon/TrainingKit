@@ -94,4 +94,30 @@ struct AthleteProfileZonesAsOfTests {
         let noThreshold = HeartRateZoneModel(restingHeartRateBPM: 50, maxHeartRateBPM: 190, method: .lactateThreshold)
         #expect(noThreshold.zone(forBPM: 150) == nil)
     }
+
+    @Test("zone(forBPM:) follows each zone method, with a boundary belonging to the zone above",
+          arguments: [HeartRateZoneMethod.karvonen, .percentageOfMaxHeartRate, .lactateThreshold])
+    func zoneForBPMPerMethod(method: HeartRateZoneMethod) throws {
+        let model = HeartRateZoneModel(restingHeartRateBPM: 50, maxHeartRateBPM: 190, lactateThresholdHeartRateBPM: 170, method: method)
+        for zone in 1...5 {
+            let range = try #require(model.zoneBPMRange(zone))
+            #expect(model.zone(forBPM: range.lowerBound + 0.001) == zone)
+            if zone > 1 { #expect(model.zone(forBPM: range.lowerBound) == zone) }
+        }
+        #expect(model.zone(forBPM: .nan) == 0)
+    }
+
+    @Test("the entry takes effect from the start of the athlete's own day")
+    func nonUTCDay() {
+        let athlete = AthleteProfile.fixture(timeZoneIdentifier: "Pacific/Auckland")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Pacific/Auckland")!
+        let changeDay = calendar.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 15))!
+        let updated = athlete.recordingHeartRateSettings(settings(on: changeDay, max: 180))
+        let before = calendar.date(from: DateComponents(year: 2026, month: 6, day: 9, hour: 23))!
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 1))!
+
+        #expect(updated.heartRateZoneModel(asOf: before)?.maxHeartRateBPM == 190)
+        #expect(updated.heartRateZoneModel(asOf: morning)?.maxHeartRateBPM == 180)
+    }
 }

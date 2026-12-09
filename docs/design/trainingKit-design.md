@@ -104,7 +104,12 @@ of its day in the athlete's time zone, recording on a day that already has one r
 entry can't be removed. `paceHistory` mirrors `heartRateZoneHistory`: a profile stored with one
 `paceModel` decodes it as an entry effective since the beginning of time, and the current pace model is
 also written under its old key. Planning uses the latest entry (`paceModel`), like
-`currentHeartRateZoneSettings`; `paceModel(asOf:)` gives the one in effect on a date. Changing the
+`currentHeartRateZoneSettings`; `paceModel(asOf:)` gives the one in effect on a date. For showing a past
+activity in the zones it was done in (IOS-122), `heartRateZoneModel(asOf:)` gives the `HeartRateZoneModel` in
+effect on a date (the earliest entry's before the first; `nil` only with no history) and
+`HeartRateZoneModel.zone(forBPM:)` buckets a heart rate like `TimeInZone` (a boundary belongs to the zone above;
+`nil` when the model can't resolve its zones; NaN is zone 0, so a caller drops non-finite samples first and draws
+`nil` in a neutral colour). Changing the
 time zone or week start rebuilds the whole fitness-metrics cache (`TrainingModel.athlete`'s `didSet`).
 
 `HeartRateZoneModel` derives `deltaHRRatio(for bpm:)` from the profile and maps HR zones ↔ ratios so a workout step targeting "Zone 3" can be turned into a TRIMP intensity.

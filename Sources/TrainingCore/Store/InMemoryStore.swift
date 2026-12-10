@@ -54,8 +54,17 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
             componentIDsByJoinID.removeValue(forKey: id)
             activitiesByID.removeValue(forKey: id)
         }
-        activitiesByID[merged.id] = merged
+        activitiesByID[merged.id] = merged.withBestEfforts
         componentIDsByJoinID[merged.id] = components
+    }
+
+    /// See ``ActivityStore/backfillBestEfforts()``.
+    public func backfillBestEfforts() async throws -> Int {
+        let missing = activitiesByID.values.filter { $0.bestEfforts == nil }
+        for activity in missing {
+            activitiesByID[activity.id] = activity.withBestEfforts
+        }
+        return missing.count
     }
 
     /// See ``ActivityStore/joinedActivity(containing:)``.
@@ -88,7 +97,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
             if activity.source.hasNaturalKey, let staleID = idBySource[activity.source], staleID != activity.id {
                 activitiesByID.removeValue(forKey: staleID)
             }
-            activitiesByID[activity.id] = activity
+            activitiesByID[activity.id] = activity.withBestEfforts
             if activity.source.hasNaturalKey {
                 idBySource[activity.source] = activity.id
                 deletedSources.remove(activity.source)

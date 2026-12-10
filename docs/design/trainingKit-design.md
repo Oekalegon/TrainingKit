@@ -270,6 +270,18 @@ HR samples are kept on the activity (not just the resulting load) so a recalcula
 
 An activity carries only its route's box (`Activity.geographicBounds`); the GPS track itself is an `ActivityRoute` (the activity's id and `RoutePoint`s, oldest first: latitude, longitude, altitude when the fix had a valid one, time, horizontal accuracy when known), kept in a separate `RouteStore` and fetched when a map needs it. `GeographicBounds(enclosing:)` skips points that aren't finite or on the globe, and compares longitudes as plain numbers (a route across the 180° meridian gets a box the wrong way round; none is expected). A joined activity's box is the union of its pieces' (`GeographicBounds.union`). Bounds don't affect training load, so setting them recomputes nothing. A route is health information, so it never syncs: it reaches the Mac over the direct iPhone-to-Mac link (TrainingApp).
 
+### Best efforts (IOS-139)
+
+`Activity.bestEfforts` holds, for a run, the fastest stretch of 400 m, 800 m, 1 km, 1 mile, 5 km, 10 km, half marathon and marathon: the distance, the seconds into the activity where it began, and how long it took. `BestEffortCalculator` finds them with a sliding window over the speed stream integrated to distance. Choices:
+
+- **Elapsed time.** A pause adds no distance, and an effort that spans one includes its time, so resting never improves it.
+- **Pause after 15 s** without samples (tighter than the statistics' 60 s): distance filled in across a pause would make efforts too fast. Samples are normally at most 5 s apart.
+- **Speeds are capped at 12 m/s** so a GPS glitch can't make a record.
+- **Running only.** Other sports get an empty list; their distances differ.
+- Distance comes from the speed stream, so it can differ a little from `distanceMeters`: a race of exactly 10 km may have no 10 km effort.
+
+Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a re-import, an edit of the sport and a join all keep them current. `nil` means never worked out (stored before IOS-139); `TrainingModel.backfillBestEfforts()` fills those in through `ActivityStore.backfillBestEfforts()`, which changes nothing else. The app calls it after launch. Personal bests across all activities are not part of this.
+
 ### 2.3 Training load
 
 ```swift
@@ -497,6 +509,7 @@ protocol ActivityStore: Sendable {
     func activities(in range: ClosedRange<Date>) async throws -> [Activity]
     func activityListItems(in range: ClosedRange<Date>) async throws -> [ActivityListItem]   // MVP2-129
     func upsert(_ activities: [Activity]) async throws
+    func backfillBestEfforts() async throws -> Int            // IOS-139
     func activity(sourceID: String) async throws -> Activity?   // dedupe on re-import
 
     // Joined activities (MVP1-80): one session accidentally recorded in pieces.

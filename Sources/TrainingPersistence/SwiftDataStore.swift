@@ -107,7 +107,7 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             tombstonesBySourceKey[tombstone.sourceKey] = tombstone
         }
 
-        for activity in activities {
+        for activity in activities.lazy.map(\.withBestEfforts) {
             let sourceKey = activity.source.persistenceKey
             if !keysWithoutNaturalKey.contains(sourceKey), let stale = recordsBySourceKey[sourceKey], stale.id != activity.id {
                 modelContext.delete(stale)
@@ -131,6 +131,20 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             }
         }
         try modelContext.save()
+    }
+
+    /// See `ActivityStore/backfillBestEfforts()`.
+    ///
+    /// Saves after every hundred rows, so an interrupted run over years of history keeps what it did.
+    public func backfillBestEfforts() async throws -> Int {
+        var count = 0
+        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>()) where try record.lacksBestEfforts() {
+            try record.update(from: record.toActivity().withBestEfforts)
+            count += 1
+            if count.isMultiple(of: 100) { try modelContext.save() }
+        }
+        try modelContext.save()
+        return count
     }
 
     /// See `ActivityStore/activity(source:)`.

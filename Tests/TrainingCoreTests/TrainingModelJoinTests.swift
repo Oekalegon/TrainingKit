@@ -40,8 +40,8 @@ struct TrainingModelJoinTests {
         #expect(model.activities.first?.distanceMeters == 5868)
         #expect(model.activities.first?.duration == 3003)
         // Originals are untouched and still findable, still tied to their sources.
-        #expect(try await store.activity(id: a.id) == a)
-        #expect(try await store.activity(id: b.id) == b)
+        #expect(try await store.activity(id: a.id) == a.withBestEfforts)
+        #expect(try await store.activity(id: b.id) == b.withBestEfforts)
         #expect(try await model.components(ofJoinedActivity: model.activities[0].id).map(\.id) == [a.id, b.id])
         // The fitness series sees the joined session only: no double-counting of the pieces.
         let loadAfter = model.metrics.map(\.load).reduce(0, +)
@@ -155,7 +155,7 @@ struct TrainingModelJoinTests {
         try await model.joinActivities(a.id, UUID(), asOf: day(0))
         try await model.unjoinActivity(id: a.id, asOf: day(0))
 
-        #expect(model.activities == [a])
+        #expect(model.activities == [a.withBestEfforts])
     }
 
     @Test("Joining activities of different sport families throws and changes nothing (MVP1-80)")

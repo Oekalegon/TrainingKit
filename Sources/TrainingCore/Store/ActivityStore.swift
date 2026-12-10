@@ -124,6 +124,15 @@ public protocol ActivityStore: Sendable {
     ///     components must be included in `components`.
     func saveJoin(_ merged: Activity, components: [UUID], replacing replacedJoinIDs: [UUID]) async throws
 
+    /// Works out ``Activity/bestEfforts`` for every stored activity that lacks them, joined pieces
+    /// included, changing nothing else (no tombstones are cleared and nothing is deduplicated).
+    ///
+    /// A write through this store works them out itself, so only activities stored before IOS-139
+    /// need this. A conformer that doesn't persist activities can keep the default, which does nothing.
+    ///
+    /// - Returns: How many activities were updated.
+    func backfillBestEfforts() async throws -> Int
+
     /// The joined activity that `componentID` is a piece of, if any — how an import finds the join a
     /// changed or removed piece belongs to.
     func joinedActivity(containing componentID: UUID) async throws -> Activity?
@@ -135,6 +144,11 @@ public protocol ActivityStore: Sendable {
     /// Undoes a join: removes the joined activity `id` and its link, so its components show up
     /// individually again. A no-op if `id` isn't a joined activity.
     func unjoinActivity(id: UUID) async throws
+}
+
+extension ActivityStore {
+    /// Does nothing; see ``backfillBestEfforts()``.
+    public func backfillBestEfforts() async throws -> Int { 0 }
 }
 
 extension ActivityStore {

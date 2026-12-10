@@ -33,8 +33,8 @@ struct SwiftDataStoreJoinTests {
         try await store.saveJoin(joined, components: [a.id, b.id], replacing: [])
 
         #expect(try await store.activities(in: day(0)...day(1)).map(\.id) == [joined.id])
-        #expect(try await store.activity(id: a.id) == a)
-        #expect(try await store.activity(source: b.source) == b)
+        #expect(try await store.activity(id: a.id) == a.withBestEfforts)
+        #expect(try await store.activity(source: b.source) == b.withBestEfforts)
         #expect(try await store.components(ofJoinedActivity: joined.id).map(\.id) == [a.id, b.id])
         #expect(try await store.components(ofJoinedActivity: a.id).isEmpty)
     }
@@ -202,8 +202,8 @@ struct SwiftDataStoreJoinTests {
 
         try await store.deleteActivity(id: one.id)
 
-        #expect(try await store.activity(id: a.id) == a)
-        #expect(try await store.activity(id: b.id) == b)
+        #expect(try await store.activity(id: a.id) == a.withBestEfforts)
+        #expect(try await store.activity(id: b.id) == b.withBestEfforts)
         #expect(try await store.tombstonedSources(among: [a.source, b.source]).isEmpty)
         #expect(try await store.activities(in: day(0)...day(1)).map(\.id) == [two.id])
     }

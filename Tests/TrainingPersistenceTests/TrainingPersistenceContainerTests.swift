@@ -53,7 +53,7 @@ struct TrainingPersistenceContainerTests {
         try TrainingPersistenceContainer.backfillActivityStartIfNeeded(in: container)
 
         let fetched = try await store.activities(in: activity.start...activity.start)
-        #expect(fetched == [activity])
+        #expect(fetched == [activity.withBestEfforts])
     }
 
     @Test("make(cloudKitDatabase: .automatic) doesn't throw even without an iCloud/CloudKit entitlement")

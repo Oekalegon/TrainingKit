@@ -80,7 +80,7 @@ struct RouteCatchUpTests {
         #expect(try await catchUp.run() == RouteCatchUpResult())
 
         #expect(await reader.reads == [activity.id])
-        #expect(try await store.activity(id: activity.id) == activity)
+        #expect(try await store.activity(id: activity.id) == activity.withBestEfforts)
         #expect(try await store.activityIDsCheckedWithoutRoute() == [activity.id])
     }
 

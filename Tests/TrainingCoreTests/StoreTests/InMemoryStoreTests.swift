@@ -18,7 +18,7 @@ struct InMemoryStoreTests {
 
         let fetched = try await store.activities(in: day(0)...day(10))
         #expect(fetched.map(\.id) == [inRange.id])
-        #expect(try await store.activity(id: outOfRange.id) == outOfRange)
+        #expect(try await store.activity(id: outOfRange.id) == outOfRange.withBestEfforts)
     }
 
     @Test("ActivityStore dedupes on source")
@@ -29,7 +29,7 @@ struct InMemoryStoreTests {
 
         try await store.upsert([activity])
 
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
         #expect(try await store.activity(source: .manual) == nil)
     }
 
@@ -50,7 +50,7 @@ struct InMemoryStoreTests {
         let all = try await store.activities(in: day(0)...day(0))
         #expect(all.map(\.id) == [duplicate.id])
         #expect(try await store.activity(id: stale.id) == nil)
-        #expect(try await store.activity(source: source) == duplicate)
+        #expect(try await store.activity(source: source) == duplicate.withBestEfforts)
     }
 
     @Test("ActivityStore upsert dedupes two new activities that share a source within one batch")
@@ -105,7 +105,7 @@ struct InMemoryStoreTests {
         try await store.upsert([activity])
 
         try await store.deleteActivity(source: .healthKit(UUID())) // unrelated source: no-op
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
 
         try await store.deleteActivity(source: source)
         #expect(try await store.activity(source: source) == nil)
@@ -168,7 +168,7 @@ struct InMemoryStoreTests {
         try await store.upsert([activity])
 
         #expect(try await store.tombstonedSources(among: [source]) == [])
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
     }
 
     @Test("ActivityStore deduplicateActivities is a no-op when there are no duplicates")
@@ -186,7 +186,7 @@ struct InMemoryStoreTests {
         let removed = try await store.deduplicateActivities()
 
         #expect(removed.isEmpty)
-        #expect(try await store.activity(id: activity.id) == activity)
+        #expect(try await store.activity(id: activity.id) == activity.withBestEfforts)
     }
 
     @Test("AthleteStore import anchor round-trips and clears to nil")

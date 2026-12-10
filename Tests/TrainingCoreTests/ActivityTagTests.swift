@@ -68,7 +68,7 @@ struct ActivityTagTests {
         let plan = PlannedActivity(workoutID: workout.id, date: start)
 
         func tags(chosen: [ActivityTag]?, link: UUID?) -> [ActivityTag] {
-            model.tags(chosen: chosen, linkedPlanID: link, plans: [plan], workouts: [workout])
+            model.tags(chosen: chosen, linkedPlanID: link, plans: [plan], workouts: [workout], templates: [])
         }
         #expect(tags(chosen: nil, link: plan.id) == [.longRun])
         #expect(tags(chosen: nil, link: nil) == [])
@@ -139,5 +139,32 @@ struct ActivityTagTests {
 
         let linked = Activity(source: .manual, sport: .running, start: start, duration: 1800, linkedPlanID: plan.id)
         #expect(model.tags(for: linked) == [.longRun])
+    }
+
+    @MainActor
+    @Test("a template's tags win over its session type, for workouts already planned too (IOS-148)")
+    func templateTags() throws {
+        let (_, model) = makeModel()
+        var template = WorkoutTemplate(name: "Sunday", sport: .running, parameters: [], blocks: [])
+        let workout = try template.instantiate()
+        let plan = PlannedActivity(workoutID: workout.id, date: start)
+        func tags() -> [ActivityTag] {
+            model.tags(chosen: nil, linkedPlanID: plan.id, plans: [plan], workouts: [workout], templates: [template])
+        }
+        #expect(tags() == [.workout])
+        template.tags = [.longRun]
+        #expect(tags() == [.longRun])
+        template.tags = []
+        #expect(tags().isEmpty)
+    }
+
+    @Test("a template keeps its tags through coding, and reads without them (IOS-148)")
+    func templateCoding() throws {
+        var template = WorkoutTemplate(name: "Sunday", sport: .running, parameters: [], blocks: [])
+        let plain = try JSONDecoder().decode(WorkoutTemplate.self, from: JSONEncoder().encode(template))
+        #expect(plain.tags == nil)
+        template.tags = [.longRun]
+        let tagged = try JSONDecoder().decode(WorkoutTemplate.self, from: JSONEncoder().encode(template))
+        #expect(tagged.tags == [.longRun])
     }
 }

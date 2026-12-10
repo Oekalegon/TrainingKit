@@ -135,15 +135,31 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
 
     /// See `ActivityStore/backfillBestEfforts()`.
     ///
-    /// Saves after every hundred rows, so an interrupted run over years of history keeps what it did.
+    /// Works through the table in batches, saving each and letting other calls in between them, so
+    /// reads aren't held up and an interrupted run keeps what it did. A record that can't be decoded
+    /// is logged and skipped.
     public func backfillBestEfforts() async throws -> Int {
+        var descriptor = FetchDescriptor<ActivityRecord>()
+        descriptor.propertiesToFetch = [\.id]
+        let ids = try modelContext.fetch(descriptor).map(\.id)
+        let batchSize = 25
         var count = 0
-        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>()) where try record.lacksBestEfforts() {
-            try record.update(from: record.toActivity().withBestEfforts)
-            count += 1
-            if count.isMultiple(of: 100) { try modelContext.save() }
+        for first in stride(from: 0, to: ids.count, by: batchSize) {
+            // Fetched again for each batch: a record may have been deleted while another call ran.
+            let batch = Array(ids[first..<min(first + batchSize, ids.count)])
+            let records = try modelContext.fetch(FetchDescriptor<ActivityRecord>(predicate: #Predicate { batch.contains($0.id) }))
+            for record in records {
+                do {
+                    guard try record.lacksBestEfforts() else { continue }
+                    try record.update(from: record.toActivity().withBestEfforts)
+                    count += 1
+                } catch {
+                    Logging.persistence.error("Best efforts: skipped activity \(record.id): \(error)")
+                }
+            }
+            try modelContext.save()
+            await Task.yield()
         }
-        try modelContext.save()
         return count
     }
 

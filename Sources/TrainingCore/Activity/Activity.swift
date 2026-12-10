@@ -66,8 +66,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// The watch's battery charge (0...1) at the end of the workout; see ``batteryStart``.
     public var batteryEnd: Double?
     /// The fastest stretch of each standard distance in this run, shortest distance first; `nil` until
-    /// worked out (activities stored before IOS-139, see ``TrainingModel/backfillBestEfforts()``) and
-    /// empty when there is none. An ``ActivityStore`` works it out on every write, so a value set by
+    /// worked out (activities stored before IOS-139; ``TrainingModel/backfillBestEfforts()`` fills in
+    /// the runs) and empty when there is none. An ``ActivityStore`` works it out on every write, so a value set by
     /// hand is replaced.
     public var bestEfforts: [BestEffort]?
 

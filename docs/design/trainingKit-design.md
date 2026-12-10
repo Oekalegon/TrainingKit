@@ -276,11 +276,12 @@ An activity carries only its route's box (`Activity.geographicBounds`); the GPS 
 
 - **Elapsed time.** A pause adds no distance, and an effort that spans one includes its time, so resting never improves it.
 - **Pause after 15 s** without samples (tighter than the statistics' 60 s): distance filled in across a pause would make efforts too fast. Samples are normally at most 5 s apart.
-- **Speeds are capped at 12 m/s** so a GPS glitch can't make a record.
+- **A stray reading is removed** by taking the median of each sample and its neighbours, and speeds are capped at 12 m/s, so a GPS glitch can't make a record.
+- **Just short counts.** A run no more than 0.5% (or 10 m) short of a distance is an effort over it, with the whole run's time scaled up: integrating the speed loses a few meters at both ends, which would otherwise leave a run of exactly 5 km without a 5 km effort.
 - **Running only.** Other sports get an empty list; their distances differ.
-- Distance comes from the speed stream, so it can differ a little from `distanceMeters`: a race of exactly 10 km may have no 10 km effort.
+- Distance comes from the speed stream, so it can differ a little from `distanceMeters`.
 
-Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a re-import, an edit of the sport and a join all keep them current. `nil` means never worked out (stored before IOS-139); `TrainingModel.backfillBestEfforts()` fills those in through `ActivityStore.backfillBestEfforts()`, which changes nothing else. The app calls it after launch. Personal bests across all activities are not part of this.
+Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a re-import, an edit of the sport and a join all keep them current. `nil` means never worked out (stored before IOS-139); `TrainingModel.backfillBestEfforts()` fills in the runs through `ActivityStore.backfillBestEfforts()`, which changes nothing else, works in batches and skips a record it can't read. The app is to call it after launch (not yet built). Personal bests across all activities are not part of this.
 
 ### 2.3 Training load
 

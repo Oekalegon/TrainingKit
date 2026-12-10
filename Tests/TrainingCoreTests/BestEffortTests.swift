@@ -59,15 +59,13 @@ struct BestEffortTests {
         #expect(effort(.kilometer1, in: activity) == nil)
     }
 
-    @Test("a GPS spike is capped and unusable readings are dropped")
+    @Test("a single stray reading changes nothing, and unusable readings are dropped")
     func spikes() throws {
         var activity = run([(seconds: 400, speed: 3)])
         activity.speed[20] = SpeedSample(time: activity.speed[20].time, metersPerSecond: 80)
         activity.speed[40] = SpeedSample(time: activity.speed[40].time, metersPerSecond: .nan)
         let best = try #require(effort(.meters400, in: activity))
-        // Uncapped, the one spike alone would cover 400 m in 10 s.
-        #expect(best.duration > 115)
-        #expect(best.duration <= 134)
+        #expect(abs(best.duration - 400.0 / 3) < 0.001)
     }
 
     @Test("with noisy speed the window matches an exhaustive search")
@@ -80,7 +78,7 @@ struct BestEffortTests {
         let samples = (0...200).map {
             SpeedSample(time: start.addingTimeInterval(Double($0) * 5), metersPerSecond: 2 + 3 * random())
         }
-        let track = DistanceTrack(speed: samples, gapThresholdSeconds: 15)
+        let track = DistanceTrack(speed: BestEffortCalculator().cleaned(samples), gapThresholdSeconds: 15)
         let activity = Activity(source: .manual, sport: .running, start: start, duration: 1000, speed: samples)
         let best = try #require(effort(.kilometer1, in: activity))
 
@@ -95,6 +93,22 @@ struct BestEffortTests {
         let covered = track.meters(at: start.addingTimeInterval(best.startOffset + best.duration))
             - track.meters(at: start.addingTimeInterval(best.startOffset))
         #expect(abs(covered - 1000) < 0.001)
+    }
+
+    @Test("readings that stay fast for several samples are capped")
+    func cap() throws {
+        let best = try #require(effort(.meters400, in: run([(seconds: 200, speed: 40)])))
+        #expect(abs(best.duration - 400.0 / 12) < 0.001)
+    }
+
+    @Test("a downsampled run of exactly 5 km has a 5 km effort")
+    func exactDistanceDownsampled() throws {
+        let samples = (0...1250).map { SpeedSample(time: start.addingTimeInterval(Double($0)), metersPerSecond: 4) }
+            .downsampled(everySeconds: 5)
+        let activity = Activity(source: .manual, sport: .running, start: start, duration: 1250, speed: samples)
+        let best = try #require(effort(.kilometers5, in: activity))
+        #expect(abs(best.duration - 1250) < 0.5)
+        #expect(effort(.kilometers10, in: activity) == nil)
     }
 
     @Test("only running has best efforts")

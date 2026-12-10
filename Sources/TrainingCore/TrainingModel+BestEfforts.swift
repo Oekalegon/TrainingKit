@@ -2,7 +2,7 @@ import Foundation
 
 /// Best efforts of activities stored before they were worked out (IOS-139).
 extension TrainingModel {
-    /// Works out ``Activity/bestEfforts`` for every stored activity that lacks them, and reloads
+    /// Works out ``Activity/bestEfforts`` for every stored run that lacks them, and reloads
     /// ``activities`` if any did. Call it once the app has launched; later calls find nothing to do
     /// beyond what another device on an older version synced in.
     ///

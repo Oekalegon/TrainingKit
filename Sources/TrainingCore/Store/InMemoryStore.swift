@@ -60,7 +60,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
 
     /// See ``ActivityStore/backfillBestEfforts()``.
     public func backfillBestEfforts() async throws -> Int {
-        let missing = activitiesByID.values.filter { $0.bestEfforts == nil }
+        let missing = activitiesByID.values.filter { $0.sport == .running && $0.bestEfforts == nil }
         for activity in missing {
             activitiesByID[activity.id] = activity.withBestEfforts
         }

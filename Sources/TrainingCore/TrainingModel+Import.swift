@@ -181,6 +181,9 @@ extension TrainingModel {
             }
         }
 
+        // The placeholders to delete once what replaces them is stored.
+        var replaced: [(id: UUID, source: ActivitySource?)] = []
+
         // Placeholders the real workouts replace. One read for the whole batch, not one per activity:
         // a full resync brings in every workout.
         let real = newActivities.filter { !$0.isCalendarImport }
@@ -208,13 +211,7 @@ extension TrainingModel {
                             newActivities[index].takeEntries(from: stored)
                         }
                     }
-                    // A placeholder from a HealthKit workout id is removed by source, which leaves no
-                    // tombstone, so that workout still imports if HealthKit reports it.
-                    if let source = stored?.source, source.hasNaturalKey {
-                        try await stores.activityStore.deleteActivity(source: source)
-                    } else {
-                        try await stores.activityStore.deleteActivity(id: placeholder.id)
-                    }
+                    replaced.append((placeholder.id, stored?.source))
                 }
             }
         }
@@ -222,6 +219,16 @@ extension TrainingModel {
         var refreshedJoinDays: [Date] = []
         if !toUpsert.isEmpty {
             try await stores.activityStore.upsert(toUpsert)
+            // Only now: had the upsert failed, what the athlete entered on a placeholder would be gone with it.
+            // A placeholder from a HealthKit workout id is removed by source, which leaves no tombstone, so that
+            // workout still imports if HealthKit reports it.
+            for placeholder in replaced {
+                if let source = placeholder.source, source.hasNaturalKey {
+                    try await stores.activityStore.deleteActivity(source: source)
+                } else {
+                    try await stores.activityStore.deleteActivity(id: placeholder.id)
+                }
+            }
             // A re-imported piece of a joined session changes what that join should show.
             refreshedJoinDays = try await refreshJoins(containing: toUpsert.map(\.id))
         }
@@ -295,8 +302,15 @@ extension TrainingModel {
 }
 
 private extension Activity {
-    /// Takes the title, notes and tags `other` has, where this activity has none of its own.
+    /// Takes what the athlete entered on `other`: its title, notes, tags and exertion where this activity has none
+    /// of its own, and the sport and venue they chose.
     mutating func takeEntries(from other: Activity) {
+        perceivedExertion = perceivedExertion ?? other.perceivedExertion
+        if other.isSportEdited {
+            sport = other.sport
+            venue = other.venue
+            isSportEdited = true
+        }
         title = title ?? other.title
         notes = notes ?? other.notes
         tags = tags ?? other.tags

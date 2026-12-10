@@ -105,7 +105,7 @@ struct CalendarActivityImportTests {
         _ = try await model.importCalendar(file([ran(sourceID: nil)]), asOf: today)
         let placeholder = try #require(try await store.activityListItems(in: start...start).first)
         try await model.editActivity(
-            id: placeholder.id, sport: .running, venue: nil, title: "Loop", perceivedExertion: nil, notes: "Wet",
+            id: placeholder.id, sport: .running, venue: .outdoor(.trail), title: "Loop", perceivedExertion: 7, notes: "Wet",
             tags: [.race], asOf: today)
 
         let real = ran(sourceID: UUID())
@@ -115,6 +115,9 @@ struct CalendarActivityImportTests {
         #expect(stored.title == "Loop")
         #expect(stored.notes == "Wet")
         #expect(stored.tags == [.race])
+        #expect(stored.perceivedExertion == 7)
+        #expect(stored.venue == .outdoor(.trail))
+        #expect(stored.isSportEdited)
         #expect(try await store.activity(id: placeholder.id) == nil)
     }
 

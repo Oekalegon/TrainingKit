@@ -47,7 +47,8 @@ extension TrainingModel {
     /// Title and notes are trimmed, and empty ones are stored as `nil`. Does nothing if the activity doesn't exist.
     ///
     /// On a joined activity, what is entered stays through a rebuild, but is lost when it is split again; and a
-    /// title, notes or exertion cleared there comes back at the next rebuild if a piece still has one.
+    /// title, notes or exertion cleared there comes back at the next rebuild if a piece still has one. Tags chosen
+    /// there, none included, stay through a rebuild.
     ///
     /// - Parameters:
     ///   - id: The activity to change.
@@ -98,7 +99,8 @@ extension TrainingModel {
     }
 
     /// The tags `activity` shows (IOS-120): the athlete's choice, or else the one its linked planned workout
-    /// gives it. Only plans and workouts that are loaded are looked at; see ``tags(for:)`` on a list item.
+    /// gives it. Only plans and workouts that are loaded are looked at; a list over all dates reads its own and calls
+    /// ``tags(chosen:linkedPlanID:plans:workouts:)``.
     public func tags(for activity: Activity) -> [ActivityTag] {
         tags(chosen: activity.tags, linkedPlanID: activity.linkedPlanID, plans: plans, workouts: workouts)
     }

@@ -34,7 +34,7 @@ public struct ActivityTag: Sendable, Hashable, Codable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let key = Self.key(trimmed)
-        name = ["race", "longRun", "workout", "recovery"].first { Self.key($0) == key } ?? trimmed
+        name = Self.builtIn.first { Self.key($0.name) == key }?.name ?? trimmed
     }
 
     /// The tag a planned workout of this type puts on the activity linked to it: ``workout`` for every planned

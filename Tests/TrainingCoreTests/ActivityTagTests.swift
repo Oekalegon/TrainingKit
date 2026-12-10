@@ -75,4 +75,69 @@ struct ActivityTagTests {
         #expect(tags(chosen: [], link: plan.id) == [])
         #expect(tags(chosen: [.race], link: plan.id) == [.race])
     }
+
+    private struct StubImporter: ActivityImporting {
+        let activities: [Activity]
+        func importActivities(since anchor: ImportAnchor?) async throws -> ImportResult {
+            ImportResult(upserted: activities, deletedSources: [], anchor: nil)
+        }
+    }
+
+    @MainActor
+    private func makeModel() -> (InMemoryStore, TrainingModel) {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store,
+            athleteStore: store)
+        return (store, TrainingModel(stores: stores, athlete: .fixture()))
+    }
+
+    @MainActor
+    @Test("an edit stores each tag once, and a re-import keeps them")
+    func editAndReimport() async throws {
+        let (store, model) = makeModel()
+        let hills = try #require(ActivityTag("Hills"))
+        let imported = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 1800)
+        try await model.importActivities(from: StubImporter(activities: [imported]), asOf: start)
+
+        try await model.editActivity(
+            id: imported.id, sport: .running, venue: nil, title: nil, perceivedExertion: nil, notes: nil,
+            tags: [hills, .race, hills], asOf: start)
+        try await model.importActivities(from: StubImporter(activities: [imported]), asOf: start)
+
+        #expect(try await store.activity(id: imported.id)?.tags == [.race, hills])
+    }
+
+    @MainActor
+    @Test("tags chosen on a joined activity stay through a rebuild")
+    func joinRebuild() async throws {
+        let (store, model) = makeModel()
+        let first = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 1800)
+        let second = Activity(
+            source: .healthKit(UUID()), sport: .running, start: start.addingTimeInterval(2000), duration: 1800)
+        try await model.importActivities(from: StubImporter(activities: [first, second]), asOf: start)
+        let joinedID = try #require(try await model.joinActivities(first.id, second.id, asOf: start))
+        try await model.editActivity(
+            id: joinedID, sport: .running, venue: nil, title: nil, perceivedExertion: nil, notes: nil,
+            tags: [.recovery], asOf: start)
+
+        // A re-imported piece rebuilds the join.
+        try await model.importActivities(from: StubImporter(activities: [first]), asOf: start)
+
+        #expect(try await store.activity(id: joinedID)?.tags == [.recovery])
+    }
+
+    @MainActor
+    @Test("a loaded plan gives its activity the tag")
+    func loadedPlan() async throws {
+        let (_, model) = makeModel()
+        let workout = StructuredWorkout(name: "Long", sport: .running, blocks: [], sessionType: .long)
+        try await model.add(workout, asOf: start)
+        let plan = PlannedActivity(workoutID: workout.id, date: start)
+        try await model.add(plan, asOf: start)
+        try await model.load(in: start...start.addingTimeInterval(86400), asOf: start)
+
+        let linked = Activity(source: .manual, sport: .running, start: start, duration: 1800, linkedPlanID: plan.id)
+        #expect(model.tags(for: linked) == [.longRun])
+    }
 }

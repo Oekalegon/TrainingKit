@@ -99,6 +99,25 @@ struct CalendarActivityImportTests {
         #expect(result.report.rejected.first?.reason == .invalidActivity)
     }
 
+    @Test("what the athlete entered on a placeholder moves to the workout that replaces it (IOS-120)")
+    func replacedPlaceholderKeepsEntries() async throws {
+        let (store, model) = makeModel()
+        _ = try await model.importCalendar(file([ran(sourceID: nil)]), asOf: today)
+        let placeholder = try #require(try await store.activityListItems(in: start...start).first)
+        try await model.editActivity(
+            id: placeholder.id, sport: .running, venue: nil, title: "Loop", perceivedExertion: nil, notes: "Wet",
+            tags: [.race], asOf: today)
+
+        let real = ran(sourceID: UUID())
+        try await model.importActivities(from: StubImporter(activities: [real]), asOf: today)
+
+        let stored = try #require(try await store.activity(id: real.id))
+        #expect(stored.title == "Loop")
+        #expect(stored.notes == "Wet")
+        #expect(stored.tags == [.race])
+        #expect(try await store.activity(id: placeholder.id) == nil)
+    }
+
     @Test("HealthKit's import of the same workout replaces the placeholder in place")
     func healthKitReplacesBySource() async throws {
         let (store, model) = makeModel()

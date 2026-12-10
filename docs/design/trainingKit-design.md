@@ -249,6 +249,9 @@ struct Activity: Identifiable, Sendable, Codable {
                                        // manual link, re-import and join rebuild; unlinking leaves them
     var title: String?                // the athlete's name for it and their notes (IOS-119), saved with
     var notes: String?                // TrainingModel.editActivity; re-imports and join rebuilds keep them
+    var tags: [ActivityTag]?          // chosen by the athlete (IOS-120): race, long run, workout, recovery or own
+                                       // words; nil shows the linked planned workout's (TrainingModel.tags(for:)),
+                                       // empty means all removed
     var start: Date
     var duration: TimeInterval
     var distanceMeters: Double?

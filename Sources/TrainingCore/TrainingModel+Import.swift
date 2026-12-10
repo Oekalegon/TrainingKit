@@ -198,9 +198,19 @@ extension TrainingModel {
                     removed.insert(placeholder.id)
                     deletedStarts.append(placeholder.start)
                     try await releasePlans(heldBy: [placeholder.id])
+                    let stored = try await stores.activityStore.activity(id: placeholder.id)
+                    // What the athlete entered on the placeholder moves to the real workout.
+                    if let stored {
+                        for index in toUpsert.indices where toUpsert[index].id == activity.id {
+                            toUpsert[index].takeEntries(from: stored)
+                        }
+                        for index in newActivities.indices where newActivities[index].id == activity.id {
+                            newActivities[index].takeEntries(from: stored)
+                        }
+                    }
                     // A placeholder from a HealthKit workout id is removed by source, which leaves no
                     // tombstone, so that workout still imports if HealthKit reports it.
-                    if let source = try await stores.activityStore.activity(id: placeholder.id)?.source, source.hasNaturalKey {
+                    if let source = stored?.source, source.hasNaturalKey {
                         try await stores.activityStore.deleteActivity(source: source)
                     } else {
                         try await stores.activityStore.deleteActivity(id: placeholder.id)
@@ -281,5 +291,14 @@ extension TrainingModel {
         } else {
             plans = try await stores.activePlannedActivities(in: range)
         }
+    }
+}
+
+private extension Activity {
+    /// Takes the title, notes and tags `other` has, where this activity has none of its own.
+    mutating func takeEntries(from other: Activity) {
+        title = title ?? other.title
+        notes = notes ?? other.notes
+        tags = tags ?? other.tags
     }
 }

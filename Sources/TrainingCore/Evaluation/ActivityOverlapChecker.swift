@@ -123,6 +123,8 @@ public enum ActivityOverlapChecker {
         if activity.cadence != nil { score += 1 }
         if activity.geographicBounds != nil { score += 1 }
         if activity.perceivedExertion != nil { score += 1 }
+        if activity.title != nil { score += 1 }
+        if activity.notes != nil { score += 1 }
         return score
     }
 

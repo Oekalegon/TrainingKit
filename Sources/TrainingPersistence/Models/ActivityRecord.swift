@@ -69,7 +69,7 @@ extension ActivityRecord {
         return ActivityListItem(
             id: id, sport: fields.sport.sport, venue: fields.venue ?? fields.sport.legacyVenue, start: fields.start, duration: fields.duration,
             distanceMeters: fields.distanceMeters, linkedPlanID: fields.linkedPlanID,
-            isCalendarImport: fields.isCalendarImport ?? false
+            isCalendarImport: fields.isCalendarImport ?? false, title: fields.title
         )
     }
 
@@ -93,6 +93,7 @@ extension ActivityRecord {
         let distanceMeters: Double?
         let linkedPlanID: UUID?
         let isCalendarImport: Bool?
+        let title: String?
     }
 
     /// Replaces this record's `sourceKey`/`start`/`payload` with `activity`'s, leaving `id`

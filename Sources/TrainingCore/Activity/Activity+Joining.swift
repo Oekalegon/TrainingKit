@@ -98,7 +98,9 @@ extension Activity {
             geographicBounds: bounds,
             perceivedExertion: exertion,
             linkedPlanID: first.linkedPlanID ?? second.linkedPlanID,
-            scheduledPlanID: first.scheduledPlanID ?? second.scheduledPlanID
+            scheduledPlanID: first.scheduledPlanID ?? second.scheduledPlanID,
+            title: first.title ?? second.title,
+            notes: [first.notes, second.notes].compactMap(\.self).joined(separator: "\n").nilIfEmpty
         )
     }
 
@@ -119,4 +121,8 @@ extension Activity {
         }
         return result
     }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

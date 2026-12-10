@@ -28,6 +28,8 @@ public struct ActivityListItem: Identifiable, Sendable, Hashable {
     /// Whether the activity is a placeholder made from a calendar export file (MVP2-107); see
     /// ``Activity/isCalendarImport``.
     public var isCalendarImport: Bool
+    /// The athlete's name for the activity, if any (``Activity/title``).
+    public var title: String?
 
     /// Creates a list item.
     ///
@@ -40,9 +42,10 @@ public struct ActivityListItem: Identifiable, Sendable, Hashable {
     ///   - distanceMeters: Total distance in meters, if known.
     ///   - linkedPlanID: The matched plan's id, if any.
     ///   - isCalendarImport: Whether the activity was made from a calendar export file; defaults to `false`.
+    ///   - title: The athlete's name for the activity; defaults to none.
     public init(
         id: UUID, sport: Sport, venue: Venue? = nil, start: Date, duration: TimeInterval,
-        distanceMeters: Double? = nil, linkedPlanID: UUID? = nil, isCalendarImport: Bool = false
+        distanceMeters: Double? = nil, linkedPlanID: UUID? = nil, isCalendarImport: Bool = false, title: String? = nil
     ) {
         self.id = id
         self.sport = sport
@@ -52,6 +55,7 @@ public struct ActivityListItem: Identifiable, Sendable, Hashable {
         self.distanceMeters = distanceMeters
         self.linkedPlanID = linkedPlanID
         self.isCalendarImport = isCalendarImport
+        self.title = title
     }
 
     /// The list item for `activity`.
@@ -61,7 +65,7 @@ public struct ActivityListItem: Identifiable, Sendable, Hashable {
         self.init(
             id: activity.id, sport: activity.sport, venue: activity.venue, start: activity.start, duration: activity.duration,
             distanceMeters: activity.distanceMeters, linkedPlanID: activity.linkedPlanID,
-            isCalendarImport: activity.isCalendarImport
+            isCalendarImport: activity.isCalendarImport, title: activity.title
         )
     }
 }

@@ -111,6 +111,9 @@ public enum ActivityOverlapChecker {
             && a.cadence == b.cadence
             && a.geographicBounds == b.geographicBounds
             && a.perceivedExertion == b.perceivedExertion
+            // The athlete's own words (IOS-119): a copy that has them mustn't be dropped as identical to one that hasn't.
+            && a.title == b.title
+            && a.notes == b.notes
     }
 
     /// How much data `activity` carries — used to pick which of two duplicate activities to keep.

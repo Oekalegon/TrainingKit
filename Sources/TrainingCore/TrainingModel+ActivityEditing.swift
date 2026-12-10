@@ -46,6 +46,9 @@ extension TrainingModel {
     /// does. A changed exertion recomputes the fitness series, since it scores an activity without heart rate.
     /// Title and notes are trimmed, and empty ones are stored as `nil`. Does nothing if the activity doesn't exist.
     ///
+    /// On a joined activity, what is entered stays through a rebuild, but is lost when it is split again; and a
+    /// title, notes or exertion cleared there comes back at the next rebuild if a piece still has one.
+    ///
     /// - Parameters:
     ///   - id: The activity to change.
     ///   - sport: Its sport.

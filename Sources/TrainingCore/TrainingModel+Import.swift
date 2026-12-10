@@ -158,9 +158,10 @@ extension TrainingModel {
                 // And the streams (MVP2-146): a query that failed this run, or one the athlete has since
                 // refused access to, comes back empty, and replacing a recording with nothing would
                 // lose the pace chart, the forecasts' data and the heart-rate zones for good.
-                // What the athlete entered (IOS-119) survives: no source knows the title or notes.
+                // What the athlete entered (IOS-119) survives: no source knows the title, notes or tags.
                 toUpsert[index].title = existing.title ?? toUpsert[index].title
                 toUpsert[index].notes = existing.notes ?? toUpsert[index].notes
+                toUpsert[index].tags = existing.tags ?? toUpsert[index].tags
                 toUpsert[index].perceivedExertion = existing.perceivedExertion ?? toUpsert[index].perceivedExertion
                 // The sport and venue the athlete chose win over the source's.
                 if existing.isSportEdited {

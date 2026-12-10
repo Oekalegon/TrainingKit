@@ -35,7 +35,7 @@ struct ActivityEditingTests {
 
         let edited = try await model.editActivity(
             id: activity.id, sport: .running, venue: .outdoor(nil), title: "  Forest loop ", perceivedExertion: 14,
-            notes: " \n", asOf: start)
+            notes: " \n", tags: nil, asOf: start)
         #expect(edited?.title == "Forest loop")
         #expect(edited?.notes == nil)
         #expect(edited?.perceivedExertion == 10)
@@ -55,7 +55,7 @@ struct ActivityEditingTests {
 
         try await model.editActivity(
             id: activity.id, sport: .walking, venue: .outdoor(nil), title: nil, perceivedExertion: nil, notes: "Slow",
-            asOf: start)
+            tags: nil, asOf: start)
 
         let stored = try #require(try await store.activity(id: activity.id))
         #expect(stored.sport == .walking)

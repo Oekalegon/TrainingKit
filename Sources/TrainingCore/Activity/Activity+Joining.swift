@@ -23,6 +23,7 @@ extension Activity {
     /// - ``batteryStart`` and ``batteryEnd`` are dropped, like the steps: the charge across the gap between
     ///   two pieces isn't the drain of a run.
     /// - ``weather`` is the earlier piece's that has any.
+    /// - ``tags`` are both pieces' together.
     /// - ``sport`` is the longer piece's. ``linkedPlanID`` is the earlier piece's, else the later's:
     ///   if the pieces were reconciled to two different plans, the later piece's plan loses its
     ///   match.
@@ -103,7 +104,10 @@ extension Activity {
             title: first.title ?? second.title,
             notes: [first.notes, second.notes].compactMap(\.self).joined(separator: "\n").nilIfEmpty,
             // The earliest piece that has any; still `nil` (never read) only when no piece was read.
-            weather: [first.weather, second.weather].compactMap(\.self).first { !$0.isEmpty } ?? first.weather ?? second.weather
+            weather: [first.weather, second.weather].compactMap(\.self).first { !$0.isEmpty } ?? first.weather ?? second.weather,
+            // Both pieces' chosen tags; `nil` (follow the plan) only when neither piece has a choice.
+            tags: first.tags == nil && second.tags == nil
+                ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? []))
         )
     }
 

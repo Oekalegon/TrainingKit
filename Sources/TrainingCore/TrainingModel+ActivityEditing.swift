@@ -40,7 +40,7 @@ extension TrainingModel {
     }
 
     /// Saves everything the athlete can change about the activity `id` (IOS-119): sport and venue, title,
-    /// perceived exertion and notes.
+    /// perceived exertion, notes and tags (IOS-120).
     ///
     /// A changed sport or venue marks the activity ``Activity/isSportEdited``, as ``setSport(_:venue:forActivityID:asOf:)``
     /// does. A changed exertion recomputes the fitness series, since it scores an activity without heart rate.
@@ -56,12 +56,13 @@ extension TrainingModel {
     ///   - title: The athlete's name for it, or `nil` for none.
     ///   - perceivedExertion: Borg CR10 rating (1...10), or `nil` for none; other values are clamped.
     ///   - notes: The athlete's notes, or `nil` for none.
+    ///   - tags: Its tags, or `nil` to follow the linked plan.
     ///   - today: Used for the range reloaded when nothing has been loaded yet.
     /// - Returns: The activity as stored, or `nil` if there is none with `id`.
     @discardableResult
     public func editActivity(
         id: UUID, sport: Sport, venue: Venue?, title: String?, perceivedExertion: Int?, notes: String?,
-        asOf today: Date = .now
+        tags: [ActivityTag]?, asOf today: Date = .now
     ) async throws -> Activity? {
         func cleaned(_ text: String?) -> String? {
             let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -78,6 +79,7 @@ extension TrainingModel {
             }
             activity.title = cleaned(title)
             activity.notes = cleaned(notes)
+            activity.tags = tags.map(ActivityTag.normalized)
             activity.perceivedExertion = perceivedExertion.map { min(max($0, 1), 10) }
             stored = activity
             guard activity != original else { return }
@@ -93,5 +95,27 @@ extension TrainingModel {
             }
         }
         return stored
+    }
+
+    /// The tags `activity` shows (IOS-120): the athlete's choice, or else the one its linked planned workout
+    /// gives it. Only plans and workouts that are loaded are looked at; see ``tags(for:)`` on a list item.
+    public func tags(for activity: Activity) -> [ActivityTag] {
+        tags(chosen: activity.tags, linkedPlanID: activity.linkedPlanID, plans: plans, workouts: workouts)
+    }
+
+    /// The tags an activity shows, from plans and workouts the caller read itself, for lists over all dates.
+    ///
+    /// - Parameters:
+    ///   - chosen: The activity's ``Activity/tags``.
+    ///   - linkedPlanID: The plan it is linked to, if any.
+    ///   - plans: The planned activities to look that plan up in.
+    ///   - workouts: The workouts to look the plan's workout up in.
+    public func tags(
+        chosen: [ActivityTag]?, linkedPlanID: UUID?, plans: [PlannedActivity], workouts: [StructuredWorkout]
+    ) -> [ActivityTag] {
+        if let chosen { return chosen }
+        guard let linkedPlanID, let plan = plans.first(where: { $0.id == linkedPlanID }),
+              let workout = workouts.first(where: { $0.id == plan.workoutID }) else { return [] }
+        return [ActivityTag(sessionType: workout.sessionType)]
     }
 }

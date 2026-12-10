@@ -18,6 +18,17 @@ struct SwiftDataStoreTests {
         return SwiftDataStore(modelContainer: container)
     }
 
+    @Test("an activity's tags come back whole and in its list item (IOS-120)")
+    func activityTags() async throws {
+        let store = try makeStore()
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let activity = Activity(source: .manual, sport: .running, start: start, duration: 1800, tags: [.race])
+        try await store.upsert([activity])
+
+        #expect(try await store.activity(id: activity.id)?.tags == [.race])
+        #expect(try await store.activityListItems(in: start...start).first?.tags == [.race])
+    }
+
     @Test("ActivityStore upsert/fetch round-trips and filters by date range")
     func activityStoreRoundTrip() async throws {
         let store = try makeStore()

@@ -31,6 +31,8 @@ struct EntityNumberingTests {
         // MAC-108 fix: listed now, so nothing added later can sort between them and the models before.
         "WorkoutTrackRecord",
         "WorkoutTracklessRecord",
+        // IOS-121
+        "WorkoutWarningDismissalRecord",
     ]
 
     /// The models on athletes' devices before MAC-108. A fixed list: derived from the current models it

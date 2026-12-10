@@ -147,6 +147,14 @@ public protocol ActivityStore: Sendable {
     /// - Returns: How many activities were updated.
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
 
+    /// The overlap warnings the athlete dismissed. A conformer that doesn't persist activities can keep the
+    /// default, which has none.
+    func dismissedOverlaps() async throws -> Set<DismissedOverlap>
+
+    /// Remembers a dismissed overlap warning; storing one twice is a no-op. A conformer that doesn't persist
+    /// activities can keep the default, which does nothing.
+    func dismissOverlap(_ overlap: DismissedOverlap) async throws
+
     /// The joined activity that `componentID` is a piece of, if any — how an import finds the join a
     /// changed or removed piece belongs to.
     func joinedActivity(containing componentID: UUID) async throws -> Activity?
@@ -169,6 +177,12 @@ extension ActivityStore {
 
     /// Does nothing; see ``setWeather(_:)``.
     public func setWeather(_ weather: [UUID: Weather]) async throws -> Int { 0 }
+
+    /// None; see ``dismissedOverlaps()``.
+    public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { [] }
+
+    /// Does nothing; see ``dismissOverlap(_:)``.
+    public func dismissOverlap(_ overlap: DismissedOverlap) async throws {}
 }
 
 extension ActivityStore {

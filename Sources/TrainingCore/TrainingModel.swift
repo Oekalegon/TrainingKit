@@ -37,8 +37,17 @@ public final class TrainingModel {
     /// caller re-reading this from a SwiftUI `body` every frame over a very large loaded range
     /// should still consider caching it themselves.
     public var overlapAdvice: [ActivityOverlapAdvice] {
-        ActivityOverlapChecker.findOverlaps(in: activities)
+        let advice = ActivityOverlapChecker.findOverlaps(in: activities)
+        guard !dismissedOverlaps.isEmpty else { return advice }
+        let byID = Dictionary(activities.map { ($0.id, $0) }) { first, _ in first }
+        return advice.filter { pair in
+            guard let first = byID[pair.first], let second = byID[pair.second] else { return true }
+            return !dismissedOverlaps.contains(DismissedOverlap(first, second))
+        }
     }
+    /// The overlap warnings the athlete dismissed (IOS-121), which ``overlapAdvice`` leaves out. Read by
+    /// ``load(in:asOf:)``.
+    public internal(set) var dismissedOverlaps: Set<DismissedOverlap> = []
     /// Whether an ``ActivityImporting`` run (e.g. HealthKit) has ever completed successfully for
     /// this athlete, independent of `activities.isEmpty` — set from ``AthleteStore/importAnchor()``
     /// by ``load(in:asOf:)``, and never cleared once true by ``importActivities(from:asOf:)``.
@@ -210,6 +219,7 @@ public final class TrainingModel {
     public func load(in range: ClosedRange<Date>, asOf today: Date = .now) async throws {
         await adoptUnassignedIntoActivePlan(asOf: today)
         let newActivities = try await stores.activityStore.activities(in: range)
+        let newDismissedOverlaps = try await stores.activityStore.dismissedOverlaps()
         let newPlans = try await stores.activePlannedActivities(in: range)
         let newWorkouts = try await stores.workoutStore.workouts()
         let newCycles = try await stores.activeCycles(in: range)
@@ -220,6 +230,7 @@ public final class TrainingModel {
         let newHasEverImportedActivities = try await stores.athleteStore.importAnchor() != nil
 
         activities = newActivities
+        dismissedOverlaps = newDismissedOverlaps
         plans = newPlans
         workouts = newWorkouts
         cycles = newCycles

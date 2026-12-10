@@ -9,6 +9,7 @@ import Foundation
 public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, WorkoutTemplateStore, CycleStore,
     AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore, RouteStore {
     private var activitiesByID: [UUID: Activity] = [:]
+    private var dismissed: Set<DismissedOverlap> = []
     private var deletedSources: Set<ActivitySource> = []
     /// Joined activity id → its component ids. See ``ActivityStore/saveJoin(_:components:replacing:)``.
     var componentIDsByJoinID: [UUID: [UUID]] = [:]
@@ -85,6 +86,12 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         }
         return count
     }
+
+    /// See ``ActivityStore/dismissedOverlaps()``.
+    public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { dismissed }
+
+    /// See ``ActivityStore/dismissOverlap(_:)``.
+    public func dismissOverlap(_ overlap: DismissedOverlap) async throws { dismissed.insert(overlap) }
 
     /// See ``ActivityStore/joinedActivity(containing:)``.
     public func joinedActivity(containing componentID: UUID) async throws -> Activity? {

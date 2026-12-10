@@ -37,9 +37,13 @@ extension TrainingModel {
     ///   - firstID: One piece (or joined activity).
     ///   - secondID: The other piece (or joined activity).
     ///   - today: Passed through to ``recompute(asOf:)``.
-    public func joinActivities(_ firstID: UUID, _ secondID: UUID, asOf today: Date = .now) async throws {
-        guard firstID != secondID else { return }
-        try await runQueued { try await self.performJoin(firstID, secondID, asOf: today) }
+    /// - Returns: The joined activity's id, or `nil` when nothing was joined.
+    @discardableResult
+    public func joinActivities(_ firstID: UUID, _ secondID: UUID, asOf today: Date = .now) async throws -> UUID? {
+        guard firstID != secondID else { return nil }
+        var joinedID: UUID?
+        try await runQueued { joinedID = try await self.performJoin(firstID, secondID, asOf: today) }
+        return joinedID
     }
 
     /// Splits the joined activity `id` back into its original pieces.
@@ -60,10 +64,10 @@ extension TrainingModel {
         try await stores.activityStore.components(ofJoinedActivity: id)
     }
 
-    private func performJoin(_ firstID: UUID, _ secondID: UUID, asOf today: Date) async throws {
+    private func performJoin(_ firstID: UUID, _ secondID: UUID, asOf today: Date) async throws -> UUID? {
         // From the store, not `self.activities`, for the same reason as `performDeleteActivity`.
         guard let first = try await stores.activityStore.activity(id: firstID),
-              let second = try await stores.activityStore.activity(id: secondID) else { return }
+              let second = try await stores.activityStore.activity(id: secondID) else { return nil }
 
         var pieces: [Activity] = []
         var replacedJoinIDs: [UUID] = []
@@ -77,12 +81,12 @@ extension TrainingModel {
             }
         }
         pieces.sort { $0.start < $1.start }
-        guard let earliest = pieces.first, pieces.count >= 2 else { return }
+        guard let earliest = pieces.first, pieces.count >= 2 else { return nil }
 
         guard pieces.allSatisfy({ $0.sport.isSameFamily(as: earliest.sport, venue: $0.venue, otherVenue: earliest.venue) }) else {
             throw ActivityJoinError.differentSportFamilies
         }
-        guard let merged = Activity.joined(pieces) else { return }
+        guard let merged = Activity.joined(pieces) else { return nil }
         try await stores.activityStore.saveJoin(merged, components: pieces.map(\.id), replacing: replacedJoinIDs)
         // The plan a piece (or replaced join) held is now held by the join, so it must say so.
         try await handOverPlans(
@@ -92,6 +96,7 @@ extension TrainingModel {
         )
 
         try await reloadAfterJoinChange(from: earliest.start, asOf: today)
+        return merged.id
     }
 
     private func performUnjoin(id: UUID, asOf today: Date) async throws {

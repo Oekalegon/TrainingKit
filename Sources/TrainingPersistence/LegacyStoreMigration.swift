@@ -130,6 +130,7 @@ enum LegacyStoreMigration {
         try destination.delete(model: ActivityRecord.self)
         try destination.delete(model: DeletedActivitySourceRecord.self)
         try destination.delete(model: ActivityJoinRecord.self)
+        try destination.delete(model: WorkoutWarningDismissalRecord.self)
         try destination.delete(model: AthleteProfileRecord.self)
 
         for record in try source.fetch(FetchDescriptor<ActivityRecord>()) {
@@ -139,6 +140,9 @@ enum LegacyStoreMigration {
         }
         for record in try source.fetch(FetchDescriptor<DeletedActivitySourceRecord>()) {
             destination.insert(DeletedActivitySourceRecord(sourceKey: record.sourceKey, deletedAt: record.deletedAt))
+        }
+        for record in try source.fetch(FetchDescriptor<WorkoutWarningDismissalRecord>()) {
+            destination.insert(WorkoutWarningDismissalRecord(firstKey: record.firstKey, secondKey: record.secondKey))
         }
         for record in try source.fetch(FetchDescriptor<ActivityJoinRecord>()) {
             destination.insert(ActivityJoinRecord(joinID: record.joinID, componentsPayload: record.componentsPayload))

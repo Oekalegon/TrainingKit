@@ -36,6 +36,8 @@ public final class TrainingModel {
     /// to how many activities are actually near each other rather than the full pair count, but a
     /// caller re-reading this from a SwiftUI `body` every frame over a very large loaded range
     /// should still consider caching it themselves.
+    ///
+    /// Pairs the athlete dismissed (``dismissOverlap(_:_:)``, IOS-121) are left out.
     public var overlapAdvice: [ActivityOverlapAdvice] {
         let advice = ActivityOverlapChecker.findOverlaps(in: activities)
         guard !dismissedOverlaps.isEmpty else { return advice }
@@ -45,6 +47,7 @@ public final class TrainingModel {
             return !dismissedOverlaps.contains(DismissedOverlap(first, second))
         }
     }
+
     /// The overlap warnings the athlete dismissed (IOS-121), which ``overlapAdvice`` leaves out. Read by
     /// ``load(in:asOf:)``.
     public internal(set) var dismissedOverlaps: Set<DismissedOverlap> = []

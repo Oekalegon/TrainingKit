@@ -50,6 +50,28 @@ struct DismissedOverlapTests {
         #expect(again.overlapAdvice.count == before - 1)
     }
 
+    @Test("two spellings of one file are the same activity")
+    func fileSpelling() {
+        let other = run()
+        let plain = run(source: .fitFile(URL(fileURLWithPath: "/tmp/runs/a.fit")))
+        let dotted = run(source: .fitFile(URL(fileURLWithPath: "/tmp/runs/../runs/a.fit")))
+
+        #expect(DismissedOverlap(plain, other) == DismissedOverlap(dotted, other))
+    }
+
+    @Test("dismissing a pair with an activity that isn't stored does nothing")
+    func missingActivity() async throws {
+        let store = InMemoryStore()
+        let stored = run()
+        try await store.upsert([stored])
+        let loaded = model(store)
+
+        try await loaded.dismissOverlap(stored.id, UUID())
+
+        #expect(try await store.dismissedOverlaps().isEmpty)
+        #expect(loaded.dismissedOverlaps.isEmpty)
+    }
+
     @Test("joining returns the joined activity's id")
     func joinedID() async throws {
         let store = InMemoryStore()

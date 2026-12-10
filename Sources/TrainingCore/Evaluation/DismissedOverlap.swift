@@ -5,6 +5,12 @@ import Foundation
 /// An activity is named by what a re-import keeps, its HealthKit workout or file, as its ``Activity/id`` may not
 /// survive one. An activity entered by hand has only its id.
 public struct DismissedOverlap: Sendable, Codable, Hashable {
+    /// Thrown by an ``ActivityStore`` that has nowhere to keep a dismissal.
+    public struct UnsupportedStore: Error {
+        /// The error.
+        public init() {}
+    }
+
     /// The lower of the two activities' keys.
     public let first: String
     /// The higher of the two activities' keys.
@@ -24,7 +30,8 @@ public struct DismissedOverlap: Sendable, Codable, Hashable {
     private static func key(_ activity: Activity) -> String {
         switch activity.source {
         case .healthKit(let workoutID): "healthKit:\(workoutID.uuidString)"
-        case .fitFile(let url): "fitFile:\(url.absoluteString)"
+        // Normalized as the store's source key is, so two spellings of one file are one activity.
+        case .fitFile(let url): "fitFile:\(url.resolvingSymlinksInPath().absoluteString)"
         case .manual, .testing: "activity:\(activity.id.uuidString)"
         }
     }

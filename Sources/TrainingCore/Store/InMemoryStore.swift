@@ -67,6 +67,25 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         return missing.count
     }
 
+    /// See ``ActivityStore/workoutsWithoutWeather()``.
+    public func workoutsWithoutWeather() async throws -> [UUID: UUID] {
+        var result: [UUID: UUID] = [:]
+        for activity in activitiesByID.values where activity.weather == nil {
+            if case .healthKit(let workoutID) = activity.source { result[workoutID] = activity.id }
+        }
+        return result
+    }
+
+    /// See ``ActivityStore/setWeather(_:)``.
+    public func setWeather(_ weather: [UUID: Weather]) async throws -> Int {
+        var count = 0
+        for (id, value) in weather where activitiesByID[id] != nil {
+            activitiesByID[id]?.weather = value
+            count += 1
+        }
+        return count
+    }
+
     /// See ``ActivityStore/joinedActivity(containing:)``.
     public func joinedActivity(containing componentID: UUID) async throws -> Activity? {
         componentIDsByJoinID.first { $0.value.contains(componentID) }.flatMap { activitiesByID[$0.key] }

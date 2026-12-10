@@ -285,6 +285,10 @@ An activity carries only its route's box (`Activity.geographicBounds`); the GPS 
 
 Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a re-import, an edit of the sport and a join all keep them current. `nil` means never worked out (stored before IOS-139); `TrainingModel.backfillBestEfforts()` fills in the runs through `ActivityStore.backfillBestEfforts()`, which changes nothing else, works in batches and skips a record it can't read. The app is to call it after launch (not yet built). Personal bests across all activities are not part of this.
 
+### Weather (IOS-137)
+
+`Activity.weather` holds the temperature (°C), relative humidity (0 to 1) and condition from the HealthKit workout's metadata; wind isn't recorded there. `nil` means never read, an empty `Weather` means read and nothing there, so an indoor workout isn't asked about again. Humidity above 1 is scaled down by 100, as some recorders write percentages. A join takes the earliest piece's weather. Workouts imported before this are filled in by `TrainingModel.backfillWeather(using:)` with a `HealthKitWeatherReader`; one this device doesn't hold stays `nil` and is asked about again later. The app is to call it after launch.
+
 ### 2.3 Training load
 
 ```swift
@@ -513,6 +517,8 @@ protocol ActivityStore: Sendable {
     func activityListItems(in range: ClosedRange<Date>) async throws -> [ActivityListItem]   // MVP2-129
     func upsert(_ activities: [Activity]) async throws
     func backfillBestEfforts() async throws -> Int            // IOS-139
+    func workoutsWithoutWeather() async throws -> [UUID: UUID] // IOS-137
+    func setWeather(_ weather: [UUID: Weather]) async throws -> Int
     func activity(sourceID: String) async throws -> Activity?   // dedupe on re-import
 
     // Joined activities (MVP1-80): one session accidentally recorded in pieces.

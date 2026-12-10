@@ -22,6 +22,7 @@ extension Activity {
     /// - ``perceivedExertion`` is the duration-weighted average of whichever sides have one.
     /// - ``batteryStart`` and ``batteryEnd`` are dropped, like the steps: the charge across the gap between
     ///   two pieces isn't the drain of a run.
+    /// - ``weather`` is the earlier piece's that has any.
     /// - ``sport`` is the longer piece's. ``linkedPlanID`` is the earlier piece's, else the later's:
     ///   if the pieces were reconciled to two different plans, the later piece's plan loses its
     ///   match.
@@ -100,7 +101,9 @@ extension Activity {
             linkedPlanID: first.linkedPlanID ?? second.linkedPlanID,
             scheduledPlanID: first.scheduledPlanID ?? second.scheduledPlanID,
             title: first.title ?? second.title,
-            notes: [first.notes, second.notes].compactMap(\.self).joined(separator: "\n").nilIfEmpty
+            notes: [first.notes, second.notes].compactMap(\.self).joined(separator: "\n").nilIfEmpty,
+            // The earliest piece that has any; still `nil` (never read) only when no piece was read.
+            weather: [first.weather, second.weather].compactMap(\.self).first { !$0.isEmpty } ?? first.weather ?? second.weather
         )
     }
 

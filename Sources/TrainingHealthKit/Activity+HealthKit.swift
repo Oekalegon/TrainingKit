@@ -49,7 +49,8 @@ extension Activity {
             scheduledPlanID: scheduledPlanID,
             steps: workout.workoutActivities.compactMap(ActivityStep.init(healthKitActivity:)).sorted { $0.start < $1.start },
             batteryStart: Self.batteryLevel(in: workout, key: Self.batteryStartKey),
-            batteryEnd: Self.batteryLevel(in: workout, key: Self.batteryEndKey)
+            batteryEnd: Self.batteryLevel(in: workout, key: Self.batteryEndKey),
+            weather: Weather(healthKitMetadata: workout.metadata)
         )
     }
 }

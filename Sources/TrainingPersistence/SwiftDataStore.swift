@@ -163,6 +163,35 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return count
     }
 
+    /// See `ActivityStore/workoutsWithoutWeather()`. A record that can't be decoded is left out.
+    public func workoutsWithoutWeather() async throws -> [UUID: UUID] {
+        var result: [UUID: UUID] = [:]
+        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>()) {
+            guard case .healthKit(let workoutID)? = ActivitySource(persistenceKey: record.sourceKey),
+                  (try? record.lacksWeather()) == true else { continue }
+            result[workoutID] = record.id
+        }
+        return result
+    }
+
+    /// See `ActivityStore/setWeather(_:)`.
+    public func setWeather(_ weather: [UUID: Weather]) async throws -> Int {
+        let ids = Array(weather.keys)
+        var count = 0
+        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>(predicate: #Predicate { ids.contains($0.id) })) {
+            do {
+                var activity = try record.toActivity()
+                activity.weather = weather[record.id]
+                try record.update(from: activity)
+                count += 1
+            } catch {
+                Logging.persistence.error("Weather: skipped activity \(record.id): \(error)")
+            }
+        }
+        try modelContext.save()
+        return count
+    }
+
     /// See `ActivityStore/activity(source:)`.
     public func activity(source: ActivitySource) async throws -> Activity? {
         try fetchActivityRecord(source: source)?.toActivity()

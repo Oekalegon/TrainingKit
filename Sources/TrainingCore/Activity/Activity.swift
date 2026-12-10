@@ -74,6 +74,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// the runs) and empty when there is none. An ``ActivityStore`` works it out on every write, so a value set by
     /// hand is replaced.
     public var bestEfforts: [BestEffort]?
+    /// The weather during the activity. `nil` means it was never read (imported before IOS-137, or from a
+    /// source that has none); an empty ``Weather`` means the source had nothing.
+    public var weather: Weather?
 
     /// How much of the full charge the watch lost per hour in this workout, or `nil` when the battery
     /// wasn't recorded, the workout was shorter than 15 minutes, or the level didn't drop by at least 1%
@@ -119,6 +122,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - bestEfforts: The run's best efforts; a store works these out when it writes the activity.
     ///   - title: The athlete's name for the activity; defaults to none.
     ///   - notes: The athlete's notes; defaults to none.
+    ///   - weather: The weather during the activity; defaults to never read.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -143,7 +147,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         batteryEnd: Double? = nil,
         bestEfforts: [BestEffort]? = nil,
         title: String? = nil,
-        notes: String? = nil
+        notes: String? = nil,
+        weather: Weather? = nil
     ) {
         self.id = id
         self.source = source
@@ -169,6 +174,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.bestEfforts = bestEfforts
         self.title = title
         self.notes = notes
+        self.weather = weather
     }
 }
 
@@ -176,7 +182,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts, title, notes
+        case batteryStart, batteryEnd, bestEfforts, title, notes, weather
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -209,5 +215,6 @@ extension Activity {
         bestEfforts = try container.decodeIfPresent([BestEffort].self, forKey: .bestEfforts)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
+        weather = try container.decodeIfPresent(Weather.self, forKey: .weather)
     }
 }

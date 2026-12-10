@@ -137,6 +137,16 @@ public protocol ActivityStore: Sendable {
     /// - Returns: How many activities were updated.
     func backfillBestEfforts() async throws -> Int
 
+    /// The HealthKit workouts stored without ``Activity/weather``, joined pieces included, as activity ids
+    /// keyed by workout id. A conformer that doesn't persist activities can keep the default, which has none.
+    func workoutsWithoutWeather() async throws -> [UUID: UUID]
+
+    /// Sets ``Activity/weather`` on the activities with these ids, changing nothing else. Ids that aren't
+    /// stored are ignored. A conformer that doesn't persist activities can keep the default, which does nothing.
+    ///
+    /// - Returns: How many activities were updated.
+    func setWeather(_ weather: [UUID: Weather]) async throws -> Int
+
     /// The joined activity that `componentID` is a piece of, if any — how an import finds the join a
     /// changed or removed piece belongs to.
     func joinedActivity(containing componentID: UUID) async throws -> Activity?
@@ -153,6 +163,12 @@ public protocol ActivityStore: Sendable {
 extension ActivityStore {
     /// Does nothing; see ``backfillBestEfforts()``.
     public func backfillBestEfforts() async throws -> Int { 0 }
+
+    /// None; see ``workoutsWithoutWeather()``.
+    public func workoutsWithoutWeather() async throws -> [UUID: UUID] { [:] }
+
+    /// Does nothing; see ``setWeather(_:)``.
+    public func setWeather(_ weather: [UUID: Weather]) async throws -> Int { 0 }
 }
 
 extension ActivityStore {

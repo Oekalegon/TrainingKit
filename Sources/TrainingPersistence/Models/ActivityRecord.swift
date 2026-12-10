@@ -79,6 +79,15 @@ extension ActivityRecord {
         return fields.sport.sport == .running && fields.bestEfforts == nil
     }
 
+    /// Whether `payload` was written without weather, read without building the samples.
+    func lacksWeather() throws -> Bool {
+        try PersistenceCoding.decode(WeatherFields.self, from: payload).weather == nil
+    }
+
+    private struct WeatherFields: Decodable {
+        let weather: Weather?
+    }
+
     private struct BestEffortFields: Decodable {
         let sport: StoredSport
         let bestEfforts: [BestEffort]?

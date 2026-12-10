@@ -33,6 +33,33 @@ struct HealthKitMappingTests {
         #expect(label.contains("\(HKWorkoutActivityType.yoga.rawValue)"))
     }
 
+    // MARK: - Weather
+
+    @Test("weather metadata maps to Celsius, a humidity fraction and a condition")
+    func weatherMapping() {
+        let weather = Weather(healthKitMetadata: [
+            HKMetadataKeyWeatherTemperature: HKQuantity(unit: .degreeFahrenheit(), doubleValue: 50),
+            HKMetadataKeyWeatherHumidity: HKQuantity(unit: .percent(), doubleValue: 83),
+            HKMetadataKeyWeatherCondition: NSNumber(value: HKWeatherCondition.partlyCloudy.rawValue),
+        ])
+
+        #expect(abs((weather.temperatureCelsius ?? 0) - 10) < 1e-9)
+        #expect(abs((weather.humidity ?? 0) - 0.83) < 1e-9)
+        #expect(weather.condition == .partlyCloudy)
+        #expect(Weather(healthKitMetadata: nil).isEmpty)
+    }
+
+    @Test("a humidity written as a percentage is scaled down, and a temperature that isn't a number dropped")
+    func weatherOddValues() {
+        let weather = Weather(healthKitMetadata: [
+            HKMetadataKeyWeatherTemperature: HKQuantity(unit: .degreeCelsius(), doubleValue: .infinity),
+            HKMetadataKeyWeatherHumidity: HKQuantity(unit: .percent(), doubleValue: 8300),
+        ])
+
+        #expect(weather.temperatureCelsius == nil)
+        #expect(abs((weather.humidity ?? 0) - 0.83) < 1e-9)
+    }
+
     // MARK: - BiologicalSex
 
     @Test("male and female map directly; notSet and other map to .unspecified")

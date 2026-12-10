@@ -101,7 +101,7 @@ extension TrainingModel {
     /// The tags `activity` shows (IOS-120): the athlete's choice, or else what its linked planned workout gives
     /// it: the tags of the template it was made from (``WorkoutTemplate/tags``), else the one of its session
     /// type. Only plans and workouts that are loaded are looked at; a list over all dates reads its own and calls
-    /// ``tags(chosen:linkedPlanID:plans:workouts:)``.
+    /// ``tags(chosen:linkedPlanID:plans:workouts:templates:)``.
     public func tags(for activity: Activity) -> [ActivityTag] {
         tags(
             chosen: activity.tags, linkedPlanID: activity.linkedPlanID, plans: plans, workouts: workouts,

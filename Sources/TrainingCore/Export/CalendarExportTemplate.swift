@@ -164,7 +164,9 @@ extension CalendarExport.Template {
             // Likewise an unknown session type is read as untagged.
             sessionType: sessionType.flatMap(SessionType.init(rawValue:)),
             recoveryDays: recoveryDays,
-            tags: tags
+            // The file isn't trusted: names are read as typed ones are, so a blank one is dropped and "Long run"
+            // is the built-in tag.
+            tags: tags.map { ActivityTag.normalized($0.compactMap { ActivityTag($0.name) }) }
         )
         // Resolves every reference, so one to an undeclared parameter is caught here, and checks
         // the defaults give a workout that makes sense.

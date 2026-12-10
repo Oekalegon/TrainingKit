@@ -125,6 +125,22 @@ struct CalendarTemplateImportTests {
         #expect(plain.templates.first?.recoveryDays == nil)
     }
 
+    @Test("a template's tags survive the calendar file, are tidied on reading, and tell templates apart (IOS-148)")
+    func tagsRoundTrip() throws {
+        var template = intervals()
+        template.tags = [.longRun]
+        let file = try roundTripped(export([try template.instantiate()], templates: [template]))
+        #expect(try #require(file.templates.first?.workoutTemplate()) == template)
+
+        var untagged = template
+        untagged.tags = nil
+        #expect(plan(file, templates: [untagged]).templates.map(\.tags) == [[.longRun]])
+        #expect(plan(file, templates: [template]).templates.isEmpty)
+
+        let messy = try edited(file) { $0.replacingOccurrences(of: "\"longRun\"", with: "\"Long run\", \"  \"") }
+        #expect(try #require(messy.templates.first?.workoutTemplate()).tags == [.longRun])
+    }
+
     @Test("a file written before templates were exported still reads, with no templates")
     func oldFileReads() throws {
         let data = try export([try intervals().instantiate()], templates: []).jsonData()

@@ -158,9 +158,10 @@ extension TrainingModel {
                 // And the streams (MVP2-146): a query that failed this run, or one the athlete has since
                 // refused access to, comes back empty, and replacing a recording with nothing would
                 // lose the pace chart, the forecasts' data and the heart-rate zones for good.
-                // What the athlete entered (IOS-119) survives: no source knows the title or notes.
+                // What the athlete entered (IOS-119) survives: no source knows the title, notes or tags.
                 toUpsert[index].title = existing.title ?? toUpsert[index].title
                 toUpsert[index].notes = existing.notes ?? toUpsert[index].notes
+                toUpsert[index].tags = existing.tags ?? toUpsert[index].tags
                 toUpsert[index].perceivedExertion = existing.perceivedExertion ?? toUpsert[index].perceivedExertion
                 // The sport and venue the athlete chose win over the source's.
                 if existing.isSportEdited {
@@ -180,6 +181,9 @@ extension TrainingModel {
             }
         }
 
+        // The placeholders to delete once what replaces them is stored.
+        var replaced: [(id: UUID, source: ActivitySource?)] = []
+
         // Placeholders the real workouts replace. One read for the whole batch, not one per activity:
         // a full resync brings in every workout.
         let real = newActivities.filter { !$0.isCalendarImport }
@@ -197,13 +201,17 @@ extension TrainingModel {
                     removed.insert(placeholder.id)
                     deletedStarts.append(placeholder.start)
                     try await releasePlans(heldBy: [placeholder.id])
-                    // A placeholder from a HealthKit workout id is removed by source, which leaves no
-                    // tombstone, so that workout still imports if HealthKit reports it.
-                    if let source = try await stores.activityStore.activity(id: placeholder.id)?.source, source.hasNaturalKey {
-                        try await stores.activityStore.deleteActivity(source: source)
-                    } else {
-                        try await stores.activityStore.deleteActivity(id: placeholder.id)
+                    let stored = try await stores.activityStore.activity(id: placeholder.id)
+                    // What the athlete entered on the placeholder moves to the real workout.
+                    if let stored {
+                        for index in toUpsert.indices where toUpsert[index].id == activity.id {
+                            toUpsert[index].takeEntries(from: stored)
+                        }
+                        for index in newActivities.indices where newActivities[index].id == activity.id {
+                            newActivities[index].takeEntries(from: stored)
+                        }
                     }
+                    replaced.append((placeholder.id, stored?.source))
                 }
             }
         }
@@ -211,6 +219,16 @@ extension TrainingModel {
         var refreshedJoinDays: [Date] = []
         if !toUpsert.isEmpty {
             try await stores.activityStore.upsert(toUpsert)
+            // Only now: had the upsert failed, what the athlete entered on a placeholder would be gone with it.
+            // A placeholder from a HealthKit workout id is removed by source, which leaves no tombstone, so that
+            // workout still imports if HealthKit reports it.
+            for placeholder in replaced {
+                if let source = placeholder.source, source.hasNaturalKey {
+                    try await stores.activityStore.deleteActivity(source: source)
+                } else {
+                    try await stores.activityStore.deleteActivity(id: placeholder.id)
+                }
+            }
             // A re-imported piece of a joined session changes what that join should show.
             refreshedJoinDays = try await refreshJoins(containing: toUpsert.map(\.id))
         }
@@ -280,5 +298,21 @@ extension TrainingModel {
         } else {
             plans = try await stores.activePlannedActivities(in: range)
         }
+    }
+}
+
+private extension Activity {
+    /// Takes what the athlete entered on `other`: its title, notes, tags and exertion where this activity has none
+    /// of its own, and the sport and venue they chose.
+    mutating func takeEntries(from other: Activity) {
+        perceivedExertion = perceivedExertion ?? other.perceivedExertion
+        if other.isSportEdited {
+            sport = other.sport
+            venue = other.venue
+            isSportEdited = true
+        }
+        title = title ?? other.title
+        notes = notes ?? other.notes
+        tags = tags ?? other.tags
     }
 }

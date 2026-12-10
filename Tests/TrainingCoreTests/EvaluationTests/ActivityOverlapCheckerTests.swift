@@ -64,6 +64,19 @@ struct ActivityOverlapCheckerTests {
         #expect(advice.recommendation == .merge)
     }
 
+    @Test("Of two copies that differ only in weather, the one with weather is kept")
+    func duplicateKeepsWeather() throws {
+        let plain = Activity(source: .manual, sport: .running, start: day(0), duration: 1800, weather: Weather())
+        let rainy = Activity(
+            source: .healthKit(UUID()), sport: .running, start: day(0), duration: 1800,
+            weather: Weather(condition: .showers)
+        )
+
+        let advice = try #require(ActivityOverlapChecker.findOverlaps(in: [plain, rainy]).first)
+
+        #expect(advice.recommendation == .duplicate(keep: rainy.id, remove: plain.id))
+    }
+
     @Test("A duplicate pair prefers keeping whichever copy already has a linkedPlanID")
     func duplicateKeepsLinkedPlanCopy() throws {
         let linked = Activity(

@@ -9,6 +9,8 @@ extension Weather {
     init(healthKitMetadata metadata: [String: Any]?) {
         let temperature = (metadata?[HKMetadataKeyWeatherTemperature] as? HKQuantity)
             .flatMap { $0.is(compatibleWith: .degreeCelsius()) ? $0.doubleValue(for: .degreeCelsius()) : nil }
+            // A value that isn't a number couldn't be encoded, and would fail the whole import.
+            .flatMap { $0.isFinite ? $0 : nil }
         let humidity = (metadata?[HKMetadataKeyWeatherHumidity] as? HKQuantity)
             .flatMap { $0.is(compatibleWith: .percent()) ? Self.fraction($0.doubleValue(for: .percent())) : nil }
         let condition = (metadata?[HKMetadataKeyWeatherCondition] as? NSNumber)

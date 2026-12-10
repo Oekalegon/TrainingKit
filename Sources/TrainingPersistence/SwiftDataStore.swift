@@ -163,33 +163,50 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return count
     }
 
-    /// See `ActivityStore/workoutsWithoutWeather()`. A record that can't be decoded is left out.
+    /// See `ActivityStore/workoutsWithoutWeather()`. Reads the table in batches, letting other calls in between
+    /// them. A record that can't be decoded is left out.
     public func workoutsWithoutWeather() async throws -> [UUID: UUID] {
+        var descriptor = FetchDescriptor<ActivityRecord>()
+        descriptor.propertiesToFetch = [\.id]
         var result: [UUID: UUID] = [:]
-        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>()) {
-            guard case .healthKit(let workoutID)? = ActivitySource(persistenceKey: record.sourceKey),
-                  (try? record.lacksWeather()) == true else { continue }
-            result[workoutID] = record.id
+        try await inBatches(of: modelContext.fetch(descriptor).map(\.id)) { records in
+            for record in records {
+                guard case .healthKit(let workoutID)? = ActivitySource(persistenceKey: record.sourceKey),
+                      (try? record.lacksWeather()) == true else { continue }
+                result[workoutID] = record.id
+            }
         }
         return result
     }
 
-    /// See `ActivityStore/setWeather(_:)`.
+    /// See `ActivityStore/setWeather(_:)`. Saves in batches, so an interrupted run keeps what it did.
     public func setWeather(_ weather: [UUID: Weather]) async throws -> Int {
-        let ids = Array(weather.keys)
         var count = 0
-        for record in try modelContext.fetch(FetchDescriptor<ActivityRecord>(predicate: #Predicate { ids.contains($0.id) })) {
-            do {
-                var activity = try record.toActivity()
-                activity.weather = weather[record.id]
-                try record.update(from: activity)
-                count += 1
-            } catch {
-                Logging.persistence.error("Weather: skipped activity \(record.id): \(error)")
+        try await inBatches(of: Array(weather.keys)) { records in
+            for record in records {
+                do {
+                    var activity = try record.toActivity()
+                    activity.weather = weather[record.id]
+                    try record.update(from: activity)
+                    count += 1
+                } catch {
+                    Logging.persistence.error("Weather: skipped activity \(record.id): \(error)")
+                }
             }
         }
-        try modelContext.save()
         return count
+    }
+
+    /// Hands the records with these ids to `body` a batch at a time, saving after each and letting other calls in.
+    /// Each batch is fetched when its turn comes, as a record may have been deleted while another call ran.
+    private func inBatches(of ids: [UUID], _ body: ([ActivityRecord]) -> Void) async throws {
+        let batchSize = 25
+        for first in stride(from: 0, to: ids.count, by: batchSize) {
+            let batch = Array(ids[first..<min(first + batchSize, ids.count)])
+            body(try modelContext.fetch(FetchDescriptor<ActivityRecord>(predicate: #Predicate { batch.contains($0.id) })))
+            try modelContext.save()
+            await Task.yield()
+        }
     }
 
     /// See `ActivityStore/activity(source:)`.

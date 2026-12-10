@@ -35,20 +35,3 @@ public struct Weather: Sendable, Codable, Hashable {
         condition = try container.decodeIfPresent(String.self, forKey: .condition).flatMap(WeatherCondition.init(rawValue:))
     }
 }
-
-/// What the sky was doing during an activity; the cases follow HealthKit's `HKWeatherCondition`.
-public enum WeatherCondition: String, Sendable, Codable, Hashable, CaseIterable {
-    case clear, fair, partlyCloudy, mostlyCloudy, cloudy
-    case foggy, haze, windy, blustery, smoky, dust
-    case snow, hail, sleet, freezingDrizzle, freezingRain
-    case mixedRainAndHail, mixedRainAndSnow, mixedRainAndSleet, mixedSnowAndSleet
-    case drizzle, scatteredShowers, showers, thunderstorms
-    case tropicalStorm, hurricane, tornado
-}
-
-/// Reads the weather of workouts already imported, for the ones imported before weather was (IOS-137).
-public protocol WorkoutWeatherReading: Sendable {
-    /// The weather of each workout this device holds, keyed by workout id. A workout without weather has
-    /// an empty ``Weather``; a workout that isn't found is left out.
-    func weather(ofWorkouts ids: [UUID]) async throws -> [UUID: Weather]
-}

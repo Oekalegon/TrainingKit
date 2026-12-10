@@ -60,4 +60,27 @@ struct WeatherTests {
         #expect(try await store.workoutsWithoutWeather() == [missing: second.id])
         #expect(try await model.backfillWeather(using: reader) == 0)
     }
+
+    @Test("a join gets its pieces' weather through the backfill")
+    @MainActor
+    func backfilledJoin() async throws {
+        let workoutID = UUID()
+        let first = run(source: .healthKit(workoutID))
+        let second = run(at: 700)
+        let store = InMemoryStore()
+        try await store.upsert([first, second])
+        let joined = try #require(Activity.joined([first, second]))
+        try await store.saveJoin(joined, components: [first.id, second.id], replacing: [])
+        let model = TrainingModel(
+            stores: StoreSet(
+                activityStore: store, planStore: store, workoutStore: store, cycleStore: store,
+                raceStore: store, athleteStore: store
+            ),
+            athlete: .fixture()
+        )
+        let weather = Weather(temperatureCelsius: 7)
+
+        #expect(try await model.backfillWeather(using: Reader(found: [workoutID: weather]), asOf: start) == 1)
+        #expect(try await store.activity(id: joined.id)?.weather == weather)
+    }
 }

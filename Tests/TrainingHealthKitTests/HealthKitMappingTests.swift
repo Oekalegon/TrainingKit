@@ -49,6 +49,17 @@ struct HealthKitMappingTests {
         #expect(Weather(healthKitMetadata: nil).isEmpty)
     }
 
+    @Test("a humidity written as a percentage is scaled down, and a temperature that isn't a number dropped")
+    func weatherOddValues() {
+        let weather = Weather(healthKitMetadata: [
+            HKMetadataKeyWeatherTemperature: HKQuantity(unit: .degreeCelsius(), doubleValue: .infinity),
+            HKMetadataKeyWeatherHumidity: HKQuantity(unit: .percent(), doubleValue: 8300),
+        ])
+
+        #expect(weather.temperatureCelsius == nil)
+        #expect(abs((weather.humidity ?? 0) - 0.83) < 1e-9)
+    }
+
     // MARK: - BiologicalSex
 
     @Test("male and female map directly; notSet and other map to .unspecified")

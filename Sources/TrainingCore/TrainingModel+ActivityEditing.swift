@@ -38,4 +38,60 @@ extension TrainingModel {
             }
         }
     }
+
+    /// Saves everything the athlete can change about the activity `id` (IOS-119): sport and venue, title,
+    /// perceived exertion and notes.
+    ///
+    /// A changed sport or venue marks the activity ``Activity/isSportEdited``, as ``setSport(_:venue:forActivityID:asOf:)``
+    /// does. A changed exertion recomputes the fitness series, since it scores an activity without heart rate.
+    /// Title and notes are trimmed, and empty ones are stored as `nil`. Does nothing if the activity doesn't exist.
+    ///
+    /// On a joined activity, what is entered stays through a rebuild, but is lost when it is split again; and a
+    /// title, notes or exertion cleared there comes back at the next rebuild if a piece still has one.
+    ///
+    /// - Parameters:
+    ///   - id: The activity to change.
+    ///   - sport: Its sport.
+    ///   - venue: Its venue, or `nil` for none.
+    ///   - title: The athlete's name for it, or `nil` for none.
+    ///   - perceivedExertion: Borg CR10 rating (1...10), or `nil` for none; other values are clamped.
+    ///   - notes: The athlete's notes, or `nil` for none.
+    ///   - today: Used for the range reloaded when nothing has been loaded yet.
+    /// - Returns: The activity as stored, or `nil` if there is none with `id`.
+    @discardableResult
+    public func editActivity(
+        id: UUID, sport: Sport, venue: Venue?, title: String?, perceivedExertion: Int?, notes: String?,
+        asOf today: Date = .now
+    ) async throws -> Activity? {
+        func cleaned(_ text: String?) -> String? {
+            let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        var stored: Activity?
+        try await runQueued {
+            guard var activity = try await self.stores.activityStore.activity(id: id) else { return }
+            let original = activity
+            if activity.sport != sport || activity.venue != venue {
+                activity.sport = sport
+                activity.venue = venue
+                activity.isSportEdited = true
+            }
+            activity.title = cleaned(title)
+            activity.notes = cleaned(notes)
+            activity.perceivedExertion = perceivedExertion.map { min(max($0, 1), 10) }
+            stored = activity
+            guard activity != original else { return }
+            try await self.stores.activityStore.upsert([activity])
+            let range = self.loadedRange ?? (today...today)
+            var days = try await self.stores.activityStore.joinedActivity(containing: id) == nil
+                ? [] : try await self.refreshJoins(containing: [id])
+            if activity.perceivedExertion != original.perceivedExertion { days.append(activity.start) }
+            if let earliest = days.min() {
+                try await self.reloadAfterJoinChange(from: earliest, asOf: today)
+            } else {
+                self.activities = try await self.stores.activityStore.activities(in: range)
+            }
+        }
+        return stored
+    }
 }

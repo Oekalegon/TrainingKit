@@ -35,6 +35,10 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// Borg CR10 rating of perceived exertion (1...10), used by ``DurationRPECalculator`` when
     /// no heart-rate data is available.
     public var perceivedExertion: Int?
+    /// The name the athlete gave this activity (IOS-119), or `nil` to name it after its plan or sport.
+    public var title: String?
+    /// The athlete's own notes about this activity (IOS-119).
+    public var notes: String?
     /// Set by ``PlanReconciler`` once this activity is matched to a ``PlannedActivity``.
     public var linkedPlanID: UUID?
     /// The ``PlannedActivity`` this workout was started from on the Apple Watch, if the source
@@ -113,6 +117,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - batteryStart: The watch's battery charge (0...1) at the start, if recorded.
     ///   - batteryEnd: The watch's battery charge (0...1) at the end, if recorded.
     ///   - bestEfforts: The run's best efforts; a store works these out when it writes the activity.
+    ///   - title: The athlete's name for the activity; defaults to none.
+    ///   - notes: The athlete's notes; defaults to none.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -135,7 +141,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         isSportEdited: Bool = false,
         batteryStart: Double? = nil,
         batteryEnd: Double? = nil,
-        bestEfforts: [BestEffort]? = nil
+        bestEfforts: [BestEffort]? = nil,
+        title: String? = nil,
+        notes: String? = nil
     ) {
         self.id = id
         self.source = source
@@ -159,6 +167,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.batteryStart = batteryStart
         self.batteryEnd = batteryEnd
         self.bestEfforts = bestEfforts
+        self.title = title
+        self.notes = notes
     }
 }
 
@@ -166,7 +176,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts
+        case batteryStart, batteryEnd, bestEfforts, title, notes
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -197,5 +207,7 @@ extension Activity {
         batteryStart = try container.decodeIfPresent(Double.self, forKey: .batteryStart)
         batteryEnd = try container.decodeIfPresent(Double.self, forKey: .batteryEnd)
         bestEfforts = try container.decodeIfPresent([BestEffort].self, forKey: .bestEfforts)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
     }
 }

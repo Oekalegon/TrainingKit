@@ -247,6 +247,8 @@ struct Activity: Identifiable, Sendable, Codable {
                                        // Unedited, a linked activity takes its plan's sport and venue
                                        // (workout venue, else athlete default, else recorded), on auto-match,
                                        // manual link, re-import and join rebuild; unlinking leaves them
+    var title: String?                // the athlete's name for it and their notes (IOS-119), saved with
+    var notes: String?                // TrainingModel.editActivity; re-imports and join rebuilds keep them
     var start: Date
     var duration: TimeInterval
     var distanceMeters: Double?

@@ -131,7 +131,7 @@ extension TrainingModel {
     /// re-imported) pieces, in place under the same id, and returns the days that need their
     /// fitness-metrics cache invalidated (the earlier of the old and rebuilt start).
     ///
-    /// The join's own ``Activity/linkedPlanID``, ``Activity/perceivedExertion`` and (when
+    /// The join's own ``Activity/linkedPlanID``, ``Activity/perceivedExertion``, ``Activity/title``, ``Activity/notes`` and (when
     /// ``Activity/isSportEdited``) sport and venue survive the rebuild when set — the reconciler or
     /// the athlete may have set them on the joined activity itself — so a later change to a piece's
     /// own exertion doesn't override them. Without an athlete's choice, a linked join takes its
@@ -146,6 +146,8 @@ extension TrainingModel {
             guard var rebuilt = Activity.joined(components, id: existing.id) else { continue }
             rebuilt.linkedPlanID = existing.linkedPlanID ?? rebuilt.linkedPlanID
             rebuilt.perceivedExertion = existing.perceivedExertion ?? rebuilt.perceivedExertion
+            rebuilt.title = existing.title ?? rebuilt.title
+            rebuilt.notes = existing.notes ?? rebuilt.notes
             if existing.isSportEdited {
                 rebuilt.sport = existing.sport
                 rebuilt.venue = existing.venue

@@ -27,6 +27,7 @@ public enum TrainingPersistenceContainer {
             ActivityRecord.self,
             DeletedActivitySourceRecord.self,
             ActivityJoinRecord.self,
+            WorkoutWarningDismissalRecord.self,
             AthleteProfileRecord.self,
             FitnessMetricsRecord.self,
             FitnessMetricsCacheStateRecord.self,

@@ -65,6 +65,11 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var batteryStart: Double?
     /// The watch's battery charge (0...1) at the end of the workout; see ``batteryStart``.
     public var batteryEnd: Double?
+    /// The fastest stretch of each standard distance in this run, shortest distance first; `nil` until
+    /// worked out (activities stored before IOS-139; ``TrainingModel/backfillBestEfforts()`` fills in
+    /// the runs) and empty when there is none. An ``ActivityStore`` works it out on every write, so a value set by
+    /// hand is replaced.
+    public var bestEfforts: [BestEffort]?
 
     /// How much of the full charge the watch lost per hour in this workout, or `nil` when the battery
     /// wasn't recorded, the workout was shorter than 15 minutes, or the level didn't drop by at least 1%
@@ -105,6 +110,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - importedLoad: A load (TRIMP) carried in from a calendar export file; defaults to none.
     ///   - isCalendarImport: Whether the activity was made from a calendar export file; defaults to `false`.
     ///   - isSportEdited: Whether the athlete chose the sport and venue themselves; defaults to `false`.
+    ///   - batteryStart: The watch's battery charge (0...1) at the start, if recorded.
+    ///   - batteryEnd: The watch's battery charge (0...1) at the end, if recorded.
+    ///   - bestEfforts: The run's best efforts; a store works these out when it writes the activity.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -126,7 +134,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         isCalendarImport: Bool = false,
         isSportEdited: Bool = false,
         batteryStart: Double? = nil,
-        batteryEnd: Double? = nil
+        batteryEnd: Double? = nil,
+        bestEfforts: [BestEffort]? = nil
     ) {
         self.id = id
         self.source = source
@@ -149,6 +158,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.isSportEdited = isSportEdited
         self.batteryStart = batteryStart
         self.batteryEnd = batteryEnd
+        self.bestEfforts = bestEfforts
     }
 }
 
@@ -156,7 +166,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd
+        case batteryStart, batteryEnd, bestEfforts
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -186,5 +196,6 @@ extension Activity {
         isSportEdited = try container.decodeIfPresent(Bool.self, forKey: .isSportEdited) ?? false
         batteryStart = try container.decodeIfPresent(Double.self, forKey: .batteryStart)
         batteryEnd = try container.decodeIfPresent(Double.self, forKey: .batteryEnd)
+        bestEfforts = try container.decodeIfPresent([BestEffort].self, forKey: .bestEfforts)
     }
 }

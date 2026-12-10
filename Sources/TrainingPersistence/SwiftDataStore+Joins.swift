@@ -19,9 +19,9 @@ extension SwiftDataStore {
             if let record = try fetchActivityRecord(id: id) { modelContext.delete(record) }
         }
         if let existing = try fetchActivityRecord(id: merged.id) {
-            try existing.update(from: merged)
+            try existing.update(from: merged.withBestEfforts)
         } else {
-            modelContext.insert(try ActivityRecord(activity: merged))
+            modelContext.insert(try ActivityRecord(activity: merged.withBestEfforts))
         }
         try deleteJoinRecords(joinID: merged.id)
         modelContext.insert(try ActivityJoinRecord(joinID: merged.id, componentIDs: components))

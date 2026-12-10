@@ -107,7 +107,7 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             tombstonesBySourceKey[tombstone.sourceKey] = tombstone
         }
 
-        for activity in activities {
+        for activity in activities.lazy.map(\.withBestEfforts) {
             let sourceKey = activity.source.persistenceKey
             if !keysWithoutNaturalKey.contains(sourceKey), let stale = recordsBySourceKey[sourceKey], stale.id != activity.id {
                 modelContext.delete(stale)
@@ -131,6 +131,36 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             }
         }
         try modelContext.save()
+    }
+
+    /// See `ActivityStore/backfillBestEfforts()`.
+    ///
+    /// Works through the table in batches, saving each and letting other calls in between them, so
+    /// reads aren't held up and an interrupted run keeps what it did. A record that can't be decoded
+    /// is logged and skipped.
+    public func backfillBestEfforts() async throws -> Int {
+        var descriptor = FetchDescriptor<ActivityRecord>()
+        descriptor.propertiesToFetch = [\.id]
+        let ids = try modelContext.fetch(descriptor).map(\.id)
+        let batchSize = 25
+        var count = 0
+        for first in stride(from: 0, to: ids.count, by: batchSize) {
+            // Fetched again for each batch: a record may have been deleted while another call ran.
+            let batch = Array(ids[first..<min(first + batchSize, ids.count)])
+            let records = try modelContext.fetch(FetchDescriptor<ActivityRecord>(predicate: #Predicate { batch.contains($0.id) }))
+            for record in records {
+                do {
+                    guard try record.lacksBestEfforts() else { continue }
+                    try record.update(from: record.toActivity().withBestEfforts)
+                    count += 1
+                } catch {
+                    Logging.persistence.error("Best efforts: skipped activity \(record.id): \(error)")
+                }
+            }
+            try modelContext.save()
+            await Task.yield()
+        }
+        return count
     }
 
     /// See `ActivityStore/activity(source:)`.

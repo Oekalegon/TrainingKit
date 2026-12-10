@@ -89,4 +89,48 @@ struct DistanceTrack: Sendable {
         let fraction = (meters - previous) / gained
         return times[index - 1].addingTimeInterval(times[index].timeIntervalSince(times[index - 1]) * fraction)
     }
+
+    /// The shortest stretch of time in which `meters` were covered, or `nil` if the whole stream is
+    /// shorter than that. Of equally fast stretches the earliest wins.
+    ///
+    /// Distance is linear between samples, so the shortest stretch starts or ends on a sample; both
+    /// are tried, each with one pointer that only moves forward.
+    func fastestStretch(meters: Double) -> (start: Date, seconds: TimeInterval)? {
+        guard meters > 0, totalMeters >= meters - Self.tolerance else { return nil }
+        var best: (start: Date, seconds: TimeInterval)?
+        func offer(_ start: Date, _ end: Date) {
+            let seconds = end.timeIntervalSince(start)
+            if seconds > 0, seconds < (best?.seconds ?? .infinity) - Self.tolerance { best = (start, seconds) }
+        }
+
+        // Starting on a sample: end at the first moment the distance is reached.
+        var end = 0
+        for start in times.indices {
+            let target = cumulativeMeters[start] + meters
+            while end < times.count, cumulativeMeters[end] < target - Self.tolerance { end += 1 }
+            guard end < times.count else { break }
+            offer(times[start], time(between: end - 1, and: end, at: target))
+        }
+
+        // Ending on a sample: start at the last moment the distance still fits.
+        var start = 0
+        for end in times.indices {
+            let target = cumulativeMeters[end] - meters
+            guard target >= -Self.tolerance else { continue }
+            while start + 1 < end, cumulativeMeters[start + 1] <= target + Self.tolerance { start += 1 }
+            offer(time(between: start, and: start + 1, at: target), times[end])
+        }
+        return best
+    }
+
+    /// Rounding slack, in meters or seconds, for sums of many small stretches.
+    private static let tolerance = 1e-6
+
+    /// When `meters` were covered, interpolated between two neighbouring samples.
+    private func time(between lower: Int, and upper: Int, at meters: Double) -> Date {
+        let gained = cumulativeMeters[upper] - cumulativeMeters[lower]
+        guard gained > 0 else { return times[upper] }
+        let fraction = min(max((meters - cumulativeMeters[lower]) / gained, 0), 1)
+        return times[lower].addingTimeInterval(times[upper].timeIntervalSince(times[lower]) * fraction)
+    }
 }

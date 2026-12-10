@@ -460,7 +460,7 @@ struct TrainingModelTests {
 
         #expect(model.activities.map(\.id).sorted() == [imported.id].sorted())
         #expect(try await store.activity(id: existing.id) == nil)
-        #expect(try await store.activity(id: imported.id) == imported)
+        #expect(try await store.activity(id: imported.id) == imported.withBestEfforts)
         #expect(try await store.importAnchor() == ImportAnchor(data: Data([1, 2, 3])))
         #expect(model.hasEverImportedActivities)
         #expect(await importer.receivedAnchor == nil)
@@ -527,7 +527,7 @@ struct TrainingModelTests {
         try await model.importActivities(from: importer, asOf: day(1))
 
         #expect(try await store.activity(source: deletedSource) == nil)
-        #expect(try await store.activity(id: legitimate.id) == legitimate)
+        #expect(try await store.activity(id: legitimate.id) == legitimate.withBestEfforts)
         #expect(model.activities.map(\.id) == [legitimate.id])
         let legitimateDayMetrics = model.metrics.first { Calendar(identifier: .gregorian).isDate($0.day, inSameDayAs: day(1)) }
         #expect((legitimateDayMetrics?.load ?? 0) > 0)
@@ -625,7 +625,7 @@ struct TrainingModelTests {
         try await model.resyncActivities(from: importer, asOf: day(0))
 
         #expect(await importer.receivedAnchor == nil)
-        #expect(try await store.activity(id: imported.id) == imported)
+        #expect(try await store.activity(id: imported.id) == imported.withBestEfforts)
         #expect(try await store.importAnchor() == ImportAnchor(data: Data([1])))
     }
 

@@ -28,7 +28,7 @@ struct SwiftDataStoreTests {
 
         let fetched = try await store.activities(in: day(0)...day(10))
         #expect(fetched.map(\.id) == [inRange.id])
-        #expect(try await store.activity(id: outOfRange.id) == outOfRange)
+        #expect(try await store.activity(id: outOfRange.id) == outOfRange.withBestEfforts)
     }
 
     @Test("a calendar placeholder keeps its imported load and flag, in the list item too (MVP2-107)")
@@ -40,7 +40,7 @@ struct SwiftDataStoreTests {
         )
         try await store.upsert([placeholder])
 
-        #expect(try await store.activity(id: placeholder.id) == placeholder)
+        #expect(try await store.activity(id: placeholder.id) == placeholder.withBestEfforts)
         let item = try #require(try await store.activityListItems(in: day(0)...day(2)).first)
         #expect(item.isCalendarImport)
     }
@@ -63,7 +63,7 @@ struct SwiftDataStoreTests {
             source: .manual, sport: .hiking, venue: .outdoor(.trail), start: day(1), duration: 1800, isSportEdited: true
         )
         try await store.upsert([activity])
-        #expect(try await store.activity(id: activity.id) == activity)
+        #expect(try await store.activity(id: activity.id) == activity.withBestEfforts)
 
         let record = try ActivityRecord(activity: activity)
         var json = try #require(JSONSerialization.jsonObject(with: record.payload) as? [String: Any])
@@ -150,7 +150,7 @@ struct SwiftDataStoreTests {
 
         let found = try await store.activities(ids: [a.id, b.id, UUID()])
 
-        #expect(found == [a.id: a, b.id: b])
+        #expect(found == [a.id: a.withBestEfforts, b.id: b.withBestEfforts])
         #expect(try await store.activities(ids: []).isEmpty)
     }
 
@@ -195,7 +195,7 @@ struct SwiftDataStoreTests {
 
         try await store.upsert([activity])
 
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
         #expect(try await store.activity(source: .manual) == nil)
         #expect(try await store.activity(source: .testing) == nil)
     }
@@ -210,7 +210,7 @@ struct SwiftDataStoreTests {
         try await store.upsert([activity])
 
         // Same file, spelled differently -- must resolve to the same stored record.
-        #expect(try await store.activity(source: .fitFile(equivalent)) == activity)
+        #expect(try await store.activity(source: .fitFile(equivalent)) == activity.withBestEfforts)
     }
 
     @Test("ActivityStore upsert replaces a stale record when a new activity reuses its source under a different id")
@@ -230,7 +230,7 @@ struct SwiftDataStoreTests {
         let all = try await store.activities(in: day(0)...day(0))
         #expect(all.map(\.id) == [duplicate.id])
         #expect(try await store.activity(id: stale.id) == nil)
-        #expect(try await store.activity(source: source) == duplicate)
+        #expect(try await store.activity(source: source) == duplicate.withBestEfforts)
     }
 
     @Test("ActivityStore deduplicateActivities removes extras sharing a source, keeping exactly one")
@@ -306,7 +306,7 @@ struct SwiftDataStoreTests {
         let removed = try await store.deduplicateActivities()
 
         #expect(removed.isEmpty)
-        #expect(try await store.activity(id: activity.id) == activity)
+        #expect(try await store.activity(id: activity.id) == activity.withBestEfforts)
     }
 
     @Test("ActivityStore upsert dedupes two new activities that share a source within one batch")
@@ -361,7 +361,7 @@ struct SwiftDataStoreTests {
         try await store.upsert([activity])
 
         try await store.deleteActivity(source: .healthKit(UUID())) // unrelated source: no-op
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
 
         try await store.deleteActivity(source: source)
         #expect(try await store.activity(source: source) == nil)
@@ -424,7 +424,7 @@ struct SwiftDataStoreTests {
         try await store.upsert([activity])
 
         #expect(try await store.tombstonedSources(among: [source]) == [])
-        #expect(try await store.activity(source: source) == activity)
+        #expect(try await store.activity(source: source) == activity.withBestEfforts)
     }
 
     @Test("ActivityStore deleteAllActivities removes every activity and reports how many")
@@ -1038,7 +1038,7 @@ struct SwiftDataStoreTests {
 
         let fetched = try #require(try await store.activity(id: activity.id))
         #expect(fetched.steps == steps)
-        #expect(fetched == activity)
+        #expect(fetched == activity.withBestEfforts)
 
         // A payload written before steps existed has no `steps` key.
         var json = try #require(try JSONSerialization.jsonObject(with: PersistenceCoding.encode(activity)) as? [String: Any])

@@ -383,6 +383,6 @@ struct SplitContainerTests {
 
         let again = try TestContainers.make(cloudKitDatabase: .none, storeDirectory: directory)
 
-        #expect(try await SwiftDataStore(modelContainer: again).activity(id: activity.id) == activity)
+        #expect(try await SwiftDataStore(modelContainer: again).activity(id: activity.id) == activity.withBestEfforts)
     }
 }

@@ -37,6 +37,8 @@ public protocol ActivityStore: Sendable {
     /// import path (see ``ActivityImporting``) does exactly that — but it makes `upsert` itself
     /// safe against a caller that skips that lookup, or a source ending up attached to two ids for
     /// any other reason (e.g. a merge race), rather than silently accumulating duplicate rows.
+    ///
+    /// What is stored has its ``Activity/bestEfforts`` worked out afresh.
     func upsert(_ activities: [Activity]) async throws
 
     /// The activity from this exact source, if one has already been imported — the dedupe check
@@ -122,7 +124,18 @@ public protocol ActivityStore: Sendable {
     ///   - replacedJoinIDs: Ids of existing joined activities that `merged` supersedes (because
     ///     one of them was itself joined further); each one's activity and link is removed. Their
     ///     components must be included in `components`.
+    ///
+    /// The stored activity has its ``Activity/bestEfforts`` worked out afresh.
     func saveJoin(_ merged: Activity, components: [UUID], replacing replacedJoinIDs: [UUID]) async throws
+
+    /// Works out ``Activity/bestEfforts`` for every stored run that lacks them, joined pieces
+    /// included, changing nothing else (no tombstones are cleared and nothing is deduplicated).
+    ///
+    /// A write through this store works them out itself, so only activities stored before IOS-139
+    /// need this. A conformer that doesn't persist activities can keep the default, which does nothing.
+    ///
+    /// - Returns: How many activities were updated.
+    func backfillBestEfforts() async throws -> Int
 
     /// The joined activity that `componentID` is a piece of, if any — how an import finds the join a
     /// changed or removed piece belongs to.
@@ -135,6 +148,11 @@ public protocol ActivityStore: Sendable {
     /// Undoes a join: removes the joined activity `id` and its link, so its components show up
     /// individually again. A no-op if `id` isn't a joined activity.
     func unjoinActivity(id: UUID) async throws
+}
+
+extension ActivityStore {
+    /// Does nothing; see ``backfillBestEfforts()``.
+    public func backfillBestEfforts() async throws -> Int { 0 }
 }
 
 extension ActivityStore {

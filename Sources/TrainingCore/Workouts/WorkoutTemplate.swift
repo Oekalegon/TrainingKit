@@ -30,6 +30,10 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
     /// ``SessionType/long`` makes long runs, whatever day they are planned on. Absent from templates
     /// saved before this field existed, which decode as `nil`; an unknown value also reads as `nil`.
     public var sessionType: SessionType?
+    /// The tags an activity gets when its planned workout was made from this template (IOS-148), or `nil` for the
+    /// tag of its ``sessionType``. An empty array gives it none. Absent from templates saved before this field
+    /// existed, which decode as `nil`.
+    public var tags: [ActivityTag]?
     /// The days this template's workouts want free of other demanding workouts around them
     /// (MVP5-147), or `nil` for the default of its ``sessionType``: intense
     /// sessions (interval, tempo, hill repeats) want 0 days before and the paradigm's spacing after, a long run
@@ -68,6 +72,7 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
     ///   - recoveryDays: The days it wants free around it; defaults to `nil` (the default of its session type).
     ///   - archivedDate: When the template was archived; defaults to `nil`.
     ///   - watchScreenSetID: The watch screen set to run it with; defaults to `nil` (the watch's default).
+    ///   - tags: The tags its activities get; defaults to `nil` (the tag of the session type).
     public init(
         id: UUID = UUID(),
         name: String,
@@ -80,7 +85,8 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
         sessionType: SessionType? = nil,
         recoveryDays: RecoveryDays? = nil,
         archivedDate: Date? = nil,
-        watchScreenSetID: String? = nil
+        watchScreenSetID: String? = nil,
+        tags: [ActivityTag]? = nil
     ) {
         self.id = id
         self.name = name
@@ -94,6 +100,7 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
         self.recoveryDays = recoveryDays
         self.archivedDate = archivedDate
         self.watchScreenSetID = watchScreenSetID
+        self.tags = tags
     }
 }
 
@@ -265,7 +272,7 @@ extension TemplateStepGoal {
 
 extension WorkoutTemplate {
     private enum CodingKeys: String, CodingKey {
-        case id, name, titleName, sport, venue, parameters, blocks, purpose, sessionType, recoveryDays, archivedDate, watchScreenSetID
+        case id, name, titleName, sport, venue, parameters, blocks, purpose, sessionType, recoveryDays, archivedDate, watchScreenSetID, tags
     }
 
     /// Decodes a template, reading the venue an older version stored inside the sport
@@ -287,5 +294,6 @@ extension WorkoutTemplate {
         recoveryDays = (try? container.decodeIfPresent(RecoveryDays.self, forKey: .recoveryDays)) ?? nil
         archivedDate = try container.decodeIfPresent(Date.self, forKey: .archivedDate)
         watchScreenSetID = try container.decodeIfPresent(String.self, forKey: .watchScreenSetID)
+        tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
     }
 }

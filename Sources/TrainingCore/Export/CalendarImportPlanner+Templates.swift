@@ -50,7 +50,7 @@ struct TemplateResolver {
                 template = WorkoutTemplate(
                     name: template.name, titleName: template.titleName, sport: template.sport, venue: template.venue,
                     parameters: template.parameters, blocks: template.blocks, purpose: template.purpose,
-                    sessionType: template.sessionType, recoveryDays: template.recoveryDays
+                    sessionType: template.sessionType, recoveryDays: template.recoveryDays, tags: template.tags
                 )
             }
             resolutions[fileID] = .new(template, isCopy: isCopy)

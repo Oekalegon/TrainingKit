@@ -98,11 +98,14 @@ extension TrainingModel {
         return stored
     }
 
-    /// The tags `activity` shows (IOS-120): the athlete's choice, or else the one its linked planned workout
-    /// gives it. Only plans and workouts that are loaded are looked at; a list over all dates reads its own and calls
+    /// The tags `activity` shows (IOS-120): the athlete's choice, or else what its linked planned workout gives
+    /// it: the tags of the template it was made from (``WorkoutTemplate/tags``), else the one of its session
+    /// type. Only plans and workouts that are loaded are looked at; a list over all dates reads its own and calls
     /// ``tags(chosen:linkedPlanID:plans:workouts:)``.
     public func tags(for activity: Activity) -> [ActivityTag] {
-        tags(chosen: activity.tags, linkedPlanID: activity.linkedPlanID, plans: plans, workouts: workouts)
+        tags(
+            chosen: activity.tags, linkedPlanID: activity.linkedPlanID, plans: plans, workouts: workouts,
+            templates: templates)
     }
 
     /// The tags an activity shows, from plans and workouts the caller read itself, for lists over all dates.
@@ -112,12 +115,17 @@ extension TrainingModel {
     ///   - linkedPlanID: The plan it is linked to, if any.
     ///   - plans: The planned activities to look that plan up in.
     ///   - workouts: The workouts to look the plan's workout up in.
+    ///   - templates: The athlete's templates, to look up the one the workout was made from.
     public func tags(
-        chosen: [ActivityTag]?, linkedPlanID: UUID?, plans: [PlannedActivity], workouts: [StructuredWorkout]
+        chosen: [ActivityTag]?, linkedPlanID: UUID?, plans: [PlannedActivity], workouts: [StructuredWorkout],
+        templates: [WorkoutTemplate]
     ) -> [ActivityTag] {
         if let chosen { return chosen }
         guard let linkedPlanID, let plan = plans.first(where: { $0.id == linkedPlanID }),
               let workout = workouts.first(where: { $0.id == plan.workoutID }) else { return [] }
+        // Read from the template now, not copied into the workout, so tagging a template also tags the workouts
+        // already planned from it.
+        if let tags = templates.first(where: { $0.id == workout.templateID })?.tags { return tags }
         return [ActivityTag(sessionType: workout.sessionType)]
     }
 }

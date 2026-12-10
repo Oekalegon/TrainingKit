@@ -27,6 +27,9 @@ extension CalendarExport {
         /// The days the template wants free around it, if it says; absent for the default of its
         /// session type, and in files written before recovery days existed.
         public let recoveryDays: RecoveryDays?
+        /// The tags the template's activities get; absent for the tag of its session type, and in files written
+        /// before templates had tags.
+        public let tags: [ActivityTag]?
         /// The parameters the blocks may refer to.
         public let parameters: [Parameter]
         /// The template's blocks, in order.
@@ -90,6 +93,7 @@ extension CalendarExport.Template {
             purpose: template.purpose == .general ? nil : template.purpose.rawValue,
             sessionType: template.sessionType?.rawValue,
             recoveryDays: template.recoveryDays,
+            tags: template.tags,
             parameters: template.parameters.map { parameter in
                 Parameter(
                     key: parameter.key, name: parameter.name, unit: Self.unitIdentifier(parameter.unit),
@@ -159,7 +163,8 @@ extension CalendarExport.Template {
             purpose: purpose.flatMap(WorkoutPurpose.init(rawValue:)) ?? .general,
             // Likewise an unknown session type is read as untagged.
             sessionType: sessionType.flatMap(SessionType.init(rawValue:)),
-            recoveryDays: recoveryDays
+            recoveryDays: recoveryDays,
+            tags: tags
         )
         // Resolves every reference, so one to an undeclared parameter is caught here, and checks
         // the defaults give a workout that makes sense.

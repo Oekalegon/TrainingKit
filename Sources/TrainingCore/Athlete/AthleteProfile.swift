@@ -72,7 +72,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     public var dateOfBirth: Date?
     /// The athlete's height in centimetres, if known (IOS-154), for what depends on body size, such as how long a
     /// running step is. Entered by the athlete or read from a source by a host app; `nil` until then, and for zero, a
-    /// negative, a non-number or one over ``tallestHeightCentimeters``. It stays on the device (see
+    /// negative, a non-number or one outside ``shortestHeightCentimeters`` to
+    /// ``tallestHeightCentimeters``. It stays on the device (see
     /// `AthletePreferencesRecord`). Nothing in `TrainingCore` computes with it.
     public var heightCentimeters: Double? {
         // Checked on assignment too, not only on creation and decoding: a host app's field can pass anything.
@@ -153,13 +154,17 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         self.runAvailability = runAvailability
     }
 
-    /// The tallest height, in centimetres, that counts: above it a value is a slip of the finger, not a height.
+    /// The shortest height, in centimetres (20 inches), that counts: below it a value is a slip, such as feet typed as
+    /// inches, not a height.
+    public static let shortestHeightCentimeters = 50.0
+
+    /// The tallest height, in centimetres, that counts: above it a value is a slip, not a height.
     public static let tallestHeightCentimeters = 275.0
 
-    /// `height` when it is a number from just above zero to ``tallestHeightCentimeters``, else `nil`: zero, a negative
-    /// or a non-number says nothing, and a height over the tallest known person is a typing slip.
+    /// `height` when it is a number from ``shortestHeightCentimeters`` to ``tallestHeightCentimeters``, else `nil`: a
+    /// non-number, zero, a negative or a height outside that range says nothing.
     private static func plausibleHeight(_ height: Double?) -> Double? {
-        height.flatMap { $0.isFinite && $0 > 0 && $0 <= tallestHeightCentimeters ? $0 : nil }
+        height.flatMap { (shortestHeightCentimeters...tallestHeightCentimeters).contains($0) ? $0 : nil }
     }
 
     private enum CodingKeys: String, CodingKey {

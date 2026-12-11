@@ -106,7 +106,7 @@ struct CalendarActivityImportTests {
         let placeholder = try #require(try await store.activityListItems(in: start...start).first)
         try await model.editActivity(
             id: placeholder.id, sport: .running, venue: .outdoor(.trail), title: "Loop", perceivedExertion: 7, notes: "Wet",
-            tags: [.race], asOf: today)
+            tags: [.race], shoeID: nil, asOf: today)
 
         let real = ran(sourceID: UUID())
         try await model.importActivities(from: StubImporter(activities: [real]), asOf: today)

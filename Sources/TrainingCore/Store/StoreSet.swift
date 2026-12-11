@@ -20,6 +20,9 @@ public struct StoreSet: Sendable {
     /// ``TrainingModel/templates`` empty, and makes adding or removing a template throw
     /// ``WorkoutTemplateStoreError/notConfigured``.
     public var templateStore: (any WorkoutTemplateStore)?
+    /// Storage for the athlete's shoes (IOS-145). `nil` leaves ``TrainingModel/shoes`` empty, and makes saving or
+    /// removing a pair throw ``ShoeStoreError/notConfigured``.
+    public var shoeStore: (any ShoeStore)?
     /// Where ``TrainingPlan`` values live; `nil` means there are no plans and every planned workout and
     /// cycle counts (MVP5-124).
     public var trainingPlanStore: (any TrainingPlanStore)?
@@ -54,6 +57,7 @@ public struct StoreSet: Sendable {
     ///     workout and cycle counts), so every existing caller is unaffected.
     ///   - routeStore: Storage for activity routes; defaults to `nil` (routes aren't kept), so every
     ///     existing caller is unaffected.
+    ///   - shoeStore: Storage for shoes; defaults to `nil` (none), so every existing caller is unaffected.
     public init(
         activityStore: any ActivityStore,
         planStore: any PlanStore,
@@ -65,7 +69,8 @@ public struct StoreSet: Sendable {
         goalStore: (any GoalStore)? = nil,
         templateStore: (any WorkoutTemplateStore)? = nil,
         trainingPlanStore: (any TrainingPlanStore)? = nil,
-        routeStore: (any RouteStore)? = nil
+        routeStore: (any RouteStore)? = nil,
+        shoeStore: (any ShoeStore)? = nil
     ) {
         self.activityStore = activityStore
         self.planStore = planStore
@@ -78,5 +83,6 @@ public struct StoreSet: Sendable {
         self.templateStore = templateStore
         self.trainingPlanStore = trainingPlanStore
         self.routeStore = routeStore
+        self.shoeStore = shoeStore
     }
 }

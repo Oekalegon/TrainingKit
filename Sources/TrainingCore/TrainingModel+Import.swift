@@ -162,6 +162,7 @@ extension TrainingModel {
                 toUpsert[index].title = existing.title ?? toUpsert[index].title
                 toUpsert[index].notes = existing.notes ?? toUpsert[index].notes
                 toUpsert[index].tags = existing.tags ?? toUpsert[index].tags
+                toUpsert[index].shoeID = existing.shoeID ?? toUpsert[index].shoeID
                 toUpsert[index].perceivedExertion = existing.perceivedExertion ?? toUpsert[index].perceivedExertion
                 // The sport and venue the athlete chose win over the source's.
                 if existing.isSportEdited {
@@ -247,6 +248,13 @@ extension TrainingModel {
             Logging.dataImport.error("Matching imported activities to plans failed: \(error.localizedDescription)")
         }
 
+        // After matching, which can give an activity its plan's venue. Best-effort, as above.
+        do {
+            try await assignDefaultShoes(to: newActivities.map(\.id))
+        } catch {
+            Logging.dataImport.error("Assigning default shoes failed: \(error.localizedDescription)")
+        }
+
         let affectedDates = toUpsert.map(\.start) + deletedStarts + refreshedJoinDays
         if let earliest = affectedDates.min() {
             await markCacheDirty(from: earliest)
@@ -302,7 +310,7 @@ extension TrainingModel {
 }
 
 private extension Activity {
-    /// Takes what the athlete entered on `other`: its title, notes, tags and exertion where this activity has none
+    /// Takes what the athlete entered on `other`: its title, notes, tags, shoes and exertion where this activity has none
     /// of its own, and the sport and venue they chose.
     mutating func takeEntries(from other: Activity) {
         perceivedExertion = perceivedExertion ?? other.perceivedExertion
@@ -314,5 +322,6 @@ private extension Activity {
         title = title ?? other.title
         notes = notes ?? other.notes
         tags = tags ?? other.tags
+        shoeID = shoeID ?? other.shoeID
     }
 }

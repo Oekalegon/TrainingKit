@@ -18,6 +18,27 @@ struct SwiftDataStoreTests {
         return SwiftDataStore(modelContainer: container)
     }
 
+    @Test("shoes round-trip, replace by id and delete, and an activity's pair is in its list item (IOS-145)")
+    func shoes() async throws {
+        let store = try makeStore()
+        var shoe = Shoe(name: "Road", startingDistanceMeters: 1000, defaultKinds: [.road])
+        try await store.upsert([shoe])
+        shoe.name = "Old road"
+        try await store.upsert([shoe])
+        let stored = try await store.shoes()
+        #expect(stored.map(\.name) == ["Old road"])
+        #expect(stored.first?.defaultKinds == [.road])
+
+        let activity = Activity(source: .manual, sport: .running, start: .now, duration: 60, shoeID: shoe.id)
+        try await store.upsert([activity])
+        let items = try await store.activityListItems(in: Date.distantPast...Date.distantFuture)
+        #expect(items.first?.shoeID == shoe.id)
+        #expect(try await store.activity(id: activity.id)?.shoeID == shoe.id)
+
+        try await store.deleteShoe(id: shoe.id)
+        #expect(try await store.shoes().isEmpty)
+    }
+
     @Test("an activity's tags come back whole and in its list item (IOS-120)")
     func activityTags() async throws {
         let store = try makeStore()

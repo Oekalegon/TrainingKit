@@ -27,6 +27,8 @@ extension TrainingModel {
             activity.sport = sport
             activity.venue = venue
             activity.isSportEdited = true
+            // A sport done without shoes takes none along, or its distance would count for the pair (IOS-145).
+            if !ShoeKind.sports.contains(sport) { activity.shoeID = nil }
             try await self.stores.activityStore.upsert([activity])
             let range = self.loadedRange ?? (today...today)
             let days = try await self.stores.activityStore.joinedActivity(containing: id) == nil
@@ -40,7 +42,7 @@ extension TrainingModel {
     }
 
     /// Saves everything the athlete can change about the activity `id` (IOS-119): sport and venue, title,
-    /// perceived exertion, notes and tags (IOS-120).
+    /// perceived exertion, notes, tags (IOS-120) and shoes (IOS-145).
     ///
     /// A changed sport or venue marks the activity ``Activity/isSportEdited``, as ``setSport(_:venue:forActivityID:asOf:)``
     /// does. A changed exertion recomputes the fitness series, since it scores an activity without heart rate.
@@ -58,12 +60,13 @@ extension TrainingModel {
     ///   - perceivedExertion: Borg CR10 rating (1...10), or `nil` for none; other values are clamped.
     ///   - notes: The athlete's notes, or `nil` for none.
     ///   - tags: Its tags, or `nil` to follow the linked plan.
+    ///   - shoeID: The shoes it was done in, or `nil` for none; none is kept for a sport done without (``ShoeKind/sports``).
     ///   - today: Used for the range reloaded when nothing has been loaded yet.
     /// - Returns: The activity as stored, or `nil` if there is none with `id`.
     @discardableResult
     public func editActivity(
         id: UUID, sport: Sport, venue: Venue?, title: String?, perceivedExertion: Int?, notes: String?,
-        tags: [ActivityTag]?, asOf today: Date = .now
+        tags: [ActivityTag]?, shoeID: UUID?, asOf today: Date = .now
     ) async throws -> Activity? {
         func cleaned(_ text: String?) -> String? {
             let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -81,6 +84,7 @@ extension TrainingModel {
             activity.title = cleaned(title)
             activity.notes = cleaned(notes)
             activity.tags = tags.map(ActivityTag.normalized)
+            activity.shoeID = ShoeKind.sports.contains(sport) ? shoeID : nil
             activity.perceivedExertion = perceivedExertion.map { min(max($0, 1), 10) }
             stored = activity
             guard activity != original else { return }

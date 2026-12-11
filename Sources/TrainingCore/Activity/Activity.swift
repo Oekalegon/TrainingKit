@@ -42,6 +42,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// The tags the athlete chose (IOS-120), or `nil` while they haven't, and the linked plan's tag applies
     /// (see ``TrainingModel/tags(for:)``). An empty array means the athlete removed them all.
     public var tags: [ActivityTag]?
+    /// The ``Shoe`` it was done in (IOS-145), or `nil` for none or unknown.
+    public var shoeID: UUID?
     /// Set by ``PlanReconciler`` once this activity is matched to a ``PlannedActivity``.
     public var linkedPlanID: UUID?
     /// The ``PlannedActivity`` this workout was started from on the Apple Watch, if the source
@@ -127,6 +129,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - notes: The athlete's notes; defaults to none.
     ///   - weather: The weather during the activity; defaults to never read.
     ///   - tags: The tags the athlete chose; defaults to none chosen.
+    ///   - shoeID: The pair of shoes it was done in; defaults to none.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -153,7 +156,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         title: String? = nil,
         notes: String? = nil,
         weather: Weather? = nil,
-        tags: [ActivityTag]? = nil
+        tags: [ActivityTag]? = nil,
+        shoeID: UUID? = nil
     ) {
         self.id = id
         self.source = source
@@ -181,6 +185,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.notes = notes
         self.weather = weather
         self.tags = tags
+        self.shoeID = shoeID
     }
 }
 
@@ -188,7 +193,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags
+        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -223,5 +228,6 @@ extension Activity {
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
         weather = try container.decodeIfPresent(Weather.self, forKey: .weather)
         tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
+        shoeID = try container.decodeIfPresent(UUID.self, forKey: .shoeID)
     }
 }

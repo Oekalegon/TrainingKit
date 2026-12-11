@@ -29,6 +29,8 @@ public final class TrainingModel {
     /// so they aren't here. Includes archived templates (``WorkoutTemplate/isArchived``), which a caller
     /// offering templates should leave out. Empty when the ``StoreSet`` has no ``WorkoutTemplateStore``.
     public internal(set) var templates: [WorkoutTemplate] = []
+    /// The athlete's shoes (IOS-145), retired ones included, by name.
+    public internal(set) var shoes: [Shoe] = []
     public private(set) var metrics: [FitnessMetrics] = []
     /// Advice on activities in ``activities`` whose ``Activity/dateRange``s overlap or sit close
     /// together — see ``ActivityOverlapChecker/findOverlaps(in:thresholds:)``. Recomputed on every
@@ -230,6 +232,7 @@ public final class TrainingModel {
         let newGoals = try await stores.goalStore?.goals() ?? []
         let newTemplates = try await stores.templateStore?.templates() ?? []
         let newTrainingPlans = try await stores.trainingPlanStore?.trainingPlans() ?? []
+        let newShoes = try await sortedShoes()
         let newHasEverImportedActivities = try await stores.athleteStore.importAnchor() != nil
 
         activities = newActivities
@@ -240,6 +243,7 @@ public final class TrainingModel {
         races = newRaces
         goals = newGoals
         templates = newTemplates
+        shoes = newShoes
         trainingPlans = newTrainingPlans
         hasEverImportedActivities = newHasEverImportedActivities
         loadedRange = range

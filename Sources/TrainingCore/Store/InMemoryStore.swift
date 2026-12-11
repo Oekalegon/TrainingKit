@@ -6,7 +6,7 @@ import Foundation
 /// above are named distinctly (`deletePlan`/`deleteWorkout`/`deleteCycle` rather than a shared
 /// `delete(id:)`) — Swift can't satisfy identically-shaped requirements from different protocols
 /// with different implementations on one conforming type.
-public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, WorkoutTemplateStore, CycleStore,
+public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, WorkoutTemplateStore, ShoeStore, CycleStore,
     AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore, RouteStore {
     private var activitiesByID: [UUID: Activity] = [:]
     private var dismissed: Set<DismissedOverlap> = []
@@ -16,6 +16,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     private var plansByID: [UUID: PlannedActivity] = [:]
     private var workoutsByID: [UUID: StructuredWorkout] = [:]
     private var templatesByID: [UUID: WorkoutTemplate] = [:]
+    private var shoesByID: [UUID: Shoe] = [:]
     private var cyclesByID: [UUID: TrainingCycle] = [:]
     private var racesByID: [UUID: Race] = [:]
     private var goalsByID: [UUID: Goal] = [:]
@@ -278,6 +279,25 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``WorkoutTemplateStore/deleteTemplate(id:)``.
     public func deleteTemplate(id: UUID) async throws {
         templatesByID.removeValue(forKey: id)
+    }
+
+    // MARK: ShoeStore
+
+    /// See ``ShoeStore/shoes()``.
+    public func shoes() async throws -> [Shoe] {
+        Array(shoesByID.values)
+    }
+
+    /// See ``ShoeStore/upsert(_:)``.
+    public func upsert(_ shoes: [Shoe]) async throws {
+        for shoe in shoes {
+            shoesByID[shoe.id] = shoe
+        }
+    }
+
+    /// See ``ShoeStore/deleteShoe(id:)``.
+    public func deleteShoe(id: UUID) async throws {
+        shoesByID.removeValue(forKey: id)
     }
 
     // MARK: CycleStore

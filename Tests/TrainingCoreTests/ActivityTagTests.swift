@@ -102,7 +102,7 @@ struct ActivityTagTests {
 
         try await model.editActivity(
             id: imported.id, sport: .running, venue: nil, title: nil, perceivedExertion: nil, notes: nil,
-            tags: [hills, .race, hills], asOf: start)
+            tags: [hills, .race, hills], shoeID: nil, asOf: start)
         try await model.importActivities(from: StubImporter(activities: [imported]), asOf: start)
 
         #expect(try await store.activity(id: imported.id)?.tags == [.race, hills])
@@ -119,7 +119,7 @@ struct ActivityTagTests {
         let joinedID = try #require(try await model.joinActivities(first.id, second.id, asOf: start))
         try await model.editActivity(
             id: joinedID, sport: .running, venue: nil, title: nil, perceivedExertion: nil, notes: nil,
-            tags: [.recovery], asOf: start)
+            tags: [.recovery], shoeID: nil, asOf: start)
 
         // A re-imported piece rebuilds the join.
         try await model.importActivities(from: StubImporter(activities: [first]), asOf: start)

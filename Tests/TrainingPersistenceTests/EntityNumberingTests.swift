@@ -33,6 +33,8 @@ struct EntityNumberingTests {
         "WorkoutTracklessRecord",
         // IOS-121
         "WorkoutWarningDismissalRecord",
+        // IOS-145
+        "WorkoutWearRecord",
     ]
 
     /// The models on athletes' devices before MAC-108. A fixed list: derived from the current models it

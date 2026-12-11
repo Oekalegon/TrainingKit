@@ -41,6 +41,28 @@ struct ElevationStatsSamplesTests {
         #expect(stats == ElevationStats(gainMeters: 10, lossMeters: 10, minMeters: 50, maxMeters: 90))
     }
 
+    @Test("an hour of jitter on a flat route adds almost no climb")
+    func seededNoise() throws {
+        var state: UInt64 = 42
+        // A fixed linear congruential generator: up to 1.2 m either side of 20 m, a point a second.
+        let points = (0..<3_600).map { second -> RoutePoint in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let jitter = Double(state >> 11) / Double(1 << 53) * 2.4 - 1.2
+            return RoutePoint(
+                latitude: 52, longitude: 5, altitude: 20 + jitter, timestamp: start.addingTimeInterval(Double(second))
+            )
+        }
+        let stats = try #require(ElevationStats(samples: ElevationSample.samples(from: points)))
+        #expect(stats.gainMeters == 0)
+        #expect(stats.lossMeters == 0)
+    }
+
+    @Test("a negative threshold counts as zero")
+    func negativeThreshold() {
+        let samples = elevation([10, 11, 10])
+        #expect(ElevationStats(samples: samples, thresholdMeters: -5) == ElevationStats(samples: samples, thresholdMeters: 0))
+    }
+
     @Test("no samples give no summary")
     func empty() {
         #expect(ElevationStats(samples: []) == nil)
@@ -134,10 +156,10 @@ struct ActivitySeriesTests {
         let joined = Activity.joined(second, first)
         #expect(joined.elevationSamples?.map(\.meters) == [1, 2, 3])
         #expect(joined.cadenceSamples == nil)
-        #expect(joined.recordedElevation == RecordedElevation(gainMeters: 10, lossMeters: 1))
+        #expect(joined.recordedElevation == RecordedElevation(gainMeters: 10, lossMeters: nil))
     }
 
-    @Test("the backfill takes elevation from stored routes and cadence from the reader, and waits for unchecked routes")
+    @Test("the backfill takes elevation from stored routes and cadence from the reader, and leaves the rest unread")
     @MainActor
     func backfill() async throws {
         let workoutID = UUID()
@@ -153,12 +175,12 @@ struct ActivitySeriesTests {
         let model = model(store)
 
         // The two other workouts aren't answered, so they are still to be asked about.
-        #expect(try await model.backfillSeries(using: reader) == SeriesBackfillResult(updated: 2, remaining: 2))
+        #expect(try await model.backfillSeries(using: reader) == SeriesBackfillResult(updated: 1, remaining: 2))
         let first = try #require(try await store.activity(id: routed.id))
         #expect(first.elevation?.gainMeters == 20)
         #expect(first.cadenceSamples == cadence)
         #expect(first.recordedElevation == recorded)
-        #expect(try await store.activity(id: indoor.id)?.elevationSamples == [])
+        #expect(try await store.activity(id: indoor.id)?.elevationSamples == nil)
         #expect(try await store.activity(id: unchecked.id)?.elevationSamples == nil)
         #expect(try await model.backfillSeries(using: reader) == SeriesBackfillResult(updated: 0, remaining: 2))
     }
@@ -179,6 +201,57 @@ struct ActivitySeriesTests {
         #expect(try await store.activity(id: second.id)?.elevation?.gainMeters == 20)
         #expect(try await model.backfillSeries(using: nil) == SeriesBackfillResult(updated: 1, remaining: 0))
         #expect(try await store.activity(id: joined.id)?.elevationSamples?.count == 4)
+    }
+
+    /// Fails whenever it is asked about `failing`, like HealthKit on a locked phone.
+    private struct FailingReader: WorkoutSeriesReading {
+        struct Locked: Error {}
+        let failing: UUID
+        func series(ofWorkouts ids: [UUID]) async throws -> [UUID: WorkoutSeries] {
+            if ids.contains(failing) { throw Locked() }
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, WorkoutSeries(cadence: [])) })
+        }
+    }
+
+    @Test("a route found after an activity was marked routeless still gives it elevation")
+    @MainActor
+    func routeFoundLater() async throws {
+        let activity = run()
+        let store = InMemoryStore()
+        try await store.upsert([activity])
+        try await store.markCheckedWithoutRoute([activity.id])
+        let model = model(store)
+        try await model.backfillSeries(using: nil)
+
+        try await store.unmarkCheckedWithoutRoute([activity.id])
+        try await store.saveRoute(route(of: activity))
+        try await model.backfillSeries(using: nil)
+
+        #expect(try await store.activity(id: activity.id)?.elevationSamples?.count == 2)
+    }
+
+    @Test("a read that fails keeps all elevation, and the joins of what was done are rebuilt")
+    @MainActor
+    func failedRead() async throws {
+        let failing = UUID()
+        // Newest first in batches of 20: the join's pieces are in the first, the failure in the second.
+        let newer = (0..<21).map { run(at: Double($0) * 700) }
+        let oldest = run(at: -100_000, source: .healthKit(failing))
+        let store = InMemoryStore()
+        try await store.upsert(newer + [oldest])
+        let joined = try #require(Activity.joined([newer[19], newer[20]]))
+        try await store.saveJoin(joined, components: [newer[19].id, newer[20].id], replacing: [])
+        for activity in newer + [oldest] { try await store.saveRoute(route(of: activity)) }
+        let model = model(store)
+
+        await #expect(throws: FailingReader.Locked.self) {
+            try await model.backfillSeries(using: FailingReader(failing: failing))
+        }
+
+        #expect(try await store.activity(id: oldest.id)?.elevationSamples?.count == 2)
+        let join = try #require(try await store.activity(id: joined.id))
+        #expect(join.elevationSamples?.count == 4)
+        #expect(join.cadenceSamples == [])
     }
 
     @Test("a re-import that reads no series keeps the stored ones")

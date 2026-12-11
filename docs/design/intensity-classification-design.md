@@ -31,7 +31,7 @@ intensity per `CyclePhase`).
 ## 3. What the data actually gives us (verified in the code)
 
 - `Activity` has **no steps**. It carries HR samples, speed samples, and only *summary* elevation
-  (`ElevationStats`: gain/loss/min/max) and cadence. No altitude stream, so grade-adjusted pace is not possible today.
+  (`ElevationStats`: gain/loss/min/max) and cadence. Since IOS-127 there is also an altitude series (`Activity.elevationSamples`); grade-adjusted pace is not built (IOS-142).
 - `HealthKitActivityImporter` imports the `HKWorkout` and its **heart-rate series only**. It reads no
   `HKWorkoutActivity`/`HKWorkoutEvent` (segments/laps), and it **does not populate `Activity.speed`** at all
   (no `SpeedSample` is created anywhere in `TrainingHealthKit`).
@@ -152,7 +152,7 @@ Three evidence sources, combined in order of trust:
    - a pace-detected bout is only credited if lag-shifted HR in its window corroborates (≥ Z3);
    - HR-detected hard effort with slow pace is kept as hard (hill sprints): HR decides magnitude,
      pace decides structure;
-   - true grade-adjusted pace needs an altitude stream — out of scope for v1, listed as a follow-up.
+   - true grade-adjusted pace (the altitude series exists since IOS-127) is out of scope for v1, listed as a follow-up.
 
 Where a sport has no HR data, fall back to `perceivedExertion` (Borg CR10 mapping as in
 `DurationRPECalculator`), else `nil` (unknown, not a guess).

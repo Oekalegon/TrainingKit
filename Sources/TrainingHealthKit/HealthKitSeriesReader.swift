@@ -22,7 +22,7 @@ extension RecordedElevation {
 /// Reads a workout's cadence and the device's elevation totals.
 ///
 /// HealthKit has no running cadence, so for running, walking and hiking it is the step count per
-/// ``CadenceSample/windowSeconds`` window, over the time within the window that steps were counted.
+/// `CadenceSample.windowSeconds` window, over the time within the window that steps were counted.
 /// A ride's cadence is HealthKit's cycling cadence. Other sports have none.
 ///
 /// Needs read access to workouts, step count and cycling cadence, all in
@@ -39,10 +39,17 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
     ]
 
     private let healthStore: HKHealthStore
+    private let now: @Sendable () -> Date
 
     /// Creates a reader; the caller is responsible for requesting authorization first.
     public init(healthStore: HKHealthStore) {
+        self.init(healthStore: healthStore, now: { .now })
+    }
+
+    /// Creates a reader that takes the current time from `now`, for tests.
+    init(healthStore: HKHealthStore, now: @escaping @Sendable () -> Date) {
         self.healthStore = healthStore
+        self.now = now
     }
 
     /// See `WorkoutSeriesReading.series(ofWorkouts:)`. Throws while access hasn't been asked for.
@@ -77,7 +84,7 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
             case .cycling: samples = try await cyclingCadence(for: workout)
             default: return []
             }
-            if samples.isEmpty, workout.endDate.addingTimeInterval(Self.settlingInterval) > .now { return nil }
+            if samples.isEmpty, workout.endDate.addingTimeInterval(Self.settlingInterval) > now() { return nil }
             return samples
         } catch {
             Logging.importer.error(

@@ -18,7 +18,8 @@ extension Activity {
     ///   sums whichever sides report one.
     /// - ``elevation`` sums gain and loss and widens min/max; ``geographicBounds`` is the union.
     /// - ``elevationSamples`` and ``cadenceSamples`` are concatenated in time order, `nil` only when
-    ///   neither piece has them; ``recordedElevation`` sums whichever sides report a figure.
+    ///   neither piece has them; a ``recordedElevation``
+    ///   figure is summed only when both pieces report it, as one piece's would pass for the total.
     /// - ``cadence`` min/max widen; mean and median are duration-weighted averages of the two
     ///   pieces' values, so the merged median is an approximation.
     /// - ``perceivedExertion`` is the duration-weighted average of whichever sides have one.
@@ -90,12 +91,12 @@ extension Activity {
             x == nil && y == nil ? nil : ((x ?? []) + (y ?? [])).sorted { time($0) < time($1) }
         }
         func sum(_ x: Double?, _ y: Double?) -> Double? {
-            x == nil && y == nil ? nil : (x ?? 0) + (y ?? 0)
+            guard let x, let y else { return nil }
+            return x + y
         }
-        let recorded = first.recordedElevation == nil && second.recordedElevation == nil ? nil : RecordedElevation(
-            gainMeters: sum(first.recordedElevation?.gainMeters, second.recordedElevation?.gainMeters),
-            lossMeters: sum(first.recordedElevation?.lossMeters, second.recordedElevation?.lossMeters)
-        )
+        let gain = sum(first.recordedElevation?.gainMeters, second.recordedElevation?.gainMeters)
+        let loss = sum(first.recordedElevation?.lossMeters, second.recordedElevation?.lossMeters)
+        let recorded = gain == nil && loss == nil ? nil : RecordedElevation(gainMeters: gain, lossMeters: loss)
 
         // No `steps`: each piece's steps belong to its own workout (see ``Activity/steps``).
         return Activity(

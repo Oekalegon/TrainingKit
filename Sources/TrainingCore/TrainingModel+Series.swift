@@ -1,32 +1,18 @@
 import Foundation
 
-/// What one ``TrainingModel/backfillSeries(using:limit:asOf:)`` pass did.
-public struct SeriesBackfillResult: Sendable, Hashable {
-    /// How many activities got a series.
-    public var updated: Int
-    /// How many activities are still to be handled: those beyond the limit, and workouts the reader
-    /// left to be asked again.
-    public var remaining: Int
-
-    /// Creates a result.
-    ///
-    /// - Parameters:
-    ///   - updated: How many activities got a series.
-    ///   - remaining: How many are still to be handled.
-    public init(updated: Int = 0, remaining: Int = 0) {
-        self.updated = updated
-        self.remaining = remaining
-    }
-}
-
 /// The elevation and cadence series of activities imported before they were read.
 extension TrainingModel {
     /// Fills in ``Activity/elevationSamples``, ``Activity/cadenceSamples`` and
     /// ``Activity/recordedElevation`` where they were never read, and reloads ``activities``.
     ///
     /// Elevation comes from the stored route, so run it after
-    /// ``catchUpRoutes(using:limit:)``: an activity whose route hasn't been looked for yet is left for
-    /// a later pass. A join takes its pieces' series. Serialized with imports through the same queue.
+    /// ``catchUpRoutes(using:limit:)``. An activity without a stored route keeps a `nil` series, even
+    /// when it is marked as having none, so a route found later still gives it one. A join takes its
+    /// pieces' series.
+    ///
+    /// All elevation is written before the reader is asked for anything, and joins are rebuilt after
+    /// each batch, so a read that throws loses nothing already done. Serialized with imports through
+    /// the same queue; cancelling the caller doesn't stop a pass, so bound it with `limit`.
     ///
     /// - Parameters:
     ///   - reader: Reads cadence and the device's elevation totals, e.g. `HealthKitSeriesReader`;
@@ -44,61 +30,68 @@ extension TrainingModel {
             let store = self.stores.activityStore
             let routeStore = self.stores.routeStore
             let withRoute = try await routeStore?.activityIDsWithRoute() ?? []
-            let withoutRoute = try await routeStore?.activityIDsCheckedWithoutRoute() ?? []
 
             func workoutID(_ entry: MissingSeries) -> UUID? {
                 guard reader != nil, entry.lacksCadence, case .healthKit(let id) = entry.source else { return nil }
                 return id
             }
             let candidates = try await store.activitiesMissingSeries()
-                .filter {
-                    ($0.lacksElevation && (withRoute.contains($0.activityID) || withoutRoute.contains($0.activityID)))
-                        || workoutID($0) != nil
-                }
+                .filter { ($0.lacksElevation && withRoute.contains($0.activityID)) || workoutID($0) != nil }
                 .sorted { $0.start > $1.start }
             let pass = Array(candidates.prefix(max(0, limit ?? candidates.count)))
             result.remaining = candidates.count - pass.count
 
-            var updated: [UUID] = []
-            // Small batches, so an interrupted pass keeps what it did.
-            for first in stride(from: 0, to: pass.count, by: 20) {
-                try Task.checkCancellation()
-                let batch = pass[first..<min(first + 20, pass.count)]
-                let ids = batch.compactMap(workoutID)
-                let read = ids.isEmpty ? [:] : try await reader?.series(ofWorkouts: ids) ?? [:]
-                var updates: [UUID: SeriesUpdate] = [:]
-                for entry in batch {
-                    var update = SeriesUpdate()
-                    if entry.lacksElevation {
-                        if withRoute.contains(entry.activityID) {
-                            if let route = try await routeStore?.route(activityID: entry.activityID) {
-                                update.elevationSamples = ElevationSample.samples(from: route.points)
-                            }
-                        } else if withoutRoute.contains(entry.activityID) {
-                            update.elevationSamples = []
-                        }
-                    }
-                    if let id = workoutID(entry) {
-                        if let series = read[id] {
-                            update.cadenceSamples = series.cadence
-                            update.recordedElevation = series.recordedElevation
-                        } else {
-                            result.remaining += 1
-                        }
-                    }
-                    if update != SeriesUpdate() { updates[entry.activityID] = update }
+            var updated: Set<UUID> = []
+            var rebuiltDays: [Date] = []
+            @MainActor func write(_ updates: [UUID: SeriesUpdate]) async throws {
+                guard !updates.isEmpty else { return }
+                _ = try await store.setSeries(updates)
+                updated.formUnion(updates.keys)
+                result.updated = updated.count
+                rebuiltDays += try await self.refreshJoins(containing: Array(updates.keys))
+            }
+            func batches(of entries: [MissingSeries]) -> [ArraySlice<MissingSeries>] {
+                // Small batches, so an interrupted pass keeps what it did.
+                stride(from: 0, to: entries.count, by: 20).map { entries[$0..<min($0 + 20, entries.count)] }
+            }
+            @MainActor func reload() async throws {
+                guard !updated.isEmpty else { return }
+                if let day = rebuiltDays.min() {
+                    try await self.reloadAfterJoinChange(from: day, asOf: today)
+                } else if let range = self.loadedRange {
+                    self.activities = try await store.activities(in: range)
                 }
-                result.updated += try await store.setSeries(updates)
-                updated += updates.keys
             }
 
-            guard result.updated > 0 else { return }
-            let rebuiltDays = try await self.refreshJoins(containing: updated)
-            if let day = rebuiltDays.min() {
-                try await self.reloadAfterJoinChange(from: day, asOf: today)
-            } else if let range = self.loadedRange {
-                self.activities = try await store.activities(in: range)
+            do {
+                for batch in batches(of: pass.filter { $0.lacksElevation && withRoute.contains($0.activityID) }) {
+                    var updates: [UUID: SeriesUpdate] = [:]
+                    for entry in batch {
+                        guard let route = try await routeStore?.route(activityID: entry.activityID) else { continue }
+                        updates[entry.activityID] = SeriesUpdate(elevationSamples: ElevationSample.samples(from: route.points))
+                    }
+                    try await write(updates)
+                }
+                for batch in batches(of: pass.filter { workoutID($0) != nil }) {
+                    let read = try await reader?.series(ofWorkouts: batch.compactMap(workoutID)) ?? [:]
+                    var updates: [UUID: SeriesUpdate] = [:]
+                    for entry in batch {
+                        guard let id = workoutID(entry), let series = read[id] else {
+                            result.remaining += 1
+                            continue
+                        }
+                        updates[entry.activityID] = SeriesUpdate(
+                            cadenceSamples: series.cadence, recordedElevation: series.recordedElevation
+                        )
+                    }
+                    try await write(updates)
+                }
+            } catch {
+                // What was written before the failure should still show.
+                try? await reload()
+                throw error
             }
+            try await reload()
         }
         return result
     }

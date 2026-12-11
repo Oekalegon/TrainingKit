@@ -28,4 +28,27 @@ struct SwiftDataStoreSeriesTests {
         #expect(result?.elevationSamples == elevation)
         #expect(result?.cadenceSamples == cadence)
     }
+
+    @Test("series are listed and set across more than a batch, skipping a record it can't read")
+    func batches() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let context = ModelContext(container)
+        context.insert(ActivityRecord(id: UUID(), sourceKey: "broken", start: .distantPast, payload: Data("{".utf8)))
+        try context.save()
+        let store = SwiftDataStore(modelContainer: container)
+        try await store.upsert((0..<60).map { index in
+            Activity(
+                source: .healthKit(UUID()), sport: .running,
+                start: Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 3_600), duration: 600
+            )
+        })
+
+        let missing = try await store.activitiesMissingSeries()
+        #expect(missing.count == 60)
+        let updates = Dictionary(uniqueKeysWithValues: missing.map {
+            ($0.activityID, SeriesUpdate(elevationSamples: [], cadenceSamples: []))
+        })
+        #expect(try await store.setSeries(updates) == 60)
+        #expect(try await store.activitiesMissingSeries().isEmpty)
+    }
 }

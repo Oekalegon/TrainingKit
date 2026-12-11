@@ -11,7 +11,8 @@ extension ElevationStats {
     /// A climb or descent runs from one turning point to the next, and a turn counts only once the
     /// altitude has moved `thresholdMeters` back from the highest or lowest point so far, so noise
     /// smaller than that adds nothing. The stretches either side of a pause (a gap of more than a
-    /// minute) are assessed separately, since the altitude can drift while standing still.
+    /// minute) are assessed separately, since the altitude can drift while standing still. A lost GPS
+    /// signal looks the same, so the climb or descent across a dropout that long isn't counted either.
     ///
     /// The result is only as good as the altitude: it comes from the route, which doesn't say how the
     /// device measured it.
@@ -19,7 +20,7 @@ extension ElevationStats {
     /// - Parameters:
     ///   - samples: The elevation series, in any order.
     ///   - thresholdMeters: The smallest change that counts; a larger value ignores more noise and
-    ///     more small hills.
+    ///     more small hills. A negative value counts as zero.
     /// - Returns: `nil` when `samples` is empty.
     public init?(samples: [ElevationSample], thresholdMeters: Double = ElevationStats.defaultThresholdMeters) {
         let sorted = samples.sorted { $0.time < $1.time }
@@ -30,7 +31,7 @@ extension ElevationStats {
         for index in sorted.indices {
             let next = index + 1
             if next == sorted.endIndex || sorted[next].time.timeIntervalSince(sorted[index].time) > Self.pauseGapSeconds {
-                let change = Self.change(in: sorted[start...index].map(\.meters), threshold: thresholdMeters)
+                let change = Self.change(in: sorted[start...index].map(\.meters), threshold: max(0, thresholdMeters))
                 gain += change.gain
                 loss += change.loss
                 start = next

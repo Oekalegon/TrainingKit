@@ -279,11 +279,11 @@ An activity carries only its route's box (`Activity.geographicBounds`); the GPS 
 
 `Activity.elevationSamples` (`ElevationSample`: time, meters; 5 s windows) and `Activity.cadenceSamples` (`CadenceSample`: time, steps or revolutions per minute; 10 s windows) are stored on the activity like speed, so they are in the local-only store and never in iCloud. `nil` means never worked out or read; empty means the source had none. A sample has only a time; a map finds the position by looking that time up in the route. Strava is not a source yet (FIT-4).
 
-**Elevation** is the altitude of the route, as HealthKit has no altitude samples over time. `ElevationStats(samples:thresholdMeters:)` assesses total ascent and descent and fills `Activity.elevation`: a climb or descent counts from one turning point to the next, a turn only once the altitude has moved 3 m back, and the stretches either side of a gap over a minute are assessed separately. The 3 m is a first choice, not yet compared with real runs.
+**Elevation** is the altitude of the route, as HealthKit has no altitude samples over time. `ElevationStats(samples:thresholdMeters:)` assesses total ascent and descent and fills `Activity.elevation`: a climb or descent counts from one turning point to the next, a turn only once the altitude has moved 3 m back, and the stretches either side of a gap over a minute are assessed separately, so a climb across a GPS dropout that long is lost. The 3 m is a first choice, not yet compared with real runs.
 
 **Barometer.** A watch covered by clothing can read the barometer wrong. The device's own totals (`HKMetadataKeyElevationAscended`/`Descended`) are therefore kept apart in `Activity.recordedElevation`, not used for `elevation`. The route's altitude is not guaranteed to be free of the barometer either: Core Location doesn't say how it measured it, and HealthKit offers no GPS-only altitude for a route. A terrain model (DEM) would be independent of both. The Mac is to use DEMs for map contours; their altitudes along the route can then go through the same `ElevationStats(samples:)`.
 
-**Joins** concatenate both series and add the recorded totals. A **re-import** that reads no series keeps the stored ones. **Backfill:** `TrainingModel.backfillSeries(using:limit:asOf:)` fills what is `nil`, newest first, queued with the imports: elevation from the stored route (empty for one marked as having none, left for later while the route hasn't been looked for, so run it after the route catch-up), cadence and recorded totals through the `WorkoutSeriesReading` seam (`HealthKitSeriesReader`).
+**Joins** concatenate both series and add the recorded totals. A **re-import** that reads no series keeps the stored ones. **Backfill:** `TrainingModel.backfillSeries(using:limit:asOf:)` fills what is `nil`, newest first, queued with the imports: elevation from the stored route (an activity without one stays `nil`, marked or not, so a route found later still counts; run it after the route catch-up), then cadence and recorded totals through the `WorkoutSeriesReading` seam (`HealthKitSeriesReader`). Elevation is written first, as it needs no HealthKit access, and joins are rebuilt after each batch of 20, so a failed read loses nothing.
 
 ### Best efforts (IOS-139)
 
@@ -538,6 +538,8 @@ protocol ActivityStore: Sendable {
     func dismissOverlap(_ overlap: DismissedOverlap) async throws
     func workoutsWithoutWeather() async throws -> [UUID: UUID] // IOS-137
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
+    func activitiesMissingSeries() async throws -> [MissingSeries] // IOS-127
+    func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int
     func activity(sourceID: String) async throws -> Activity?   // dedupe on re-import
 
     // Joined activities (MVP1-80): one session accidentally recorded in pieces.

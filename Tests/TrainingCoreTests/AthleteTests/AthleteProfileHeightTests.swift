@@ -32,9 +32,9 @@ struct AthleteProfileHeightTests {
         #expect(try JSONDecoder().decode(AthleteProfile.self, from: legacy).heightCentimeters == nil)
     }
 
-    @Test("a height of zero, below zero or not a number counts as none, on creation and on decoding")
+    @Test("a height of zero, below zero, not a number or over the tallest counts as none, on creation and on decoding")
     func impossibleHeights() throws {
-        for value in [0.0, -170, .nan, .infinity] {
+        for value in [0.0, -170, .nan, .infinity, 1_000_000] {
             let made = AthleteProfile(
                 sex: .male, paceModel: PaceModel(thresholdPaceSecondsPerKilometer: 300), timeZone: .gmt,
                 heartRateZoneHistory: [], heightCentimeters: value)

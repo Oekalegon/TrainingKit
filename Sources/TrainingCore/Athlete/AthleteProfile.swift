@@ -71,8 +71,9 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     /// zones differ the age can be a day off on the birthday itself.
     public var dateOfBirth: Date?
     /// The athlete's height in centimetres, if known (IOS-154), for what depends on body size, such as how long a
-    /// running step is. Entered by the athlete or read from a source by a host app; `nil` until then. Nothing in
-    /// `TrainingCore` computes with it.
+    /// running step is. Entered by the athlete or read from a source by a host app; `nil` until then, and for zero, a
+    /// negative, a non-number or one over ``tallestHeightCentimeters``. It stays on the device (see
+    /// `AthletePreferencesRecord`). Nothing in `TrainingCore` computes with it.
     public var heightCentimeters: Double?
     /// Whether the resting heart rate in ``heartRateZoneHistory`` follows the one HealthKit reports
     /// (MVP2-132). On by default. While on, a host app merges HealthKit's resting heart rate into
@@ -140,11 +141,19 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         self.mainVenue = mainVenue
         self.heartRateZoneHistory = heartRateZoneHistory
         self.dateOfBirth = dateOfBirth
-        // A height of zero or less, or one that isn't a number, says nothing: it counts as none.
-        self.heightCentimeters = heightCentimeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        self.heightCentimeters = Self.plausibleHeight(heightCentimeters)
         self.usesHealthKitRestingHeartRate = usesHealthKitRestingHeartRate
         self.avatarImageData = avatarImageData
         self.runAvailability = runAvailability
+    }
+
+    /// The tallest height, in centimetres, that counts: above it a value is a slip of the finger, not a height.
+    static let tallestHeightCentimeters = 275.0
+
+    /// `height` when it is a number from just above zero to ``tallestHeightCentimeters``, else `nil`: zero, a negative
+    /// or a non-number says nothing, and a height over the tallest known person is a typing slip.
+    private static func plausibleHeight(_ height: Double?) -> Double? {
+        height.flatMap { $0.isFinite && $0 > 0 && $0 <= tallestHeightCentimeters ? $0 : nil }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -177,8 +186,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         mainVenue = try container.decodeIfPresent(Venue.self, forKey: .mainVenue) ?? storedSport?.legacyVenue
         heartRateZoneHistory = try container.decode([HeartRateZoneSettings].self, forKey: .heartRateZoneHistory)
         dateOfBirth = try container.decodeIfPresent(Date.self, forKey: .dateOfBirth)
-        heightCentimeters = try container.decodeIfPresent(Double.self, forKey: .heightCentimeters)
-            .flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        heightCentimeters = Self.plausibleHeight(
+            try container.decodeIfPresent(Double.self, forKey: .heightCentimeters))
         usesHealthKitRestingHeartRate = try container.decodeIfPresent(Bool.self, forKey: .usesHealthKitRestingHeartRate) ?? true
         avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
         runAvailability = try container.decodeIfPresent(RunAvailability.self, forKey: .runAvailability) ?? RunAvailability()

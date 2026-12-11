@@ -6,9 +6,10 @@ import TrainingCore
 /// (MVP2-131): name, picture, time zone, week start, main sport and venue, the pace history and the
 /// HealthKit resting-heart-rate switch and the run availability (MVP5-104). All of it is typed or chosen by the athlete.
 ///
-/// The rest of the profile (sex, date of birth, the heart-rate settings, which come from HealthKit)
-/// stays in the local-only ``AthleteProfileRecord``, since Apple's guideline 5.1.3(ii) forbids storing
-/// health information in iCloud. One row per store, like ``AthleteProfileRecord``;
+/// The rest of the profile (sex, date of birth, the heart-rate settings, which come from HealthKit, and the
+/// height, IOS-154) stays in the local-only ``AthleteProfileRecord``, since Apple's guideline 5.1.3(ii) forbids storing
+/// health information in iCloud. The height is typed by the athlete, but it is body data all the same, so each device
+/// keeps its own. One row per store, like ``AthleteProfileRecord``;
 /// ``SwiftDataStore`` merges the two when it reads the profile.
 ///
 /// The synced preferences win on read and sync is last-writer-wins, so a device running an older

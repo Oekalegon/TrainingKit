@@ -947,7 +947,7 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
     /// ``AthleteProfileRecord``, and just the athlete's own preferences in the CloudKit-synced
     /// ``AthletePreferencesRecord``. When the synced record exists its preferences replace the local
     /// ones, so a change made on another device shows up here; the health-derived fields (sex, date of
-    /// birth, heart-rate settings) only ever come from the local record.
+    /// birth, heart-rate settings) and the height only ever come from the local record.
     public func athleteProfile() async throws -> AthleteProfile? {
         guard let local = try singletonRecordIfExists()?.toProfile() else { return nil }
         guard let preferences = try preferencesRecordIfExists()?.toPreferences() else { return local }

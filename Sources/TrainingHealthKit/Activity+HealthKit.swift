@@ -26,6 +26,8 @@ extension Activity {
     ///     there would make a *second* row for the workout.
     ///   - scheduledPlanID: The id of the `WorkoutPlan` the workout was started from, if any (see
     ///     `Activity.scheduledPlanID`); `HealthKitActivityImporter` reads it from WorkoutKit.
+    ///   - heartRateSensors: The devices that supplied the heart rate, see
+    ///     `Activity.heartRateSensors`; `nil` when there are no samples.
     ///
     /// The workout's own `workoutActivities` that are steps of a plan become ``Activity/steps`` (MVP2-146),
     /// in the order they were performed.
@@ -34,7 +36,8 @@ extension Activity {
         heartRate: [HeartRateSample],
         speed: [SpeedSample] = [],
         existingID: UUID? = nil,
-        scheduledPlanID: UUID? = nil
+        scheduledPlanID: UUID? = nil,
+        heartRateSensors: [HeartRateSensor]? = nil
     ) {
         self.init(
             id: existingID ?? workout.uuid,
@@ -50,7 +53,8 @@ extension Activity {
             steps: workout.workoutActivities.compactMap(ActivityStep.init(healthKitActivity:)).sorted { $0.start < $1.start },
             batteryStart: Self.batteryLevel(in: workout, key: Self.batteryStartKey),
             batteryEnd: Self.batteryLevel(in: workout, key: Self.batteryEndKey),
-            weather: Weather(healthKitMetadata: workout.metadata)
+            weather: Weather(healthKitMetadata: workout.metadata),
+            heartRateSensors: heartRateSensors
         )
     }
 }

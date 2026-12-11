@@ -147,6 +147,20 @@ public protocol ActivityStore: Sendable {
     /// - Returns: How many activities were updated.
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
 
+    /// The HealthKit workouts with heart rate stored without ``Activity/heartRateSensors``, joined
+    /// pieces included, as activity ids keyed by workout id. A conformer that doesn't persist activities can
+    /// keep the default, which has none.
+    func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID]
+
+    /// Sets ``Activity/heartRateSensors`` on the activities with these ids, changing nothing else. Ids that
+    /// aren't stored are ignored. A conformer that doesn't persist activities can keep the default, which does
+    /// nothing.
+    ///
+    /// - Parameter sensors: The sensors of each activity, keyed by activity id.
+    /// - Returns: How many activities were updated.
+    /// - Throws: Whatever the underlying storage throws.
+    func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int
+
     /// The activities without an elevation or cadence series, joined pieces included. A conformer that
     /// doesn't persist activities can keep the default, which has none.
     func activitiesMissingSeries() async throws -> [MissingSeries]
@@ -187,6 +201,12 @@ extension ActivityStore {
 
     /// Does nothing; see ``setWeather(_:)``.
     public func setWeather(_ weather: [UUID: Weather]) async throws -> Int { 0 }
+
+    /// None; see ``workoutsWithoutHeartRateSensors()``.
+    public func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID] { [:] }
+
+    /// Does nothing; see ``setHeartRateSensors(_:)``.
+    public func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int { 0 }
 
     /// None; see ``activitiesMissingSeries()``.
     public func activitiesMissingSeries() async throws -> [MissingSeries] { [] }

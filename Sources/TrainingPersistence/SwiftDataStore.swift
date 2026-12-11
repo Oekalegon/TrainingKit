@@ -235,6 +235,40 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return count
     }
 
+    /// See `ActivityStore/workoutsWithoutHeartRateSensors()`. Reads the table in batches, letting other calls in
+    /// between them. A record that can't be decoded is left out.
+    public func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID] {
+        var descriptor = FetchDescriptor<ActivityRecord>()
+        descriptor.propertiesToFetch = [\.id]
+        var result: [UUID: UUID] = [:]
+        try await inBatches(of: modelContext.fetch(descriptor).map(\.id)) { records in
+            for record in records {
+                guard case .healthKit(let workoutID)? = ActivitySource(persistenceKey: record.sourceKey),
+                      (try? record.lacksHeartRateSensor()) == true else { continue }
+                result[workoutID] = record.id
+            }
+        }
+        return result
+    }
+
+    /// See `ActivityStore/setHeartRateSensors(_:)`. Saves in batches, so an interrupted run keeps what it did.
+    public func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int {
+        var count = 0
+        try await inBatches(of: Array(sensors.keys)) { records in
+            for record in records {
+                do {
+                    var activity = try record.toActivity()
+                    activity.heartRateSensors = sensors[record.id]
+                    try record.update(from: activity)
+                    count += 1
+                } catch {
+                    Logging.persistence.error("Heart rate sensor: skipped activity \(record.id): \(error)")
+                }
+            }
+        }
+        return count
+    }
+
     /// Hands the records with these ids to `body` a batch at a time, saving after each and letting other calls in.
     /// Each batch is fetched when its turn comes, as a record may have been deleted while another call ran.
     private func inBatches(of ids: [UUID], _ body: ([ActivityRecord]) -> Void) async throws {

@@ -105,6 +105,20 @@ extension ActivityRecord {
         let weather: Weather?
     }
 
+    /// Whether `payload` has heart rate but was written without its sensors, read without building the samples.
+    func lacksHeartRateSensor() throws -> Bool {
+        let fields = try PersistenceCoding.decode(HeartRateSensorFields.self, from: payload)
+        return fields.heartRateSensors == nil && fields.heartRate?.isEmpty == false
+    }
+
+    private struct HeartRateSensorFields: Decodable {
+        let heartRateSensors: [HeartRateSensor]?
+        let heartRate: [Skipped]?
+    }
+
+    /// An element that is only counted.
+    private struct Skipped: Decodable {}
+
     private struct BestEffortFields: Decodable {
         let sport: StoredSport
         let bestEfforts: [BestEffort]?

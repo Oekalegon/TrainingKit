@@ -26,6 +26,7 @@ extension Activity {
     /// - ``batteryStart`` and ``batteryEnd`` are dropped, like the steps: the charge across the gap between
     ///   two pieces isn't the drain of a run.
     /// - ``weather`` is the earlier piece's that has any.
+    /// - ``heartRateSensors`` are both pieces', ranked by their heart-rate readings together.
     /// - ``tags`` are both pieces' together.
     /// - ``sport`` is the longer piece's. ``linkedPlanID`` is the earlier piece's, else the later's:
     ///   if the pieces were reconciled to two different plans, the later piece's plan loses its
@@ -123,6 +124,7 @@ extension Activity {
             tags: first.tags == nil && second.tags == nil
                 ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? [])),
             shoeID: first.shoeID ?? second.shoeID,
+            heartRateSensors: heartRateSensors(of: [first, second]),
             elevationSamples: concatenated(first.elevationSamples, second.elevationSamples) { $0.time },
             cadenceSamples: concatenated(first.cadenceSamples, second.cadenceSamples) { $0.time },
             recordedElevation: recorded
@@ -145,6 +147,12 @@ extension Activity {
             result = joined(result, next, id: isLast ? id : UUID())
         }
         return result
+    }
+
+    /// The sensors of the join of `pieces`, in time order: `nil` (never read) only when no piece was read.
+    private static func heartRateSensors(of pieces: [Activity]) -> [HeartRateSensor]? {
+        let read = pieces.compactMap(\.heartRateSensors)
+        return read.isEmpty ? nil : HeartRateSensor.ranked(read.flatMap { $0 })
     }
 }
 

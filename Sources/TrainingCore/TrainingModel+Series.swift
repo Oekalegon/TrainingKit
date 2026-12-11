@@ -1,9 +1,9 @@
 import Foundation
 
-/// The elevation and cadence series of activities imported before they were read.
+/// The elevation, cadence and running-dynamics series of activities imported before they were read.
 extension TrainingModel {
-    /// Fills in ``Activity/elevationSamples``, ``Activity/cadenceSamples`` and
-    /// ``Activity/recordedElevation`` where they were never read, and reloads ``activities``.
+    /// Fills in ``Activity/elevationSamples``, ``Activity/cadenceSamples``,
+    /// ``Activity/runningDynamics`` and ``Activity/recordedElevation`` where they were never read, and reloads ``activities``.
     ///
     /// Elevation comes from the stored route, so run it after
     /// ``catchUpRoutes(using:limit:)``. An activity without a stored route keeps a `nil` series, even
@@ -32,7 +32,7 @@ extension TrainingModel {
             let withRoute = try await routeStore?.activityIDsWithRoute() ?? []
 
             func workoutID(_ entry: MissingSeries) -> UUID? {
-                guard reader != nil, entry.lacksCadence, case .healthKit(let id) = entry.source else { return nil }
+                guard reader != nil, (entry.lacksCadence || entry.lacksRunningDynamics), case .healthKit(let id) = entry.source else { return nil }
                 return id
             }
             let candidates = try await store.activitiesMissingSeries()
@@ -81,7 +81,9 @@ extension TrainingModel {
                             continue
                         }
                         updates[entry.activityID] = SeriesUpdate(
-                            cadenceSamples: series.cadence, recordedElevation: series.recordedElevation
+                            cadenceSamples: entry.lacksCadence ? series.cadence : nil,
+                            runningDynamics: entry.lacksRunningDynamics ? series.runningDynamics : nil,
+                            recordedElevation: series.recordedElevation
                         )
                     }
                     try await write(updates)

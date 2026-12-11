@@ -91,6 +91,63 @@ struct ElevationStatsSamplesTests {
     }
 }
 
+@Suite("Running dynamics (IOS-129)")
+struct RunningDynamicsTests {
+    private func sample(_ offset: TimeInterval, _ value: Double) -> RunningDynamicsSample {
+        RunningDynamicsSample(time: start.addingTimeInterval(offset), value: value)
+    }
+
+    @Test("readings are averaged into windows, leaving out zero, negative and non-finite ones")
+    func averaging() {
+        let readings: [(time: Date, value: Double)] = [
+            (start.addingTimeInterval(12), 8), (start, 10), (start.addingTimeInterval(4), 12),
+            (start.addingTimeInterval(5), 0), (start.addingTimeInterval(6), -3), (start.addingTimeInterval(7), .nan),
+        ]
+        let averaged = RunningDynamicsSample.averaged(readings)
+        #expect(averaged.map(\.value) == [11, 8])
+        #expect(averaged[0].time == start.addingTimeInterval(2))
+        #expect(RunningDynamicsSample.averaged([]).isEmpty)
+    }
+
+    @Test("a join puts both pieces' dynamics in time order, nil only when neither was read")
+    func join() {
+        func run(at offset: TimeInterval, dynamics: RunningDynamicsSeries?) -> Activity {
+            Activity(
+                source: .manual, sport: .running, start: start.addingTimeInterval(offset), duration: 600,
+                runningDynamics: dynamics
+            )
+        }
+        let first = run(at: 0, dynamics: RunningDynamicsSeries(strideLength: [sample(0, 1.0)]))
+        let second = run(at: 700, dynamics: RunningDynamicsSeries(
+            verticalOscillation: [sample(700, 8)], strideLength: [sample(700, 1.2)]
+        ))
+        let joined = Activity.joined(second, first)
+        #expect(joined.runningDynamics?.strideLength.map(\.value) == [1.0, 1.2])
+        #expect(joined.runningDynamics?.verticalOscillation.map(\.value) == [8])
+        #expect(joined.runningDynamics?.groundContactTime.isEmpty == true)
+        #expect(Activity.joined(run(at: 0, dynamics: nil), run(at: 700, dynamics: nil)).runningDynamics == nil)
+    }
+
+    @Test("an activity stored without dynamics decodes as never read, and with them round-trips")
+    func coding() throws {
+        var activity = Activity(source: .manual, sport: .running, start: start, duration: 600)
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(Activity.self, from: encoder.encode(activity)).runningDynamics == nil)
+        activity.apply(SeriesUpdate(runningDynamics: RunningDynamicsSeries(groundContactTime: [sample(0, 240)])))
+        #expect(try decoder.decode(Activity.self, from: encoder.encode(activity)).runningDynamics == activity.runningDynamics)
+    }
+
+    @Test("applying an update without dynamics leaves what is stored")
+    func applyKeeps() {
+        var activity = Activity(source: .manual, sport: .running, start: start, duration: 600)
+        let dynamics = RunningDynamicsSeries(strideLength: [sample(0, 1.1)])
+        activity.apply(SeriesUpdate(runningDynamics: dynamics))
+        activity.apply(SeriesUpdate(cadenceSamples: []))
+        #expect(activity.runningDynamics == dynamics)
+    }
+}
+
 @Suite("Activity series")
 struct ActivitySeriesTests {
     private struct Reader: WorkoutSeriesReading {
@@ -171,7 +228,10 @@ struct ActivitySeriesTests {
         try await store.saveRoute(route(of: routed))
         try await store.markCheckedWithoutRoute([indoor.id])
         let recorded = RecordedElevation(gainMeters: 55, lossMeters: 50)
-        let reader = Reader(found: [workoutID: WorkoutSeries(cadence: cadence, recordedElevation: recorded)])
+        let dynamics = RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.1)])
+        let reader = Reader(found: [workoutID: WorkoutSeries(
+            cadence: cadence, runningDynamics: dynamics, recordedElevation: recorded
+        )])
         let model = model(store)
 
         // The two other workouts aren't answered, so they are still to be asked about.
@@ -179,6 +239,7 @@ struct ActivitySeriesTests {
         let first = try #require(try await store.activity(id: routed.id))
         #expect(first.elevation?.gainMeters == 20)
         #expect(first.cadenceSamples == cadence)
+        #expect(first.runningDynamics == dynamics)
         #expect(first.recordedElevation == recorded)
         #expect(try await store.activity(id: indoor.id)?.elevationSamples == nil)
         #expect(try await store.activity(id: unchecked.id)?.elevationSamples == nil)

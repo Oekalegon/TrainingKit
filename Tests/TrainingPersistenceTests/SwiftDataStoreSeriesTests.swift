@@ -14,7 +14,8 @@ struct SwiftDataStoreSeriesTests {
         let activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
         try await store.upsert([activity])
         #expect(try await store.activitiesMissingSeries() == [MissingSeries(
-            activityID: activity.id, source: activity.source, start: start, lacksElevation: true, lacksCadence: true
+            activityID: activity.id, source: activity.source, start: start, lacksElevation: true, lacksCadence: true,
+            lacksRunningDynamics: true
         )])
 
         let elevation = [ElevationSample(time: start, meters: 3)]
@@ -23,10 +24,15 @@ struct SwiftDataStoreSeriesTests {
 
         let cadence = [CadenceSample(time: start, perMinute: 172)]
         #expect(try await store.setSeries([activity.id: SeriesUpdate(cadenceSamples: cadence), UUID(): SeriesUpdate()]) == 1)
+        #expect(try await store.activitiesMissingSeries().map(\.lacksRunningDynamics) == [true])
+
+        let dynamics = RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.1)])
+        #expect(try await store.setSeries([activity.id: SeriesUpdate(runningDynamics: dynamics)]) == 1)
         #expect(try await store.activitiesMissingSeries().isEmpty)
         let result = try await store.activity(id: activity.id)
         #expect(result?.elevationSamples == elevation)
         #expect(result?.cadenceSamples == cadence)
+        #expect(result?.runningDynamics == dynamics)
     }
 
     @Test("series are listed and set across more than a batch, skipping a record it can't read")
@@ -46,7 +52,7 @@ struct SwiftDataStoreSeriesTests {
         let missing = try await store.activitiesMissingSeries()
         #expect(missing.count == 60)
         let updates = Dictionary(uniqueKeysWithValues: missing.map {
-            ($0.activityID, SeriesUpdate(elevationSamples: [], cadenceSamples: []))
+            ($0.activityID, SeriesUpdate(elevationSamples: [], cadenceSamples: [], runningDynamics: RunningDynamicsSeries()))
         })
         #expect(try await store.setSeries(updates) == 60)
         #expect(try await store.activitiesMissingSeries().isEmpty)

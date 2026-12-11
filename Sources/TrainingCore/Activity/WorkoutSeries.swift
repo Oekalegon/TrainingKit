@@ -1,10 +1,12 @@
 import Foundation
 
-/// What a workout's source holds besides its route: cadence over time and the device's own
-/// elevation totals.
+/// What a workout's source holds besides its route: cadence and running dynamics over time, and
+/// the device's own elevation totals.
 public struct WorkoutSeries: Sendable, Hashable {
     /// The cadence series; empty when the source has none.
     public var cadence: [CadenceSample]
+    /// Vertical oscillation, ground contact time and stride length; empty when the source has none.
+    public var runningDynamics: RunningDynamicsSeries
     /// The device's ascent and descent, if it recorded any.
     public var recordedElevation: RecordedElevation?
 
@@ -12,9 +14,14 @@ public struct WorkoutSeries: Sendable, Hashable {
     ///
     /// - Parameters:
     ///   - cadence: The cadence series.
+    ///   - runningDynamics: The running-dynamics series.
     ///   - recordedElevation: The device's ascent and descent.
-    public init(cadence: [CadenceSample], recordedElevation: RecordedElevation? = nil) {
+    public init(
+        cadence: [CadenceSample], runningDynamics: RunningDynamicsSeries = .init(),
+        recordedElevation: RecordedElevation? = nil
+    ) {
         self.cadence = cadence
+        self.runningDynamics = runningDynamics
         self.recordedElevation = recordedElevation
     }
 }

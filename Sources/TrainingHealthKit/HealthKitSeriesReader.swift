@@ -19,7 +19,7 @@ extension RecordedElevation {
     }
 }
 
-/// Reads a workout's cadence and the device's elevation totals.
+/// Reads a workout's cadence and running dynamics, and the device's elevation totals.
 ///
 /// HealthKit has no running cadence, so for running, walking and hiking it is the step count per
 /// `CadenceSample.windowSeconds` window, over the time within the window that steps were counted.
@@ -36,6 +36,8 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
 
     static let accessCheckTypes: Set<HKObjectType> = [
         HKObjectType.workoutType(), HKQuantityType(.stepCount), HKQuantityType(.cyclingCadence),
+        HKQuantityType(.runningVerticalOscillation), HKQuantityType(.runningGroundContactTime),
+        HKQuantityType(.runningStrideLength),
     ]
 
     private let healthStore: HKHealthStore
@@ -63,12 +65,13 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         var result = Dictionary(ids.map { ($0, WorkoutSeries(cadence: [])) }) { first, _ in first }
         for workout in workouts {
             try Task.checkCancellation()
-            guard let cadence = await cadenceOrNil(for: workout) else {
+            guard let cadence = await cadenceOrNil(for: workout),
+                  let dynamics = await runningDynamicsOrNil(for: workout) else {
                 result[workout.uuid] = nil
                 continue
             }
             result[workout.uuid] = WorkoutSeries(
-                cadence: cadence, recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
+                cadence: cadence, runningDynamics: dynamics, recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
             )
         }
         return result
@@ -92,6 +95,36 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
             )
             return nil
         }
+    }
+
+    /// The run's vertical oscillation, ground contact time and stride length, or `nil` when they should be
+    /// read again later: a query failed, or the run ended recently and has none yet. Only runs have them.
+    func runningDynamicsOrNil(for workout: HKWorkout) async -> RunningDynamicsSeries? {
+        guard workout.workoutActivityType == .running else { return RunningDynamicsSeries() }
+        do {
+            async let oscillation = dynamics(.runningVerticalOscillation, unit: .meterUnit(with: .centi), for: workout)
+            async let contact = dynamics(.runningGroundContactTime, unit: .secondUnit(with: .milli), for: workout)
+            async let stride = dynamics(.runningStrideLength, unit: .meter(), for: workout)
+            let series = RunningDynamicsSeries(
+                verticalOscillation: try await oscillation, groundContactTime: try await contact,
+                strideLength: try await stride
+            )
+            if series.isEmpty, workout.endDate.addingTimeInterval(Self.settlingInterval) > now() { return nil }
+            return series
+        } catch {
+            Logging.importer.error(
+                "running dynamics read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public)"
+            )
+            return nil
+        }
+    }
+
+    private func dynamics(
+        _ identifier: HKQuantityTypeIdentifier, unit: HKUnit, for workout: HKWorkout
+    ) async throws -> [RunningDynamicsSample] {
+        RunningDynamicsSample.averaged(
+            try await healthStore.readings(of: HKQuantityType(identifier), unit: unit, in: workout)
+        )
     }
 
     private func stepCadence(for workout: HKWorkout) async throws -> [CadenceSample] {

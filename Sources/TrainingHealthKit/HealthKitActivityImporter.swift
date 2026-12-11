@@ -115,7 +115,9 @@ public struct HealthKitActivityImporter: ActivityImporting {
             async let existingIDTask = self.activityStore?.activity(source: .healthKit(workout.uuid))?.id
             async let scheduledPlanIDTask = self.scheduledPlanID(for: workout)
             async let routePointsTask = self.routePointsOrNil(for: workout)
-            async let cadenceTask = HealthKitSeriesReader(healthStore: self.healthStore).cadenceOrNil(for: workout)
+            let seriesReader = HealthKitSeriesReader(healthStore: self.healthStore)
+            async let cadenceTask = seriesReader.cadenceOrNil(for: workout)
+            async let dynamicsTask = seriesReader.runningDynamicsOrNil(for: workout)
             let (heartRate, heartRateSensors) = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
@@ -128,6 +130,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
             activity.apply(SeriesUpdate(
                 elevationSamples: routePoints.map(ElevationSample.samples(from:)),
                 cadenceSamples: await cadenceTask,
+                runningDynamics: await dynamicsTask,
                 recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
             ))
             if let routeStore = self.routeStore {

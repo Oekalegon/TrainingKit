@@ -177,8 +177,8 @@ extension TrainingModel {
                 }
                 if toUpsert[index].speed.isEmpty { toUpsert[index].speed = existing.speed }
                 if toUpsert[index].heartRate.isEmpty { toUpsert[index].heartRate = existing.heartRate }
-                // The sensor goes with the samples: nothing read keeps what was read before.
-                toUpsert[index].heartRateSensor = toUpsert[index].heartRateSensor ?? existing.heartRateSensor
+                // The sensors go with the samples: nothing read keeps what was read before.
+                toUpsert[index].heartRateSensors = toUpsert[index].heartRateSensors ?? existing.heartRateSensors
                 // As are the series, with their summaries.
                 if toUpsert[index].elevationSamples?.isEmpty ?? true, let stored = existing.elevationSamples,
                    !stored.isEmpty || toUpsert[index].elevationSamples == nil {

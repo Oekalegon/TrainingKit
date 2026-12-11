@@ -20,12 +20,12 @@ struct SwiftDataStoreHeartRateSensorTests {
             source: .healthKit(UUID()), sport: .running, start: start.addingTimeInterval(3_600), duration: 600
         )
         try await store.upsert([activity, silent])
-        #expect(try await store.workoutsWithoutHeartRateSensor() == [workoutID: activity.id])
+        #expect(try await store.workoutsWithoutHeartRateSensors() == [workoutID: activity.id])
 
-        let sensor = HeartRateSensor(name: "HR31", manufacturer: "COROS", firmwareVersion: "1.0")
-        #expect(try await store.setHeartRateSensors([activity.id: sensor, UUID(): HeartRateSensor()]) == 1)
-        #expect(try await store.activity(id: activity.id)?.heartRateSensor == sensor)
-        #expect(try await store.workoutsWithoutHeartRateSensor().isEmpty)
+        let sensor = HeartRateSensor(name: "HR31", manufacturer: "COROS", firmwareVersion: "1.0", readingCount: 1)
+        #expect(try await store.setHeartRateSensors([activity.id: [sensor], UUID(): []]) == 1)
+        #expect(try await store.activity(id: activity.id)?.heartRateSensors == [sensor])
+        #expect(try await store.workoutsWithoutHeartRateSensors().isEmpty)
     }
 
     @Test("the backfill works through more than a batch, skipping a record it can't read")
@@ -43,10 +43,10 @@ struct SwiftDataStoreHeartRateSensorTests {
             )
         })
 
-        let missing = try await store.workoutsWithoutHeartRateSensor()
+        let missing = try await store.workoutsWithoutHeartRateSensors()
         #expect(missing.count == 60)
-        let sensors = Dictionary(uniqueKeysWithValues: missing.values.map { ($0, HeartRateSensor()) })
+        let sensors = Dictionary(uniqueKeysWithValues: missing.values.map { ($0, [HeartRateSensor]()) })
         #expect(try await store.setHeartRateSensors(sensors) == 60)
-        #expect(try await store.workoutsWithoutHeartRateSensor().isEmpty)
+        #expect(try await store.workoutsWithoutHeartRateSensors().isEmpty)
     }
 }

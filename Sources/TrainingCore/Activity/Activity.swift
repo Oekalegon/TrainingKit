@@ -89,10 +89,10 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// The weather during the activity. `nil` means it was never read (imported before IOS-137, or from a
     /// source that has none); an empty ``Weather`` means the source had nothing.
     public var weather: Weather?
-    /// The device that supplied most of the heart-rate readings. `nil` means it was never read
-    /// (imported before it was read, no heart rate, or a source that has none); an empty ``HeartRateSensor``
-    /// means the source didn't say.
-    public var heartRateSensor: HeartRateSensor?
+    /// The devices that supplied the heart-rate readings, the one with the most first. `nil` means they were
+    /// never read (imported before they were, no heart rate, or a source that has none); an empty list means
+    /// the source didn't say.
+    public var heartRateSensors: [HeartRateSensor]?
 
     /// How much of the full charge the watch lost per hour in this workout, or `nil` when the battery
     /// wasn't recorded, the workout was shorter than 15 minutes, or the level didn't drop by at least 1%
@@ -141,7 +141,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - weather: The weather during the activity; defaults to never read.
     ///   - tags: The tags the athlete chose; defaults to none chosen.
     ///   - shoeID: The pair of shoes it was done in; defaults to none.
-    ///   - heartRateSensor: The device that measured the heart rate; defaults to never read.
+    ///   - heartRateSensors: The devices that measured the heart rate; defaults to never read.
     ///   - elevationSamples: Altitude over time; defaults to never worked out.
     ///   - cadenceSamples: Cadence over time; defaults to never read.
     ///   - recordedElevation: The device's ascent and descent; defaults to none.
@@ -173,7 +173,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         weather: Weather? = nil,
         tags: [ActivityTag]? = nil,
         shoeID: UUID? = nil,
-        heartRateSensor: HeartRateSensor? = nil,
+        heartRateSensors: [HeartRateSensor]? = nil,
         elevationSamples: [ElevationSample]? = nil,
         cadenceSamples: [CadenceSample]? = nil,
         recordedElevation: RecordedElevation? = nil
@@ -205,7 +205,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.weather = weather
         self.tags = tags
         self.shoeID = shoeID
-        self.heartRateSensor = heartRateSensor
+        self.heartRateSensors = heartRateSensors
         self.elevationSamples = elevationSamples
         self.cadenceSamples = cadenceSamples
         self.recordedElevation = recordedElevation
@@ -216,7 +216,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, heartRateSensor
+        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, heartRateSensors
         case elevationSamples, cadenceSamples, recordedElevation
     }
 
@@ -253,7 +253,7 @@ extension Activity {
         weather = try container.decodeIfPresent(Weather.self, forKey: .weather)
         tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
         shoeID = try container.decodeIfPresent(UUID.self, forKey: .shoeID)
-        heartRateSensor = try container.decodeIfPresent(HeartRateSensor.self, forKey: .heartRateSensor)
+        heartRateSensors = try container.decodeIfPresent([HeartRateSensor].self, forKey: .heartRateSensors)
         elevationSamples = try container.decodeIfPresent([ElevationSample].self, forKey: .elevationSamples)
         cadenceSamples = try container.decodeIfPresent([CadenceSample].self, forKey: .cadenceSamples)
         recordedElevation = try container.decodeIfPresent(RecordedElevation.self, forKey: .recordedElevation)

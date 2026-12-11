@@ -304,7 +304,7 @@ Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a
 
 ### Heart-rate sensor
 
-`Activity.heartRateSensor` (`HeartRateSensor`: name, manufacturer, model, hardware and firmware version, source name) says what measured the heart rate, from `HKSample.device` and `sourceRevision` of the heart-rate samples already read at import. It needs no extra permission. When several devices wrote samples during a workout, it is the one with the most readings among those that name a device (name, manufacturer or model), counting readings with the same name, manufacturer and model as one device; the samples themselves aren't split by sensor. `nil` means never read, including a workout without heart rate; an empty value means read and nothing said. A re-import that reads no samples keeps the stored one, and a join takes the sensor with the most readings across its pieces. Workouts imported before this are filled in by `TrainingModel.backfillHeartRateSensors(using:)` with a `HealthKitHeartRateSensorReader`, in batches so imports aren't held up; one it can't read, or that returns no samples (which a refused permission also looks like), is asked about again later. The app is to call it after launch. The names can contain the athlete's name, and like the rest of the activity they stay in the local-only store.
+`Activity.heartRateSensors` (a list of `HeartRateSensor`: name, manufacturer, model, hardware and firmware version, source name, reading count) says what measured the heart rate, from `HKSample.device` and `sourceRevision` of the heart-rate samples already read at import. It needs no extra permission. Every device that wrote samples during the workout is listed, the one with the most readings first, counting readings with the same name, manufacturer and model as one device; the samples themselves aren't split by sensor. `nil` means never read, including a workout without heart rate; an empty list means read and nothing said. A re-import that reads no samples keeps the stored list, and a join ranks its pieces' sensors by their readings together. Workouts imported before this are filled in by `TrainingModel.backfillHeartRateSensors(using:)` with a `HealthKitHeartRateSensorReader`, in batches so imports aren't held up; one it can't read, or that returns no samples (which a refused permission also looks like), is asked about again later. The app is to call it after launch. The names can contain the athlete's name, and like the rest of the activity they stay in the local-only store.
 
 ### Dismissed overlaps (IOS-121)
 
@@ -542,8 +542,8 @@ protocol ActivityStore: Sendable {
     func dismissOverlap(_ overlap: DismissedOverlap) async throws
     func workoutsWithoutWeather() async throws -> [UUID: UUID] // IOS-137
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
-    func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID]
-    func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int
+    func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID]
+    func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int
     func activitiesMissingSeries() async throws -> [MissingSeries] // IOS-127
     func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int
     func activity(sourceID: String) async throws -> Activity?   // dedupe on re-import

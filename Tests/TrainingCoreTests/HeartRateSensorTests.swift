@@ -15,14 +15,18 @@ struct HeartRateSensorTests {
         return Activity(
             source: source ?? .healthKit(UUID()), sport: .running, start: begin, duration: 600,
             heartRate: (0..<readings).map { HeartRateSample(time: begin.addingTimeInterval(Double($0)), bpm: 140) },
-            heartRateSensor: sensor
+            heartRateSensors: sensor.map { sensor in
+                var counted = sensor
+                counted.readingCount = readings
+                return sensor.isEmpty ? [] : [counted]
+            }
         )
     }
 
     private struct Reader: WorkoutHeartRateSensorReading {
         let found: [UUID: HeartRateSensor]
-        func heartRateSensors(ofWorkouts ids: [UUID]) async throws -> [UUID: HeartRateSensor] {
-            found.filter { ids.contains($0.key) }
+        func heartRateSensors(ofWorkouts ids: [UUID]) async throws -> [UUID: [HeartRateSensor]] {
+            found.filter { ids.contains($0.key) }.mapValues { [$0] }
         }
     }
 
@@ -44,14 +48,23 @@ struct HeartRateSensorTests {
         )
     }
 
-    @Test("the main sensor has the most readings, and a named device beats an unnamed source")
-    func main() {
-        #expect(HeartRateSensor.main(of: []) == nil)
-        #expect(HeartRateSensor.main(of: [(watch, 3), (strap, 2), (strap, 2)]) == strap)
-        #expect(HeartRateSensor.main(of: [(watch, 2), (strap, 2)]) == watch)
+    private func counted(_ sensor: HeartRateSensor, _ count: Int) -> HeartRateSensor {
+        var sensor = sensor
+        sensor.readingCount = count
+        return sensor
+    }
+
+    @Test("every sensor is listed, the one with the most readings first, and a tie keeps the order")
+    func ranking() {
+        #expect(HeartRateSensor.ranked([]).isEmpty)
+        #expect(
+            HeartRateSensor.ranked([counted(watch, 3), counted(strap, 2), counted(strap, 2)])
+                == [counted(strap, 4), counted(watch, 3)])
+        #expect(HeartRateSensor.ranked([counted(watch, 2), counted(strap, 2)]) == [counted(watch, 2), counted(strap, 2)])
         let app = HeartRateSensor(sourceName: "Some App")
-        #expect(HeartRateSensor.main(of: [(app, 100), (strap, 1)]) == strap)
-        #expect(HeartRateSensor.main(of: [(app, 1)]) == app)
+        #expect(
+            HeartRateSensor.ranked([counted(strap, 1), counted(app, 100), counted(HeartRateSensor(), 500)])
+                == [counted(app, 100), counted(strap, 1)])
     }
 
     @Test("one device written by two sources or firmware versions is counted once, keeping the fullest value")
@@ -59,28 +72,31 @@ struct HeartRateSensorTests {
         var updated = strap
         updated.firmwareVersion = "2"
         updated.sourceName = "Some App"
-        #expect(HeartRateSensor.main(of: [(strap, 3), (watch, 4), (updated, 3)]) == updated)
+        #expect(
+            HeartRateSensor.ranked([counted(strap, 3), counted(watch, 4), counted(updated, 3)])
+                == [counted(updated, 6), counted(watch, 4)])
     }
 
     @Test("an activity stored without a sensor decodes as never read")
     func decoding() throws {
         let data = try JSONEncoder().encode(run())
-        #expect(try JSONDecoder().decode(Activity.self, from: data).heartRateSensor == nil)
+        #expect(try JSONDecoder().decode(Activity.self, from: data).heartRateSensors == nil)
         let sensed = try JSONEncoder().encode(run(sensor: strap))
-        #expect(try JSONDecoder().decode(Activity.self, from: sensed).heartRateSensor == strap)
+        #expect(try JSONDecoder().decode(Activity.self, from: sensed).heartRateSensors == [counted(strap, 1)])
     }
 
-    @Test("a join takes the sensor with the most readings across all its pieces")
+    @Test("a join ranks the sensors of all its pieces by their readings together")
     func join() {
-        #expect(Activity.joined(run(readings: 2, sensor: watch), run(at: 700, readings: 5, sensor: strap)).heartRateSensor == strap)
-        #expect(Activity.joined(run(readings: 5, sensor: HeartRateSensor()), run(at: 700, sensor: strap)).heartRateSensor == strap)
-        #expect(Activity.joined(run(sensor: HeartRateSensor()), run(at: 700)).heartRateSensor == HeartRateSensor())
-        #expect(Activity.joined(run(), run(at: 700)).heartRateSensor == nil)
+        #expect(
+            Activity.joined(run(readings: 2, sensor: watch), run(at: 700, readings: 5, sensor: strap)).heartRateSensors
+                == [counted(strap, 5), counted(watch, 2)])
+        #expect(Activity.joined(run(sensor: HeartRateSensor()), run(at: 700)).heartRateSensors == [])
+        #expect(Activity.joined(run(), run(at: 700)).heartRateSensors == nil)
         let pieces = [
             run(readings: 40, sensor: strap), run(at: 700, readings: 35, sensor: watch),
             run(at: 1_400, readings: 60, sensor: watch),
         ]
-        #expect(Activity.joined(pieces)?.heartRateSensor == watch)
+        #expect(Activity.joined(pieces)?.heartRateSensors == [counted(watch, 95), counted(strap, 40)])
     }
 
     @Test("a re-import that reads no heart rate keeps the sensor, and one that does replaces it")
@@ -91,14 +107,14 @@ struct HeartRateSensorTests {
         try await store.upsert([stored])
         var again = stored
         again.heartRate = []
-        again.heartRateSensor = nil
+        again.heartRateSensors = nil
         try await model(store).importActivities(from: Importer(activity: again))
-        #expect(try await store.activity(id: stored.id)?.heartRateSensor == strap)
+        #expect(try await store.activity(id: stored.id)?.heartRateSensors == [counted(strap, 1)])
 
         again.heartRate = stored.heartRate
-        again.heartRateSensor = watch
+        again.heartRateSensors = [watch]
         try await model(store).importActivities(from: Importer(activity: again))
-        #expect(try await store.activity(id: stored.id)?.heartRateSensor == watch)
+        #expect(try await store.activity(id: stored.id)?.heartRateSensors == [watch])
     }
 
     @Test("the backfill asks about HealthKit workouts with heart rate, and again about an unanswered one")
@@ -112,8 +128,8 @@ struct HeartRateSensorTests {
         let reader = Reader(found: [found: strap])
 
         #expect(try await model(store).backfillHeartRateSensors(using: reader) == 1)
-        #expect(try await store.activity(id: first.id)?.heartRateSensor == strap)
-        #expect(try await store.workoutsWithoutHeartRateSensor() == [missing: second.id])
+        #expect(try await store.activity(id: first.id)?.heartRateSensors == [strap])
+        #expect(try await store.workoutsWithoutHeartRateSensors() == [missing: second.id])
     }
 
     @Test("the backfill updates the join its pieces belong to")
@@ -126,10 +142,10 @@ struct HeartRateSensorTests {
         let store = InMemoryStore()
         try await store.upsert([first, second])
         try await store.saveJoin(merged, components: [first.id, second.id], replacing: [])
-        let reader = Reader(found: [firstID: watch, secondID: strap])
+        let reader = Reader(found: [firstID: counted(watch, 2), secondID: counted(strap, 5)])
 
         #expect(try await model(store).backfillHeartRateSensors(using: reader) == 2)
-        #expect(try await store.activity(id: merged.id)?.heartRateSensor == strap)
+        #expect(try await store.activity(id: merged.id)?.heartRateSensors == [counted(strap, 5), counted(watch, 2)])
     }
 
     @Test("the backfill goes through more than a batch")

@@ -15,7 +15,7 @@ import WorkoutKit
 ///   heart rate (Apple Watch, AirPods) is stored as `HKQuantitySeriesSample` series anchors rather
 ///   than one discrete sample per reading; any returned sample with `count > 1` is unpacked via
 ///   `HKQuantitySeriesSampleQueryDescriptor` to recover the individual readings.
-///   The samples' device and source say which sensor measured it, see `Activity.heartRateSensor`.
+///   The samples' device and source say which sensors measured it, see `Activity.heartRateSensors`.
 /// - `Activity.source = .healthKit(workout.uuid)` is the stable dedupe key across re-imports, but
 ///   `ActivityStore.upsert(_:)` matches by `id`, not `source` — so when `activityStore` is supplied,
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
@@ -116,14 +116,14 @@ public struct HealthKitActivityImporter: ActivityImporting {
             async let scheduledPlanIDTask = self.scheduledPlanID(for: workout)
             async let routePointsTask = self.routePointsOrNil(for: workout)
             async let cadenceTask = HealthKitSeriesReader(healthStore: self.healthStore).cadenceOrNil(for: workout)
-            let (heartRate, heartRateSensor) = await heartRateTask
+            let (heartRate, heartRateSensors) = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
             let routePoints = await routePointsTask
             let existingID = try await existingIDTask
             var activity = Activity(
                 healthKitWorkout: workout, heartRate: heartRate, speed: speed, existingID: existingID,
-                scheduledPlanID: scheduledPlanID, heartRateSensor: heartRateSensor
+                scheduledPlanID: scheduledPlanID, heartRateSensors: heartRateSensors
             )
             activity.apply(SeriesUpdate(
                 elevationSamples: routePoints.map(ElevationSample.samples(from:)),
@@ -207,7 +207,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
     /// Like ``heartRate(for:)``, but a failed query is caught and logged rather than thrown,
     /// returning an empty array instead — see the doc comment on `importActivities(since:)`'s task
     /// group for why per-workout heart-rate failures are isolated rather than aborting the import.
-    private func heartRateOrEmpty(for workout: HKWorkout) async -> (samples: [HeartRateSample], sensor: HeartRateSensor?) {
+    private func heartRateOrEmpty(for workout: HKWorkout) async -> (samples: [HeartRateSample], sensors: [HeartRateSensor]?) {
         do {
             return try await heartRate(for: workout)
         } catch {
@@ -239,12 +239,12 @@ public struct HealthKitActivityImporter: ActivityImporting {
     /// How long a window the stored speed is averaged over.
     static let speedWindowSeconds: TimeInterval = 5
 
-    private func heartRate(for workout: HKWorkout) async throws -> (samples: [HeartRateSample], sensor: HeartRateSensor?) {
+    private func heartRate(for workout: HKWorkout) async throws -> (samples: [HeartRateSample], sensors: [HeartRateSensor]?) {
         let type = HKQuantityType(.heartRate)
         let quantitySamples = try await healthStore.quantitySamples(of: type, in: workout)
         let samples = try await healthStore.readings(of: type, unit: HeartRateSample.heartRateUnit, from: quantitySamples)
             .map { HeartRateSample(time: $0.time, bpm: $0.value) }
-        return (samples, HeartRateSensor.main(ofHealthKitSamples: quantitySamples))
+        return (samples, HeartRateSensor.ranked(ofHealthKitSamples: quantitySamples))
     }
 
     private static func encode(_ anchor: HKQueryAnchor) throws -> ImportAnchor {

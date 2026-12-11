@@ -235,9 +235,9 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return count
     }
 
-    /// See `ActivityStore/workoutsWithoutHeartRateSensor()`. Reads the table in batches, letting other calls in
+    /// See `ActivityStore/workoutsWithoutHeartRateSensors()`. Reads the table in batches, letting other calls in
     /// between them. A record that can't be decoded is left out.
-    public func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID] {
+    public func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID] {
         var descriptor = FetchDescriptor<ActivityRecord>()
         descriptor.propertiesToFetch = [\.id]
         var result: [UUID: UUID] = [:]
@@ -252,13 +252,13 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
     }
 
     /// See `ActivityStore/setHeartRateSensors(_:)`. Saves in batches, so an interrupted run keeps what it did.
-    public func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int {
+    public func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int {
         var count = 0
         try await inBatches(of: Array(sensors.keys)) { records in
             for record in records {
                 do {
                     var activity = try record.toActivity()
-                    activity.heartRateSensor = sensors[record.id]
+                    activity.heartRateSensors = sensors[record.id]
                     try record.update(from: activity)
                     count += 1
                 } catch {

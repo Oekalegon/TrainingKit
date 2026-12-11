@@ -88,20 +88,20 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         return count
     }
 
-    /// See ``ActivityStore/workoutsWithoutHeartRateSensor()``.
-    public func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID] {
+    /// See ``ActivityStore/workoutsWithoutHeartRateSensors()``.
+    public func workoutsWithoutHeartRateSensors() async throws -> [UUID: UUID] {
         var result: [UUID: UUID] = [:]
-        for activity in activitiesByID.values where activity.heartRateSensor == nil && !activity.heartRate.isEmpty {
+        for activity in activitiesByID.values where activity.heartRateSensors == nil && !activity.heartRate.isEmpty {
             if case .healthKit(let workoutID) = activity.source { result[workoutID] = activity.id }
         }
         return result
     }
 
     /// See ``ActivityStore/setHeartRateSensors(_:)``.
-    public func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int {
+    public func setHeartRateSensors(_ sensors: [UUID: [HeartRateSensor]]) async throws -> Int {
         var count = 0
         for (id, value) in sensors where activitiesByID[id] != nil {
-            activitiesByID[id]?.heartRateSensor = value
+            activitiesByID[id]?.heartRateSensors = value
             count += 1
         }
         return count

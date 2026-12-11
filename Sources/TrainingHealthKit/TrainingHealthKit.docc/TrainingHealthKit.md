@@ -23,6 +23,7 @@ Given a `RouteStore`, ``HealthKitActivityImporter`` reads each workout's `HKWork
 
 - ``HealthKitRouteReader``
 - ``HealthKitWeatherReader``
+- ``HealthKitHeartRateSensorReader``
 
 ### Athlete
 

@@ -88,6 +88,25 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         return count
     }
 
+    /// See ``ActivityStore/workoutsWithoutHeartRateSensor()``.
+    public func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID] {
+        var result: [UUID: UUID] = [:]
+        for activity in activitiesByID.values where activity.heartRateSensor == nil && !activity.heartRate.isEmpty {
+            if case .healthKit(let workoutID) = activity.source { result[workoutID] = activity.id }
+        }
+        return result
+    }
+
+    /// See ``ActivityStore/setHeartRateSensors(_:)``.
+    public func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int {
+        var count = 0
+        for (id, value) in sensors where activitiesByID[id] != nil {
+            activitiesByID[id]?.heartRateSensor = value
+            count += 1
+        }
+        return count
+    }
+
     /// See ``ActivityStore/dismissedOverlaps()``.
     public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { dismissed }
 

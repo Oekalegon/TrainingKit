@@ -60,6 +60,24 @@ struct HealthKitMappingTests {
         #expect(abs((weather.humidity ?? 0) - 0.83) < 1e-9)
     }
 
+    // MARK: - Heart rate sensor
+
+    @Test("a sample's device and source map to a heart-rate sensor, blanks as absent")
+    func heartRateSensorMapping() {
+        let device = HKDevice(
+            name: "COROS HEART RATE 75C313", manufacturer: "COROS", model: "COROS HR31",
+            hardwareVersion: " ", firmwareVersion: "1.2", softwareVersion: nil,
+            localIdentifier: nil, udiDeviceIdentifier: nil
+        )
+        #expect(
+            HeartRateSensor(healthKitDevice: device, sourceName: "Bluetooth Device") == HeartRateSensor(
+                name: "COROS HEART RATE 75C313", manufacturer: "COROS", model: "COROS HR31",
+                firmwareVersion: "1.2", sourceName: "Bluetooth Device"
+            )
+        )
+        #expect(HeartRateSensor(healthKitDevice: nil, sourceName: "").isEmpty)
+    }
+
     // MARK: - BiologicalSex
 
     @Test("male and female map directly; notSet and other map to .unspecified")

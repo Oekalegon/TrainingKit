@@ -292,6 +292,10 @@ Both stores work them out on every write (`upsert`, `saveJoin`), so an import, a
 
 `Activity.weather` holds the temperature (°C), relative humidity (0 to 1) and condition from the HealthKit workout's metadata; wind isn't recorded there. `nil` means never read, an empty `Weather` means read and nothing there, so an indoor workout isn't asked about again. Humidity above 1 is scaled down by 100, as some recorders write percentages. A join takes the earliest piece's weather. Workouts imported before this are filled in by `TrainingModel.backfillWeather(using:)` with a `HealthKitWeatherReader`; one this device doesn't hold stays `nil` and is asked about again later. The app is to call it after launch.
 
+### Heart-rate sensor
+
+`Activity.heartRateSensor` (`HeartRateSensor`: name, manufacturer, model, hardware and firmware version, source name) says what measured the heart rate, from `HKSample.device` and `sourceRevision` of the heart-rate samples already read at import. It needs no extra permission. When several devices wrote samples during a workout, it is the one with the most readings among those that name a device (name, manufacturer or model), counting readings with the same name, manufacturer and model as one device; the samples themselves aren't split by sensor. `nil` means never read, including a workout without heart rate; an empty value means read and nothing said. A re-import that reads no samples keeps the stored one, and a join takes the sensor with the most readings across its pieces. Workouts imported before this are filled in by `TrainingModel.backfillHeartRateSensors(using:)` with a `HealthKitHeartRateSensorReader`, in batches so imports aren't held up; one it can't read, or that returns no samples (which a refused permission also looks like), is asked about again later. The app is to call it after launch. The names can contain the athlete's name, and like the rest of the activity they stay in the local-only store.
+
 ### Dismissed overlaps (IOS-121)
 
 The athlete can dismiss an overlap warning. `DismissedOverlap` holds the pair, named by each activity's HealthKit workout or file (its id for one entered by hand), so a re-import that gives an activity a new id doesn't bring the warning back. It is stored beside the activities (`WorkoutWarningDismissalRecord`, on this device only, like them) and `TrainingModel.overlapAdvice` leaves those pairs out, so every screen agrees.
@@ -528,6 +532,8 @@ protocol ActivityStore: Sendable {
     func dismissOverlap(_ overlap: DismissedOverlap) async throws
     func workoutsWithoutWeather() async throws -> [UUID: UUID] // IOS-137
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
+    func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID]
+    func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int
     func activity(sourceID: String) async throws -> Activity?   // dedupe on re-import
 
     // Joined activities (MVP1-80): one session accidentally recorded in pieces.

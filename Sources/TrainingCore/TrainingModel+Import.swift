@@ -177,6 +177,8 @@ extension TrainingModel {
                 }
                 if toUpsert[index].speed.isEmpty { toUpsert[index].speed = existing.speed }
                 if toUpsert[index].heartRate.isEmpty { toUpsert[index].heartRate = existing.heartRate }
+                // The sensor goes with the samples: nothing read keeps what was read before.
+                toUpsert[index].heartRateSensor = toUpsert[index].heartRateSensor ?? existing.heartRateSensor
             } else {
                 newActivities.append(toUpsert[index])
             }

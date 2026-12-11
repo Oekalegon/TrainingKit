@@ -147,6 +147,20 @@ public protocol ActivityStore: Sendable {
     /// - Returns: How many activities were updated.
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
 
+    /// The HealthKit workouts with heart rate stored without ``Activity/heartRateSensor``, joined
+    /// pieces included, as activity ids keyed by workout id. A conformer that doesn't persist activities can
+    /// keep the default, which has none.
+    func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID]
+
+    /// Sets ``Activity/heartRateSensor`` on the activities with these ids, changing nothing else. Ids that
+    /// aren't stored are ignored. A conformer that doesn't persist activities can keep the default, which does
+    /// nothing.
+    ///
+    /// - Parameter sensors: The sensor of each activity, keyed by activity id.
+    /// - Returns: How many activities were updated.
+    /// - Throws: Whatever the underlying storage throws.
+    func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int
+
     /// The overlap warnings the athlete dismissed (IOS-121). A conformer that doesn't persist activities can keep
     /// the default, which has none.
     func dismissedOverlaps() async throws -> Set<DismissedOverlap>
@@ -177,6 +191,12 @@ extension ActivityStore {
 
     /// Does nothing; see ``setWeather(_:)``.
     public func setWeather(_ weather: [UUID: Weather]) async throws -> Int { 0 }
+
+    /// None; see ``workoutsWithoutHeartRateSensor()``.
+    public func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID] { [:] }
+
+    /// Does nothing; see ``setHeartRateSensors(_:)``.
+    public func setHeartRateSensors(_ sensors: [UUID: HeartRateSensor]) async throws -> Int { 0 }
 
     /// None; see ``dismissedOverlaps()``.
     public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { [] }

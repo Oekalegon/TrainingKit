@@ -23,6 +23,7 @@ extension Activity {
     /// - ``batteryStart`` and ``batteryEnd`` are dropped, like the steps: the charge across the gap between
     ///   two pieces isn't the drain of a run.
     /// - ``weather`` is the earlier piece's that has any.
+    /// - ``heartRateSensor`` is the one with the most heart-rate readings across the pieces.
     /// - ``tags`` are both pieces' together.
     /// - ``sport`` is the longer piece's. ``linkedPlanID`` is the earlier piece's, else the later's:
     ///   if the pieces were reconciled to two different plans, the later piece's plan loses its
@@ -108,7 +109,8 @@ extension Activity {
             // Both pieces' chosen tags; `nil` (follow the plan) only when neither piece has a choice.
             tags: first.tags == nil && second.tags == nil
                 ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? [])),
-            shoeID: first.shoeID ?? second.shoeID
+            shoeID: first.shoeID ?? second.shoeID,
+            heartRateSensor: mainHeartRateSensor(of: [first, second])
         )
     }
 
@@ -127,7 +129,16 @@ extension Activity {
             let isLast = offset == sorted.count - 2
             result = joined(result, next, id: isLast ? id : UUID())
         }
+        // From the pieces themselves: a fold would credit one sensor with an earlier pair's readings.
+        result.heartRateSensor = mainHeartRateSensor(of: sorted)
         return result
+    }
+
+    /// The sensor of the join of `pieces`, in time order: still `nil` (never read) only when no piece was read.
+    private static func mainHeartRateSensor(of pieces: [Activity]) -> HeartRateSensor? {
+        HeartRateSensor.main(of: pieces.compactMap { piece in
+            piece.heartRateSensor.flatMap { $0.isEmpty ? nil : (sensor: $0, count: piece.heartRate.count) }
+        }) ?? pieces.compactMap(\.heartRateSensor).first
     }
 }
 

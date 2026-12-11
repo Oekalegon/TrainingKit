@@ -129,6 +129,7 @@ public enum ActivityOverlapChecker {
         if activity.title != nil { score += 1 }
         if activity.notes != nil { score += 1 }
         if activity.weather?.isEmpty == false { score += 1 }
+        if activity.heartRateSensor?.isEmpty == false { score += 1 }
         return score
     }
 

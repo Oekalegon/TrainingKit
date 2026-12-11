@@ -46,4 +46,18 @@ struct AthleteProfileHeightTests {
         let decoded = try JSONDecoder().decode(AthleteProfile.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(decoded.heightCentimeters == nil)
     }
+
+    @Test("a height assigned later is checked like one given on creation")
+    func assignedHeights() {
+        var athlete = profile(height: 170)
+        for value in [0.0, -170, .nan, .infinity, AthleteProfile.tallestHeightCentimeters + 1] {
+            athlete.heightCentimeters = 170
+            athlete.heightCentimeters = value
+            #expect(athlete.heightCentimeters == nil)
+        }
+        athlete.heightCentimeters = AthleteProfile.tallestHeightCentimeters
+        #expect(athlete.heightCentimeters == AthleteProfile.tallestHeightCentimeters)
+        athlete.heightCentimeters = nil
+        #expect(athlete.heightCentimeters == nil)
+    }
 }

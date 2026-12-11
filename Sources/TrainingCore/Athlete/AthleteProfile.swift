@@ -74,7 +74,13 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     /// running step is. Entered by the athlete or read from a source by a host app; `nil` until then, and for zero, a
     /// negative, a non-number or one over ``tallestHeightCentimeters``. It stays on the device (see
     /// `AthletePreferencesRecord`). Nothing in `TrainingCore` computes with it.
-    public var heightCentimeters: Double?
+    public var heightCentimeters: Double? {
+        // Checked on assignment too, not only on creation and decoding: a host app's field can pass anything.
+        didSet {
+            let checked = Self.plausibleHeight(heightCentimeters)
+            if checked != heightCentimeters { heightCentimeters = checked }
+        }
+    }
     /// Whether the resting heart rate in ``heartRateZoneHistory`` follows the one HealthKit reports
     /// (MVP2-132). On by default. While on, a host app merges HealthKit's resting heart rate into
     /// the history and doesn't offer to edit it; the athlete turns it off to enter their own. Nothing
@@ -148,7 +154,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     }
 
     /// The tallest height, in centimetres, that counts: above it a value is a slip of the finger, not a height.
-    static let tallestHeightCentimeters = 275.0
+    public static let tallestHeightCentimeters = 275.0
 
     /// `height` when it is a number from just above zero to ``tallestHeightCentimeters``, else `nil`: zero, a negative
     /// or a non-number says nothing, and a height over the tallest known person is a typing slip.

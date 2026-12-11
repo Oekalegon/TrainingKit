@@ -35,6 +35,20 @@ struct SwiftDataStoreSeriesTests {
         #expect(result?.runningDynamics == dynamics)
     }
 
+    @Test("an activity stored before running dynamics existed is listed as lacking only them (IOS-129)")
+    func legacyPayload() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        activity.apply(SeriesUpdate(elevationSamples: [], cadenceSamples: []))
+        try await store.upsert([activity])
+        #expect(try await store.activitiesMissingSeries() == [MissingSeries(
+            activityID: activity.id, source: activity.source, start: start, lacksElevation: false, lacksCadence: false,
+            lacksRunningDynamics: true
+        )])
+    }
+
     @Test("series are listed and set across more than a batch, skipping a record it can't read")
     func batches() async throws {
         let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)

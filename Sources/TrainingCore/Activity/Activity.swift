@@ -4,8 +4,8 @@ import Foundation
 ///
 /// Heart-rate and speed samples are kept on the activity, not just the resulting
 /// ``TrainingLoad``, so a recalculation with a changed `maxHeartRateBPM` or a different
-/// ``LoadCalculator`` is possible without re-importing. Elevation and cadence are kept as series for
-/// charts (``elevationSamples``, ``cadenceSamples``) next to their summaries, and the geographic area
+/// ``LoadCalculator`` is possible without re-importing. Elevation, cadence and running dynamics are kept as series for
+/// charts (``elevationSamples``, ``cadenceSamples``, ``runningDynamics``) next to their summaries, and the geographic area
 /// covered as a box (``GeographicBounds``); the GPS track itself is in a ``RouteStore``.
 public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// A stable identifier for this activity, independent of ``source``.

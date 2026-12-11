@@ -21,7 +21,7 @@ import WorkoutKit
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
 ///   reported workout (added *or* updated — HealthKit reports a modified workout back through the
 ///   same "added" channel) turning into a second row for the same source.
-/// - Cadence comes from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
+/// - Cadence and running dynamics (IOS-129) come from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
 ///   the device's own ascent and descent from the workout's metadata. Without a route store there is
 ///   no elevation series.
 /// - When `routeStore` is supplied (MAC-108), each workout's `HKWorkoutRoute` is read too (see

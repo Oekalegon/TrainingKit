@@ -73,18 +73,28 @@ extension TrainingModel {
                     try await write(updates)
                 }
                 for batch in batches(of: pass.filter { workoutID($0) != nil }) {
-                    let read = try await reader?.series(ofWorkouts: batch.compactMap(workoutID)) ?? [:]
+                    // Only ask for what the batch lacks: most activities have their cadence already.
+                    var wanted: WorkoutSeriesKinds = []
+                    if batch.contains(where: \.lacksCadence) { wanted.insert(.cadence) }
+                    if batch.contains(where: \.lacksRunningDynamics) { wanted.insert(.runningDynamics) }
+                    let read = try await reader?.series(ofWorkouts: batch.compactMap(workoutID), wanting: wanted) ?? [:]
                     var updates: [UUID: SeriesUpdate] = [:]
                     for entry in batch {
                         guard let id = workoutID(entry), let series = read[id] else {
                             result.remaining += 1
                             continue
                         }
-                        updates[entry.activityID] = SeriesUpdate(
+                        let update = SeriesUpdate(
                             cadenceSamples: entry.lacksCadence ? series.cadence : nil,
                             runningDynamics: entry.lacksRunningDynamics ? series.runningDynamics : nil,
-                            recordedElevation: series.recordedElevation
+                            recordedElevation: entry.lacksCadence ? series.recordedElevation : nil
                         )
+                        // Nothing readable yet (say access to a type is still to be asked): ask again later.
+                        guard !update.isEmpty else {
+                            result.remaining += 1
+                            continue
+                        }
+                        updates[entry.activityID] = update
                     }
                     try await write(updates)
                 }

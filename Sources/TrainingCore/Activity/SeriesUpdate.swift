@@ -27,4 +27,9 @@ public struct SeriesUpdate: Sendable, Hashable {
         self.runningDynamics = runningDynamics
         self.recordedElevation = recordedElevation
     }
+
+    /// Whether the update sets nothing.
+    public var isEmpty: Bool {
+        elevationSamples == nil && cadenceSamples == nil && runningDynamics == nil && recordedElevation == nil
+    }
 }

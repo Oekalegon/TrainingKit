@@ -31,5 +31,17 @@ struct HealthKitSeriesTests {
         #expect(HealthKitAuthorization.readTypes.contains(HKQuantityType(.stepCount)))
         #expect(HealthKitAuthorization.readTypes.contains(HKQuantityType(.cyclingCadence)))
     }
+
+    @Test("the running dynamics types are requested, checked, and kept apart from the cadence types (IOS-129)")
+    func runningDynamicsTypes() {
+        let types: Set<HKObjectType> = [
+            HKQuantityType(.runningVerticalOscillation), HKQuantityType(.runningGroundContactTime),
+            HKQuantityType(.runningStrideLength),
+        ]
+        #expect(types.isSubset(of: HealthKitAuthorization.readTypes))
+        #expect(HealthKitSeriesReader.runningDynamicsTypes == types)
+        #expect(types.isSubset(of: HealthKitSeriesReader.accessCheckTypes))
+        #expect(HealthKitSeriesReader.cadenceTypes.isDisjoint(with: types))
+    }
 }
 #endif

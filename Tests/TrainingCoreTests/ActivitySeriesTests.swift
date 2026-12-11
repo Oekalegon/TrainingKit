@@ -157,6 +157,20 @@ struct ActivitySeriesTests {
         }
     }
 
+    /// Remembers what it was asked for.
+    private final class AskedReader: WorkoutSeriesReading, @unchecked Sendable {
+        var asked: [WorkoutSeriesKinds] = []
+        let series: WorkoutSeries
+        init(series: WorkoutSeries) { self.series = series }
+        func series(ofWorkouts ids: [UUID]) async throws -> [UUID: WorkoutSeries] {
+            try await series(ofWorkouts: ids, wanting: .all)
+        }
+        func series(ofWorkouts ids: [UUID], wanting kinds: WorkoutSeriesKinds) async throws -> [UUID: WorkoutSeries] {
+            asked.append(kinds)
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, series) })
+        }
+    }
+
     private func run(at offset: TimeInterval = 0, source: ActivitySource? = nil) -> Activity {
         Activity(
             source: source ?? .healthKit(UUID()), sport: .running, start: start.addingTimeInterval(offset), duration: 600
@@ -246,6 +260,60 @@ struct ActivitySeriesTests {
         #expect(try await model.backfillSeries(using: reader) == SeriesBackfillResult(updated: 0, remaining: 2))
     }
 
+    @Test("the backfill asks only for what is missing, and leaves stored cadence and totals alone (IOS-129)")
+    @MainActor
+    func backfillWantsOnlyMissing() async throws {
+        let workoutID = UUID()
+        var stored = run(source: .healthKit(workoutID))
+        stored.apply(SeriesUpdate(
+            elevationSamples: [], cadenceSamples: cadence, recordedElevation: RecordedElevation(gainMeters: 1, lossMeters: 2)
+        ))
+        let store = InMemoryStore()
+        try await store.upsert([stored])
+        let dynamics = RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.2)])
+        let reader = AskedReader(series: WorkoutSeries(
+            cadence: [CadenceSample(time: start, perMinute: 1)], runningDynamics: dynamics,
+            recordedElevation: RecordedElevation(gainMeters: 99, lossMeters: 99)
+        ))
+
+        try await model(store).backfillSeries(using: reader)
+
+        #expect(reader.asked == [.runningDynamics])
+        let result = try #require(try await store.activity(id: stored.id))
+        #expect(result.runningDynamics == dynamics)
+        #expect(result.cadenceSamples == cadence)
+        #expect(result.recordedElevation == RecordedElevation(gainMeters: 1, lossMeters: 2))
+    }
+
+    @Test("a workout the reader couldn't read yet stays to be asked about, and nothing is written for it")
+    @MainActor
+    func backfillUnreadable() async throws {
+        let workoutID = UUID()
+        var stored = run(source: .healthKit(workoutID))
+        stored.apply(SeriesUpdate(elevationSamples: [], cadenceSamples: cadence))
+        let store = InMemoryStore()
+        try await store.upsert([stored])
+        // Access to the running types isn't granted yet: the reader answers with nothing for them.
+        let reader = AskedReader(series: WorkoutSeries())
+
+        let result = try await model(store).backfillSeries(using: reader)
+
+        #expect(result == SeriesBackfillResult(updated: 0, remaining: 1))
+        #expect(try await store.activity(id: stored.id)?.runningDynamics == nil)
+        #expect(try await store.activitiesMissingSeries().map(\.lacksRunningDynamics) == [true])
+    }
+
+    @Test("the in-memory store lists an activity until its running dynamics are set")
+    func inMemoryMissing() async throws {
+        let activity = run()
+        let store = InMemoryStore()
+        try await store.upsert([activity])
+        _ = try await store.setSeries([activity.id: SeriesUpdate(elevationSamples: [], cadenceSamples: [])])
+        #expect(try await store.activitiesMissingSeries().map(\.lacksRunningDynamics) == [true])
+        _ = try await store.setSeries([activity.id: SeriesUpdate(runningDynamics: RunningDynamicsSeries())])
+        #expect(try await store.activitiesMissingSeries().isEmpty)
+    }
+
     @Test("the backfill handles the newest first up to its limit, and rebuilds a join")
     @MainActor
     func limitAndJoin() async throws {
@@ -322,12 +390,14 @@ struct ActivitySeriesTests {
         var stored = run(source: source)
         stored.apply(SeriesUpdate(
             elevationSamples: elevation([1, 9]), cadenceSamples: cadence,
+            runningDynamics: RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.1)]),
             recordedElevation: RecordedElevation(gainMeters: 8, lossMeters: 0)
         ))
         let store = InMemoryStore()
         try await store.upsert([stored])
         var again = Activity(id: stored.id, source: source, sport: .running, start: stored.start, duration: 600)
         again.cadenceSamples = []
+        again.runningDynamics = RunningDynamicsSeries()
         let model = model(store)
 
         try await model.importActivities(from: StubImporter(activities: [again]), asOf: start)
@@ -337,6 +407,7 @@ struct ActivitySeriesTests {
         #expect(result.elevation == stored.elevation)
         #expect(result.cadenceSamples == cadence)
         #expect(result.cadence == stored.cadence)
+        #expect(result.runningDynamics == stored.runningDynamics)
         #expect(result.recordedElevation == stored.recordedElevation)
     }
 

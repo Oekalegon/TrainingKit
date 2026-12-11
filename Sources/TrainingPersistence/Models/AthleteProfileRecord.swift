@@ -4,7 +4,7 @@ import SwiftData
 
 /// The persisted singleton row for the whole athlete profile and the incremental-import anchor, in
 /// the local-only store (MVP2-131): the profile carries sex, date of birth and heart-rate settings read
-/// from HealthKit, which must not sync to iCloud, and the anchor is a per-device HealthKit anchor. The
+/// from HealthKit, and the height, which must not sync to iCloud, and the anchor is a per-device HealthKit anchor. The
 /// part of the profile the athlete chooses, and that does sync, is also kept in
 /// ``AthletePreferencesRecord``.
 ///

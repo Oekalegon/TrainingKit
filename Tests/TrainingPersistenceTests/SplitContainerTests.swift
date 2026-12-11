@@ -94,6 +94,29 @@ struct SplitContainerTests {
         #expect(fetched.heartRateZoneHistory == profile.heartRateZoneHistory)
     }
 
+    @Test("the height stays in the local record, out of the synced one, and survives another device's edit (IOS-154)")
+    func heightStaysLocal() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        var profile = AthleteProfile.fixture(name: "Alex", sex: .female, timeZoneIdentifier: "UTC")
+        profile.heightCentimeters = 181.5
+        try await store.save(profile)
+
+        let context = ModelContext(container)
+        let record = try #require(context.fetch(FetchDescriptor<AthletePreferencesRecord>()).first)
+        let object = try #require(JSONSerialization.jsonObject(with: record.payload) as? [String: Any])
+        #expect(object["heightCentimeters"] == nil, "the height would sync to iCloud")
+
+        var preferences = try record.toPreferences()
+        preferences.name = "Sam"
+        try record.update(from: preferences)
+        try context.save()
+
+        let fetched = try #require(await store.athleteProfile())
+        #expect(fetched.name == "Sam")
+        #expect(fetched.heightCentimeters == 181.5)
+    }
+
     @Test("run availability syncs with the preferences, and a record written without it decodes to none")
     func runAvailabilitySyncs() async throws {
         let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)

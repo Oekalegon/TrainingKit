@@ -83,6 +83,26 @@ struct ShoeTests {
     }
 
     @MainActor
+    @Test("a sport done without shoes keeps none")
+    func shoelessSport() async throws {
+        let (store, model) = makeModel()
+        let pair = Shoe(name: "Road", addedDate: start, defaultKinds: [.road])
+        try await model.save(pair)
+        let first = run(at: start)
+        let second = run(at: start.addingTimeInterval(3600))
+        try await model.importActivities(from: StubImporter(activities: [first, second]), asOf: start)
+
+        try await model.setSport(.cycling, venue: nil, forActivityID: first.id, asOf: start)
+        try await model.editActivity(
+            id: second.id, sport: .cycling, venue: nil, title: nil, perceivedExertion: nil, notes: nil,
+            tags: nil, shoeID: pair.id, asOf: start)
+
+        let stored = try await store.activities(ids: [first.id, second.id])
+        #expect(stored[first.id]?.shoeID == nil)
+        #expect(stored[second.id]?.shoeID == nil)
+    }
+
+    @MainActor
     @Test("a pair's distance is what it started with plus its activities; a worn pair is retired, not deleted")
     func distanceAndRemoval() async throws {
         let (_, model) = makeModel()

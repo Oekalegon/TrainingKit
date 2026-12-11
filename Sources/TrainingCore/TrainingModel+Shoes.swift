@@ -6,8 +6,8 @@ extension TrainingModel {
     /// earlier in the week that only now comes in.
     private static let defaultShoeReach: TimeInterval = 7 * 86_400
 
-    /// Adds `shoe`, or saves changes to it. Its name, brand, model and version are trimmed, a negative starting distance reads as none, and
-    /// a retired pair is no kind's default. A kind it becomes the default for is taken from the pair that had it.
+    /// Adds `shoe`, or saves changes to it. Its name, brand, model and version are trimmed, a negative starting distance
+    /// reads as none, and a retired pair is no kind's default. A kind it becomes the default for is taken from the pair that had it.
     ///
     /// - Parameter shoe: The pair to save.
     /// - Throws: ``ShoeStoreError/notConfigured`` without a ``ShoeStore``, or whatever the store throws.
@@ -93,6 +93,7 @@ extension TrainingModel {
         shoes = try await sortedShoes()
     }
 
+    /// The stored pairs by ``Shoe/displayName``; none without a ``ShoeStore``.
     func sortedShoes() async throws -> [Shoe] {
         (try await stores.shoeStore?.shoes() ?? [])
             .sorted { ($0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending) }

@@ -21,7 +21,7 @@ import WorkoutKit
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
 ///   reported workout (added *or* updated — HealthKit reports a modified workout back through the
 ///   same "added" channel) turning into a second row for the same source.
-/// - Cadence comes from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
+/// - Cadence and running dynamics (IOS-129) come from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
 ///   the device's own ascent and descent from the workout's metadata. Without a route store there is
 ///   no elevation series.
 /// - When `routeStore` is supplied (MAC-108), each workout's `HKWorkoutRoute` is read too (see
@@ -115,7 +115,9 @@ public struct HealthKitActivityImporter: ActivityImporting {
             async let existingIDTask = self.activityStore?.activity(source: .healthKit(workout.uuid))?.id
             async let scheduledPlanIDTask = self.scheduledPlanID(for: workout)
             async let routePointsTask = self.routePointsOrNil(for: workout)
-            async let cadenceTask = HealthKitSeriesReader(healthStore: self.healthStore).cadenceOrNil(for: workout)
+            let seriesReader = HealthKitSeriesReader(healthStore: self.healthStore)
+            async let cadenceTask = seriesReader.cadenceOrNil(for: workout)
+            async let dynamicsTask = seriesReader.runningDynamicsOrNil(for: workout)
             let (heartRate, heartRateSensors) = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
@@ -128,6 +130,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
             activity.apply(SeriesUpdate(
                 elevationSamples: routePoints.map(ElevationSample.samples(from:)),
                 cadenceSamples: await cadenceTask,
+                runningDynamics: await dynamicsTask,
                 recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
             ))
             if let routeStore = self.routeStore {

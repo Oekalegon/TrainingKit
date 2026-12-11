@@ -13,6 +13,9 @@ extension Activity {
             cadenceSamples = samples
             cadence = CadenceStats(samples: samples) ?? cadence
         }
+        if let dynamics = update.runningDynamics {
+            runningDynamics = dynamics
+        }
         if let recorded = update.recordedElevation {
             recordedElevation = recorded
         }

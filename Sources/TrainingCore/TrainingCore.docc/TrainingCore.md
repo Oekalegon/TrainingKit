@@ -51,9 +51,12 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``CadenceStats``
 - ``ElevationSample``
 - ``CadenceSample``
+- ``RunningDynamicsSeries``
+- ``RunningDynamicsSample``
 - ``RecordedElevation``
 - ``WorkoutSeries``
 - ``WorkoutSeriesReading``
+- ``WorkoutSeriesKinds``
 - ``MissingSeries``
 - ``SeriesUpdate``
 - ``SeriesBackfillResult``

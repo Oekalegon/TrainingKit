@@ -4,8 +4,8 @@ import Foundation
 ///
 /// Heart-rate and speed samples are kept on the activity, not just the resulting
 /// ``TrainingLoad``, so a recalculation with a changed `maxHeartRateBPM` or a different
-/// ``LoadCalculator`` is possible without re-importing. Elevation and cadence are kept as series for
-/// charts (``elevationSamples``, ``cadenceSamples``) next to their summaries, and the geographic area
+/// ``LoadCalculator`` is possible without re-importing. Elevation, cadence and running dynamics are kept as series for
+/// charts (``elevationSamples``, ``cadenceSamples``, ``runningDynamics``) next to their summaries, and the geographic area
 /// covered as a box (``GeographicBounds``); the GPS track itself is in a ``RouteStore``.
 public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// A stable identifier for this activity, independent of ``source``.
@@ -35,6 +35,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var elevationSamples: [ElevationSample]?
     /// Cadence over time. `nil` means never read; empty means the source had none.
     public var cadenceSamples: [CadenceSample]?
+    /// Vertical oscillation, ground contact time and stride length over time (IOS-129). `nil` means never
+    /// read; an empty series set means the source had none.
+    public var runningDynamics: RunningDynamicsSeries?
     /// The ascent and descent the recording device wrote into the workout, if any.
     public var recordedElevation: RecordedElevation?
     /// The geographic area this activity took place within, if the source reports GPS data.
@@ -144,6 +147,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - heartRateSensors: The devices that measured the heart rate; defaults to never read.
     ///   - elevationSamples: Altitude over time; defaults to never worked out.
     ///   - cadenceSamples: Cadence over time; defaults to never read.
+    ///   - runningDynamics: Vertical oscillation, ground contact time and stride length over time; defaults to never read.
     ///   - recordedElevation: The device's ascent and descent; defaults to none.
     public init(
         id: UUID = UUID(),
@@ -176,7 +180,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         heartRateSensors: [HeartRateSensor]? = nil,
         elevationSamples: [ElevationSample]? = nil,
         cadenceSamples: [CadenceSample]? = nil,
-        recordedElevation: RecordedElevation? = nil
+        recordedElevation: RecordedElevation? = nil,
+        runningDynamics: RunningDynamicsSeries? = nil
     ) {
         self.id = id
         self.source = source
@@ -209,6 +214,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.elevationSamples = elevationSamples
         self.cadenceSamples = cadenceSamples
         self.recordedElevation = recordedElevation
+        self.runningDynamics = runningDynamics
     }
 }
 
@@ -217,7 +223,7 @@ extension Activity {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
         case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, heartRateSensors
-        case elevationSamples, cadenceSamples, recordedElevation
+        case elevationSamples, cadenceSamples, recordedElevation, runningDynamics
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -257,5 +263,6 @@ extension Activity {
         elevationSamples = try container.decodeIfPresent([ElevationSample].self, forKey: .elevationSamples)
         cadenceSamples = try container.decodeIfPresent([CadenceSample].self, forKey: .cadenceSamples)
         recordedElevation = try container.decodeIfPresent(RecordedElevation.self, forKey: .recordedElevation)
+        runningDynamics = try container.decodeIfPresent(RunningDynamicsSeries.self, forKey: .runningDynamics)
     }
 }

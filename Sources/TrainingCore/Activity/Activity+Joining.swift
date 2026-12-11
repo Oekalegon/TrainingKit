@@ -20,6 +20,7 @@ extension Activity {
     /// - ``elevationSamples`` and ``cadenceSamples`` are concatenated in time order, `nil` only when
     ///   neither piece has them; a ``recordedElevation``
     ///   figure is summed only when both pieces report it, as one piece's would pass for the total.
+    /// - ``runningDynamics`` are concatenated in time order, `nil` only when neither piece has them.
     /// - ``cadence`` min/max widen; mean and median are duration-weighted averages of the two
     ///   pieces' values, so the merged median is an approximation.
     /// - ``perceivedExertion`` is the duration-weighted average of whichever sides have one.
@@ -127,7 +128,9 @@ extension Activity {
             heartRateSensors: heartRateSensors(of: [first, second]),
             elevationSamples: concatenated(first.elevationSamples, second.elevationSamples) { $0.time },
             cadenceSamples: concatenated(first.cadenceSamples, second.cadenceSamples) { $0.time },
-            recordedElevation: recorded
+            recordedElevation: recorded,
+            runningDynamics: first.runningDynamics == nil && second.runningDynamics == nil
+                ? nil : RunningDynamicsSeries.joined(first.runningDynamics ?? .init(), second.runningDynamics ?? .init())
         )
     }
 

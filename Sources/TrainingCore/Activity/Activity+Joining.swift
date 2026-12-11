@@ -17,8 +17,11 @@ extension Activity {
     /// - ``heartRate`` and ``speed`` samples are concatenated in time order; ``distanceMeters``
     ///   sums whichever sides report one.
     /// - ``elevation`` sums gain and loss and widens min/max; ``geographicBounds`` is the union.
+    /// - ``elevationSamples`` and ``cadenceSamples`` are concatenated in time order, `nil` only when
+    ///   neither piece has them; a ``recordedElevation``
+    ///   figure is summed only when both pieces report it, as one piece's would pass for the total.
     /// - ``cadence`` min/max widen; mean and median are duration-weighted averages of the two
-    ///   pieces' values — the raw stream isn't kept, so the merged median is an approximation.
+    ///   pieces' values, so the merged median is an approximation.
     /// - ``perceivedExertion`` is the duration-weighted average of whichever sides have one.
     /// - ``batteryStart`` and ``batteryEnd`` are dropped, like the steps: the charge across the gap between
     ///   two pieces isn't the drain of a run.
@@ -85,6 +88,17 @@ extension Activity {
         case (nil, nil): nil
         }
 
+        func concatenated<Sample>(_ x: [Sample]?, _ y: [Sample]?, time: (Sample) -> Date) -> [Sample]? {
+            x == nil && y == nil ? nil : ((x ?? []) + (y ?? [])).sorted { time($0) < time($1) }
+        }
+        func sum(_ x: Double?, _ y: Double?) -> Double? {
+            guard let x, let y else { return nil }
+            return x + y
+        }
+        let gain = sum(first.recordedElevation?.gainMeters, second.recordedElevation?.gainMeters)
+        let loss = sum(first.recordedElevation?.lossMeters, second.recordedElevation?.lossMeters)
+        let recorded = gain == nil && loss == nil ? nil : RecordedElevation(gainMeters: gain, lossMeters: loss)
+
         // No `steps`: each piece's steps belong to its own workout (see ``Activity/steps``).
         return Activity(
             id: id,
@@ -110,7 +124,10 @@ extension Activity {
             tags: first.tags == nil && second.tags == nil
                 ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? [])),
             shoeID: first.shoeID ?? second.shoeID,
-            heartRateSensor: mainHeartRateSensor(of: [first, second])
+            heartRateSensor: mainHeartRateSensor(of: [first, second]),
+            elevationSamples: concatenated(first.elevationSamples, second.elevationSamples) { $0.time },
+            cadenceSamples: concatenated(first.cadenceSamples, second.cadenceSamples) { $0.time },
+            recordedElevation: recorded
         )
     }
 

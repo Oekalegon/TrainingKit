@@ -197,6 +197,44 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         return count
     }
 
+    /// See `ActivityStore/activitiesMissingSeries()`. Reads which series each payload holds, not the samples.
+    public func activitiesMissingSeries() async throws -> [MissingSeries] {
+        var descriptor = FetchDescriptor<ActivityRecord>()
+        descriptor.propertiesToFetch = [\.id]
+        var result: [MissingSeries] = []
+        try await inBatches(of: modelContext.fetch(descriptor).map(\.id)) { records in
+            for record in records {
+                guard let source = ActivitySource(persistenceKey: record.sourceKey),
+                      let missing = try? record.missingSeries(),
+                      missing.elevation || missing.cadence else { continue }
+                result.append(MissingSeries(
+                    activityID: record.id, source: source, start: record.start,
+                    lacksElevation: missing.elevation, lacksCadence: missing.cadence
+                ))
+            }
+        }
+        return result
+    }
+
+    /// See `ActivityStore/setSeries(_:)`. Saves in batches, so an interrupted run keeps what it did.
+    public func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int {
+        var count = 0
+        try await inBatches(of: Array(updates.keys)) { records in
+            for record in records {
+                guard let update = updates[record.id] else { continue }
+                do {
+                    var activity = try record.toActivity()
+                    activity.apply(update)
+                    try record.update(from: activity)
+                    count += 1
+                } catch {
+                    Logging.persistence.error("Series: skipped activity \(record.id): \(error)")
+                }
+            }
+        }
+        return count
+    }
+
     /// See `ActivityStore/workoutsWithoutHeartRateSensor()`. Reads the table in batches, letting other calls in
     /// between them. A record that can't be decoded is left out.
     public func workoutsWithoutHeartRateSensor() async throws -> [UUID: UUID] {

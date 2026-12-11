@@ -107,6 +107,28 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         return count
     }
 
+    /// See ``ActivityStore/activitiesMissingSeries()``.
+    public func activitiesMissingSeries() async throws -> [MissingSeries] {
+        activitiesByID.values
+            .filter { $0.elevationSamples == nil || $0.cadenceSamples == nil }
+            .map {
+                MissingSeries(
+                    activityID: $0.id, source: $0.source, start: $0.start,
+                    lacksElevation: $0.elevationSamples == nil, lacksCadence: $0.cadenceSamples == nil
+                )
+            }
+    }
+
+    /// See ``ActivityStore/setSeries(_:)``.
+    public func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int {
+        var count = 0
+        for (id, update) in updates where activitiesByID[id] != nil {
+            activitiesByID[id]?.apply(update)
+            count += 1
+        }
+        return count
+    }
+
     /// See ``ActivityStore/dismissedOverlaps()``.
     public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { dismissed }
 

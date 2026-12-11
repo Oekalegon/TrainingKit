@@ -21,6 +21,9 @@ import WorkoutKit
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
 ///   reported workout (added *or* updated — HealthKit reports a modified workout back through the
 ///   same "added" channel) turning into a second row for the same source.
+/// - Cadence comes from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
+///   the device's own ascent and descent from the workout's metadata. Without a route store there is
+///   no elevation series.
 /// - When `routeStore` is supplied (MAC-108), each workout's `HKWorkoutRoute` is read too (see
 ///   ``HealthKitRouteReader``), stored in it under the activity's id, and its bounding box set as
 ///   `Activity.geographicBounds`. The route is stored as it is read, rather than returned in the
@@ -112,6 +115,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
             async let existingIDTask = self.activityStore?.activity(source: .healthKit(workout.uuid))?.id
             async let scheduledPlanIDTask = self.scheduledPlanID(for: workout)
             async let routePointsTask = self.routePointsOrNil(for: workout)
+            async let cadenceTask = HealthKitSeriesReader(healthStore: self.healthStore).cadenceOrNil(for: workout)
             let (heartRate, heartRateSensor) = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
@@ -121,6 +125,11 @@ public struct HealthKitActivityImporter: ActivityImporting {
                 healthKitWorkout: workout, heartRate: heartRate, speed: speed, existingID: existingID,
                 scheduledPlanID: scheduledPlanID, heartRateSensor: heartRateSensor
             )
+            activity.apply(SeriesUpdate(
+                elevationSamples: routePoints.map(ElevationSample.samples(from:)),
+                cadenceSamples: await cadenceTask,
+                recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
+            ))
             if let routeStore = self.routeStore {
                 activity.geographicBounds = await self.storeRouteOrKeepBounds(routePoints, of: activity, in: routeStore)
             }
@@ -216,7 +225,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
     private func speedOrEmpty(for workout: HKWorkout) async -> [SpeedSample] {
         let type = HKQuantityType(workout.workoutActivityType == .cycling ? .cyclingSpeed : .runningSpeed)
         do {
-            let readings = try await readings(of: type, unit: SpeedSample.speedUnit, in: workout)
+            let readings = try await healthStore.readings(of: type, unit: SpeedSample.speedUnit, in: workout)
             return readings.map { SpeedSample(time: $0.time, metersPerSecond: $0.value) }
                 .downsampled(everySeconds: Self.speedWindowSeconds)
         } catch {
@@ -230,39 +239,10 @@ public struct HealthKitActivityImporter: ActivityImporting {
     /// How long a window the stored speed is averaged over.
     static let speedWindowSeconds: TimeInterval = 5
 
-    /// Every reading of `type` during `workout`, series unpacked, in time order.
-    private func readings(of type: HKQuantityType, unit: HKUnit, in workout: HKWorkout) async throws -> [(time: Date, value: Double)] {
-        try await readings(of: type, unit: unit, from: healthStore.quantitySamples(of: type, in: workout))
-    }
-
-    /// The readings in `samples`, series unpacked, in time order.
-    private func readings(of type: HKQuantityType, unit: HKUnit, from samples: [HKQuantitySample]) async throws -> [(time: Date, value: Double)] {
-        // A sample whose `count` is > 1 is a series anchor (e.g. Apple Watch/AirPods' high-frequency
-        // in-workout heart rate or speed): its own `.quantity`/`.startDate` are just the series'
-        // bookkeeping, and the actual per-reading values must be unpacked via
-        // `HKQuantitySeriesSampleQueryDescriptor`.
-        var result: [(time: Date, value: Double)] = []
-        result.reserveCapacity(samples.count)
-        for sample in samples {
-            if sample.count > 1 {
-                let series = HKQuantitySeriesSampleQueryDescriptor(
-                    predicate: .quantitySample(type: type, predicate: HKQuery.predicateForObject(with: sample.uuid))
-                )
-                for try await reading in series.results(for: healthStore) {
-                    result.append((reading.dateInterval.start, reading.quantity.doubleValue(for: unit)))
-                }
-            } else {
-                result.append((sample.startDate, sample.quantity.doubleValue(for: unit)))
-            }
-        }
-        result.sort { $0.time < $1.time }
-        return result
-    }
-
     private func heartRate(for workout: HKWorkout) async throws -> (samples: [HeartRateSample], sensor: HeartRateSensor?) {
         let type = HKQuantityType(.heartRate)
         let quantitySamples = try await healthStore.quantitySamples(of: type, in: workout)
-        let samples = try await readings(of: type, unit: HeartRateSample.heartRateUnit, from: quantitySamples)
+        let samples = try await healthStore.readings(of: type, unit: HeartRateSample.heartRateUnit, from: quantitySamples)
             .map { HeartRateSample(time: $0.time, bpm: $0.value) }
         return (samples, HeartRateSensor.main(ofHealthKitSamples: quantitySamples))
     }

@@ -4,9 +4,9 @@ import Foundation
 ///
 /// Heart-rate and speed samples are kept on the activity, not just the resulting
 /// ``TrainingLoad``, so a recalculation with a changed `maxHeartRateBPM` or a different
-/// ``LoadCalculator`` is possible without re-importing. Elevation, cadence, and the geographic
-/// area covered are kept as one-time summaries rather than raw streams — see ``ElevationStats``,
-/// ``CadenceStats``, and ``GeographicBounds`` for why.
+/// ``LoadCalculator`` is possible without re-importing. Elevation and cadence are kept as series for
+/// charts (``elevationSamples``, ``cadenceSamples``) next to their summaries, and the geographic area
+/// covered as a box (``GeographicBounds``); the GPS track itself is in a ``RouteStore``.
 public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// A stable identifier for this activity, independent of ``source``.
     public let id: UUID
@@ -30,6 +30,13 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var elevation: ElevationStats?
     /// Summarized cadence, if the source reports one; see ``CadenceStats``.
     public var cadence: CadenceStats?
+    /// Altitude over time, from the route. `nil` means never worked out (no route read yet, or
+    /// imported before series were); empty means the activity has no altitude.
+    public var elevationSamples: [ElevationSample]?
+    /// Cadence over time. `nil` means never read; empty means the source had none.
+    public var cadenceSamples: [CadenceSample]?
+    /// The ascent and descent the recording device wrote into the workout, if any.
+    public var recordedElevation: RecordedElevation?
     /// The geographic area this activity took place within, if the source reports GPS data.
     public var geographicBounds: GeographicBounds?
     /// Borg CR10 rating of perceived exertion (1...10), used by ``DurationRPECalculator`` when
@@ -135,6 +142,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - tags: The tags the athlete chose; defaults to none chosen.
     ///   - shoeID: The pair of shoes it was done in; defaults to none.
     ///   - heartRateSensor: The device that measured the heart rate; defaults to never read.
+    ///   - elevationSamples: Altitude over time; defaults to never worked out.
+    ///   - cadenceSamples: Cadence over time; defaults to never read.
+    ///   - recordedElevation: The device's ascent and descent; defaults to none.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -163,7 +173,10 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         weather: Weather? = nil,
         tags: [ActivityTag]? = nil,
         shoeID: UUID? = nil,
-        heartRateSensor: HeartRateSensor? = nil
+        heartRateSensor: HeartRateSensor? = nil,
+        elevationSamples: [ElevationSample]? = nil,
+        cadenceSamples: [CadenceSample]? = nil,
+        recordedElevation: RecordedElevation? = nil
     ) {
         self.id = id
         self.source = source
@@ -193,6 +206,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.tags = tags
         self.shoeID = shoeID
         self.heartRateSensor = heartRateSensor
+        self.elevationSamples = elevationSamples
+        self.cadenceSamples = cadenceSamples
+        self.recordedElevation = recordedElevation
     }
 }
 
@@ -201,6 +217,7 @@ extension Activity {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
         case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, heartRateSensor
+        case elevationSamples, cadenceSamples, recordedElevation
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -237,5 +254,8 @@ extension Activity {
         tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
         shoeID = try container.decodeIfPresent(UUID.self, forKey: .shoeID)
         heartRateSensor = try container.decodeIfPresent(HeartRateSensor.self, forKey: .heartRateSensor)
+        elevationSamples = try container.decodeIfPresent([ElevationSample].self, forKey: .elevationSamples)
+        cadenceSamples = try container.decodeIfPresent([CadenceSample].self, forKey: .cadenceSamples)
+        recordedElevation = try container.decodeIfPresent(RecordedElevation.self, forKey: .recordedElevation)
     }
 }

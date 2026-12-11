@@ -86,6 +86,7 @@ struct AthleteProfile: Sendable, Codable {
                                                        // recomputing an old activity's load uses the
                                                        // settings effective on its date, not today's
     var dateOfBirth: Date?                          // from HealthKit when known (MVP2-124); `age(asOf:)`
+    var heightCentimeters: Double?                  // entered by the athlete (IOS-154); nil when unknown, never zero or negative
                                                        // counts whole years in the athlete's time zone
     var usesHealthKitRestingHeartRate: Bool         // MVP2-132: whether the host app merges HealthKit's
                                                        // resting HR into the history (default true)

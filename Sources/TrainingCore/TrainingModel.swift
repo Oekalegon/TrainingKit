@@ -110,7 +110,7 @@ public final class TrainingModel {
     /// (same `effectiveDate`, different bpm values), removing one, or changing `sex`, the pace
     /// history, `timeZone` or `weekStartsOn` isn't date-scoped the same way, so it conservatively
     /// invalidates the entire cache instead. Changing anything else (`name`, `mainSport`,
-    /// `dateOfBirth`, `usesHealthKitRestingHeartRate`, `avatarImageData`) doesn't touch the cache: none
+    /// `dateOfBirth`, `heightCentimeters`, `usesHealthKitRestingHeartRate`, `avatarImageData`) doesn't touch the cache: none
     /// of them feeds the series, so a rename or a new picture must not rebuild the whole history.
     public internal(set) var athlete: AthleteProfile {
         didSet {

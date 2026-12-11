@@ -70,6 +70,10 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     /// the time of the read; ``age(asOf:)`` counts days in the athlete's ``timeZone``, so if the two
     /// zones differ the age can be a day off on the birthday itself.
     public var dateOfBirth: Date?
+    /// The athlete's height in centimetres, if known (IOS-154), for what depends on body size, such as how long a
+    /// running step is. Entered by the athlete or read from a source by a host app; `nil` until then. Nothing in
+    /// `TrainingCore` computes with it.
+    public var heightCentimeters: Double?
     /// Whether the resting heart rate in ``heartRateZoneHistory`` follows the one HealthKit reports
     /// (MVP2-132). On by default. While on, a host app merges HealthKit's resting heart rate into
     /// the history and doesn't offer to edit it; the athlete turns it off to enter their own. Nothing
@@ -99,6 +103,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     ///   - mainVenue: Where the athlete usually does `mainSport`; defaults to `nil`.
     ///   - heartRateZoneHistory: Every ``HeartRateZoneSettings`` this athlete has recorded.
     ///   - dateOfBirth: The athlete's date of birth, if known; defaults to `nil`.
+    ///   - heightCentimeters: The athlete's height in centimetres, if known; defaults to `nil`.
     ///   - usesHealthKitRestingHeartRate: Whether the resting heart rate follows HealthKit; defaults
     ///     to `true`.
     ///   - avatarImageData: The athlete's picture as encoded image data, if they chose one; defaults
@@ -120,7 +125,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         usesHealthKitRestingHeartRate: Bool = true,
         avatarImageData: Data? = nil,
         runAvailability: RunAvailability = RunAvailability(),
-        paceHistory: [PaceSettings]? = nil
+        paceHistory: [PaceSettings]? = nil,
+        heightCentimeters: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -134,6 +140,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         self.mainVenue = mainVenue
         self.heartRateZoneHistory = heartRateZoneHistory
         self.dateOfBirth = dateOfBirth
+        // A height of zero or less, or one that isn't a number, says nothing: it counts as none.
+        self.heightCentimeters = heightCentimeters.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         self.usesHealthKitRestingHeartRate = usesHealthKitRestingHeartRate
         self.avatarImageData = avatarImageData
         self.runAvailability = runAvailability
@@ -141,13 +149,13 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, sex, paceModel, paceHistory, timeZone, weekStartsOn, mainSport, mainVenue, heartRateZoneHistory
-        case dateOfBirth, usesHealthKitRestingHeartRate, avatarImageData, runAvailability
+        case dateOfBirth, usesHealthKitRestingHeartRate, avatarImageData, runAvailability, heightCentimeters
     }
 
     /// Custom decoding so profiles persisted before `mainSport`, `dateOfBirth`, `paceHistory`,
-    /// `usesHealthKitRestingHeartRate`, `avatarImageData` or `runAvailability` existed still decode,
+    /// `usesHealthKitRestingHeartRate`, `avatarImageData`, `runAvailability` or `heightCentimeters` existed still decode,
     /// defaulting a missing `runAvailability` to no availability, a
-    /// missing `mainSport` to running, a missing `dateOfBirth` or `avatarImageData` to `nil`, a
+    /// missing `mainSport` to running, a missing `dateOfBirth`, `heightCentimeters` or `avatarImageData` to `nil`, a
     /// missing `paceHistory` to the single `paceModel` entry and a missing
     /// `usesHealthKitRestingHeartRate` to `true`, rather than failing to load the athlete's whole
     /// profile.
@@ -169,6 +177,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         mainVenue = try container.decodeIfPresent(Venue.self, forKey: .mainVenue) ?? storedSport?.legacyVenue
         heartRateZoneHistory = try container.decode([HeartRateZoneSettings].self, forKey: .heartRateZoneHistory)
         dateOfBirth = try container.decodeIfPresent(Date.self, forKey: .dateOfBirth)
+        heightCentimeters = try container.decodeIfPresent(Double.self, forKey: .heightCentimeters)
+            .flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         usesHealthKitRestingHeartRate = try container.decodeIfPresent(Bool.self, forKey: .usesHealthKitRestingHeartRate) ?? true
         avatarImageData = try container.decodeIfPresent(Data.self, forKey: .avatarImageData)
         runAvailability = try container.decodeIfPresent(RunAvailability.self, forKey: .runAvailability) ?? RunAvailability()
@@ -189,6 +199,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         try container.encodeIfPresent(mainVenue, forKey: .mainVenue)
         try container.encode(heartRateZoneHistory, forKey: .heartRateZoneHistory)
         try container.encodeIfPresent(dateOfBirth, forKey: .dateOfBirth)
+        try container.encodeIfPresent(heightCentimeters, forKey: .heightCentimeters)
         try container.encode(usesHealthKitRestingHeartRate, forKey: .usesHealthKitRestingHeartRate)
         try container.encodeIfPresent(avatarImageData, forKey: .avatarImageData)
         try container.encode(runAvailability, forKey: .runAvailability)

@@ -22,7 +22,7 @@ import SwiftData
 /// already needed this: see its doc comment below.
 @ModelActor
 public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, CycleStore, RaceStore, GoalStore,
-    WorkoutTemplateStore, AthleteStore, FitnessMetricsCacheStore, TrainingPlanStore {
+    WorkoutTemplateStore, ShoeStore, AthleteStore, FitnessMetricsCacheStore, TrainingPlanStore {
     // MARK: ActivityStore
 
     /// See `ActivityStore/activities(in:)`.
@@ -824,6 +824,46 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
     private func fetchTemplateRecord(id: UUID) throws -> WorkoutTemplateRecord? {
         let descriptor = FetchDescriptor<WorkoutTemplateRecord>(predicate: #Predicate { $0.id == id })
         return try modelContext.fetch(descriptor).first
+    }
+
+    // MARK: ShoeStore
+
+    /// See `ShoeStore/shoes()`. A record that can't be decoded is skipped and logged, as for templates.
+    public func shoes() async throws -> [Shoe] {
+        try modelContext.fetch(FetchDescriptor<WorkoutWearRecord>()).compactMap { record in
+            do {
+                return try record.toShoe()
+            } catch {
+                Logging.persistence.error(
+                    "Skipping shoe \(record.id, privacy: .public) that can't be decoded: \(String(describing: error), privacy: .public)"
+                )
+                return nil
+            }
+        }
+    }
+
+    /// See `ShoeStore/upsert(_:)`.
+    public func upsert(_ shoes: [Shoe]) async throws {
+        var existingRecordsByID: [UUID: WorkoutWearRecord] = [:]
+        for record in try modelContext.fetch(FetchDescriptor<WorkoutWearRecord>()) {
+            existingRecordsByID[record.id] = record
+        }
+        for shoe in shoes {
+            if let existing = existingRecordsByID[shoe.id] {
+                try existing.update(from: shoe)
+            } else {
+                modelContext.insert(try WorkoutWearRecord(shoe: shoe))
+            }
+        }
+        try modelContext.save()
+    }
+
+    /// See `ShoeStore/deleteShoe(id:)`.
+    public func deleteShoe(id: UUID) async throws {
+        let descriptor = FetchDescriptor<WorkoutWearRecord>(predicate: #Predicate { $0.id == id })
+        guard let record = try modelContext.fetch(descriptor).first else { return }
+        modelContext.delete(record)
+        try modelContext.save()
     }
 
     // MARK: AthleteStore

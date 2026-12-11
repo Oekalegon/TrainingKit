@@ -107,7 +107,8 @@ extension Activity {
             weather: [first.weather, second.weather].compactMap(\.self).first { !$0.isEmpty } ?? first.weather ?? second.weather,
             // Both pieces' chosen tags; `nil` (follow the plan) only when neither piece has a choice.
             tags: first.tags == nil && second.tags == nil
-                ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? []))
+                ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? [])),
+            shoeID: first.shoeID ?? second.shoeID
         )
     }
 

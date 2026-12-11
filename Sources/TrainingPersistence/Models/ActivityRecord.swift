@@ -85,6 +85,22 @@ extension ActivityRecord {
         try PersistenceCoding.decode(WeatherFields.self, from: payload).weather == nil
     }
 
+    /// Which series `payload` was written without, read without building the samples.
+    func missingSeries() throws -> (elevation: Bool, cadence: Bool) {
+        let fields = try PersistenceCoding.decode(SeriesFields.self, from: payload)
+        return (fields.elevationSamples == nil, fields.cadenceSamples == nil)
+    }
+
+    /// Decodes anything, so a series' presence can be seen without decoding its samples.
+    private struct Present: Decodable {
+        init(from decoder: Decoder) throws {}
+    }
+
+    private struct SeriesFields: Decodable {
+        let elevationSamples: Present?
+        let cadenceSamples: Present?
+    }
+
     private struct WeatherFields: Decodable {
         let weather: Weather?
     }

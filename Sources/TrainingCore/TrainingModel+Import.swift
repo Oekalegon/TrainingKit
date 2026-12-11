@@ -177,6 +177,18 @@ extension TrainingModel {
                 }
                 if toUpsert[index].speed.isEmpty { toUpsert[index].speed = existing.speed }
                 if toUpsert[index].heartRate.isEmpty { toUpsert[index].heartRate = existing.heartRate }
+                // As are the series, with their summaries.
+                if toUpsert[index].elevationSamples?.isEmpty ?? true, let stored = existing.elevationSamples,
+                   !stored.isEmpty || toUpsert[index].elevationSamples == nil {
+                    toUpsert[index].elevationSamples = stored
+                }
+                if toUpsert[index].cadenceSamples?.isEmpty ?? true, let stored = existing.cadenceSamples,
+                   !stored.isEmpty || toUpsert[index].cadenceSamples == nil {
+                    toUpsert[index].cadenceSamples = stored
+                }
+                toUpsert[index].elevation = toUpsert[index].elevation ?? existing.elevation
+                toUpsert[index].cadence = toUpsert[index].cadence ?? existing.cadence
+                toUpsert[index].recordedElevation = toUpsert[index].recordedElevation ?? existing.recordedElevation
             } else {
                 newActivities.append(toUpsert[index])
             }

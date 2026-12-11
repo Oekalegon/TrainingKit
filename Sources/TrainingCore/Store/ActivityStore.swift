@@ -147,6 +147,16 @@ public protocol ActivityStore: Sendable {
     /// - Returns: How many activities were updated.
     func setWeather(_ weather: [UUID: Weather]) async throws -> Int
 
+    /// The activities without an elevation or cadence series, joined pieces included. A conformer that
+    /// doesn't persist activities can keep the default, which has none.
+    func activitiesMissingSeries() async throws -> [MissingSeries]
+
+    /// Applies ``Activity/apply(_:)`` to the activities with these ids, changing nothing else. Ids that
+    /// aren't stored are ignored. A conformer that doesn't persist activities can keep the default.
+    ///
+    /// - Returns: How many activities were updated.
+    func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int
+
     /// The overlap warnings the athlete dismissed (IOS-121). A conformer that doesn't persist activities can keep
     /// the default, which has none.
     func dismissedOverlaps() async throws -> Set<DismissedOverlap>
@@ -177,6 +187,12 @@ extension ActivityStore {
 
     /// Does nothing; see ``setWeather(_:)``.
     public func setWeather(_ weather: [UUID: Weather]) async throws -> Int { 0 }
+
+    /// None; see ``activitiesMissingSeries()``.
+    public func activitiesMissingSeries() async throws -> [MissingSeries] { [] }
+
+    /// Does nothing; see ``setSeries(_:)``.
+    public func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int { 0 }
 
     /// None; see ``dismissedOverlaps()``.
     public func dismissedOverlaps() async throws -> Set<DismissedOverlap> { [] }

@@ -1,6 +1,5 @@
-/// Summarized elevation for an ``Activity``, computed once by the importing source rather than
-/// stored as a raw elevation-over-time stream — `TrainingCore` has no current need for the shape
-/// of elevation over time, only these aggregate numbers.
+/// Summarized elevation for an ``Activity``: total ascent and descent and the lowest and highest
+/// point. ``init(samples:thresholdMeters:)`` works them out from an elevation series.
 public struct ElevationStats: Sendable, Codable, Hashable {
     /// Total climbed, in meters.
     public var gainMeters: Double

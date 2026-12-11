@@ -13,32 +13,7 @@ extension Array where Element == SpeedSample {
     /// - Returns: The averaged samples in time order, from windows counted from the earliest sample.
     public func downsampled(everySeconds seconds: TimeInterval) -> [SpeedSample] {
         guard seconds > 0, count > 1 else { return self }
-        let sorted = self.sorted { $0.time < $1.time }
-        let origin = sorted[0].time
-        var result: [SpeedSample] = []
-        var window = 0
-        var times = 0.0
-        var speeds = 0.0
-        var members = 0
-
-        func flush() {
-            guard members > 0 else { return }
-            result.append(SpeedSample(
-                time: origin.addingTimeInterval(times / Double(members)), metersPerSecond: speeds / Double(members)
-            ))
-            (times, speeds, members) = (0, 0, 0)
-        }
-        for sample in sorted {
-            let index = Int(sample.time.timeIntervalSince(origin) / seconds)
-            if index != window {
-                flush()
-                window = index
-            }
-            times += sample.time.timeIntervalSince(origin)
-            speeds += sample.metersPerSecond
-            members += 1
-        }
-        flush()
-        return result
+        return WindowAverage.average(map { ($0.time, $0.metersPerSecond) }, everySeconds: seconds)
+            .map { SpeedSample(time: $0.time, metersPerSecond: $0.value) }
     }
 }

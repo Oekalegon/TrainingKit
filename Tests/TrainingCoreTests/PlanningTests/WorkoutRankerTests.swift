@@ -88,7 +88,7 @@ struct WorkoutRankerTests {
             #expect(abs(item.load - target) / target <= WorkoutRanker.targetMargin + 1e-9)
             for parameter in item.template.parameters {
                 guard let range = parameter.range, let value = item.values[parameter.key] else { continue }
-                #expect(ParameterGrid.values(in: range, unit: parameter.unit).contains { abs($0 - value) < 1e-9 }, "\(parameter.key) = \(value)")
+                #expect(ParameterGrid.values(in: range, unit: parameter.unit, kind: item.template.kind).contains { abs($0 - value) < 1e-9 }, "\(parameter.key) = \(value)")
             }
         }
     }

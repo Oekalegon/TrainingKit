@@ -21,6 +21,10 @@ import Foundation
 /// | | 10 km and over | 5 km |
 /// | ``ParameterUnit/count`` | any | 1 |
 ///
+/// The kind of workout can change it (MVP2-162, MVP2-163): a long run (``WorkoutKind/long``) goes by distance, and from 3 km
+/// it moves by 1 km however long it is (12, 13, 14 km), not by 5 km from 10 km. Every other kind, and a call without a kind,
+/// uses the table.
+///
 /// A duration parameter holds its value in seconds, whatever its unit is called (see the built-in templates).
 public enum ParameterGrid {
     /// The step at `value`.
@@ -28,20 +32,22 @@ public enum ParameterGrid {
     /// - Parameters:
     ///   - value: The parameter value: seconds for ``ParameterUnit/minutes``, meters for ``ParameterUnit/meters``.
     ///   - unit: The parameter's unit.
+    ///   - kind: The kind of workout the parameter belongs to; `nil` for the table alone.
     /// - Returns: The step in the same unit as `value`.
-    public static func step(at value: Double, unit: ParameterUnit) -> Double {
+    public static func step(at value: Double, unit: ParameterUnit, kind: WorkoutKind? = nil) -> Double {
         switch unit {
         case .minutes: value < 60 ? 5 : value < 300 ? 30 : value < 600 ? 60 : value < 6_000 ? 300 : 600
+        case .meters where kind == .long && value >= 3_000: 1_000
         case .meters: value < 200 ? 50 : value < 400 ? 100 : value < 1_600 ? 400 : value < 3_000 ? 800 : value < 10_000 ? 1_000 : 5_000
         case .count: 1
         }
     }
 
     /// The values where the step changes, ascending.
-    private static func edges(of unit: ParameterUnit) -> [Double] {
+    private static func edges(of unit: ParameterUnit, kind: WorkoutKind?) -> [Double] {
         switch unit {
         case .minutes: [60, 300, 600, 6_000]
-        case .meters: [200, 400, 1_600, 3_000, 10_000]
+        case .meters: kind == .long ? [200, 400, 1_600, 3_000] : [200, 400, 1_600, 3_000, 10_000]
         case .count: []
         }
     }
@@ -55,20 +61,21 @@ public enum ParameterGrid {
     /// - Parameters:
     ///   - range: The parameter's range.
     ///   - unit: The parameter's unit.
+    ///   - kind: The kind of workout the parameter belongs to; `nil` for the table alone.
     /// - Returns: The values, at least one.
-    public static func values(in range: ClosedRange<Double>, unit: ParameterUnit) -> [Double] {
+    public static func values(in range: ClosedRange<Double>, unit: ParameterUnit, kind: WorkoutKind? = nil) -> [Double] {
         let epsilon = 1e-9
-        let edges = edges(of: unit)
+        let edges = edges(of: unit, kind: kind)
         /// `candidate`, or the first band start between `value` and it.
         func capped(_ candidate: Double, after value: Double, inclusive: Bool) -> Double {
             edges.first { (inclusive ? $0 >= value - epsilon : $0 > value + epsilon) && $0 <= candidate + epsilon } ?? candidate
         }
-        let first = step(at: range.lowerBound, unit: unit)
+        let first = step(at: range.lowerBound, unit: unit, kind: kind)
         var value = capped((range.lowerBound / first - epsilon).rounded(.up) * first, after: range.lowerBound, inclusive: true)
         var values: [Double] = []
         while value <= range.upperBound + epsilon, values.count < 10_000 {
             values.append(value)
-            value = capped(value + step(at: value, unit: unit), after: value, inclusive: false)
+            value = capped(value + step(at: value, unit: unit, kind: kind), after: value, inclusive: false)
         }
         return values.isEmpty ? [range.lowerBound] : values
     }
@@ -78,10 +85,11 @@ public enum ParameterGrid {
     /// - Parameters:
     ///   - value: The value to snap, in the unit's base (seconds for ``ParameterUnit/minutes``, meters for ``ParameterUnit/meters``).
     ///   - unit: The parameter's unit.
-    /// - Returns: A value ``values(in:unit:)`` would list; a band's start is a candidate, so 2,950 m snaps to 3,000 m.
-    public static func snapped(_ value: Double, unit: ParameterUnit) -> Double {
-        let reach = 2 * step(at: value, unit: unit)
-        let candidates = values(in: max(0, value - reach)...(value + reach), unit: unit)
+    ///   - kind: The kind of workout the parameter belongs to; `nil` for the table alone.
+    /// - Returns: A value ``values(in:unit:kind:)`` would list; a band's start is a candidate, so 2,950 m snaps to 3,000 m.
+    public static func snapped(_ value: Double, unit: ParameterUnit, kind: WorkoutKind? = nil) -> Double {
+        let reach = 2 * step(at: value, unit: unit, kind: kind)
+        let candidates = values(in: max(0, value - reach)...(value + reach), unit: unit, kind: kind)
         return candidates.reduce(candidates[0]) { abs($1 - value) < abs($0 - value) - 1e-9 ? $1 : $0 }
     }
 }

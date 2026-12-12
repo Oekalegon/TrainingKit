@@ -103,6 +103,7 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``DistanceSystem``
 - ``StructuredWorkout``
 - ``WorkoutPurpose``
+- ``WorkoutKind``
 - ``WorkoutBlock``
 - ``WorkoutStep``
 - ``StepKind``

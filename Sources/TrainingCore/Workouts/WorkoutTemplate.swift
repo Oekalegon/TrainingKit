@@ -54,6 +54,15 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
     /// imported from a file has none, and it plays no part in whether two templates count as the same on
     /// import. Absent from templates saved before this field existed, which decode as `nil`.
     public var watchScreenSetID: String?
+    /// The athlete's folder for this template inside its kind (MVP2-162), or `nil` for none: libraries and pickers group a
+    /// sport's templates by ``kind`` and then by folder. Like ``watchScreenSetID`` it belongs to the athlete's library, not to
+    /// the template's content. A folder is only a name: it exists while a template is in it. Blank names are kept as `nil`
+    /// (see ``folderName(_:)``). Absent from templates saved before this field existed, which decode as `nil`.
+    public var folder: String? {
+        get { storedFolder }
+        set { storedFolder = Self.folderName(newValue) }
+    }
+    private var storedFolder: String?
     /// Whether the template was archived instead of deleted; see ``archivedDate``.
     public var isArchived: Bool { archivedDate != nil }
 
@@ -73,6 +82,7 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
     ///   - archivedDate: When the template was archived; defaults to `nil`.
     ///   - watchScreenSetID: The watch screen set to run it with; defaults to `nil` (the watch's default).
     ///   - tags: The tags its activities get; defaults to `nil` (the tag of the session type).
+    ///   - folder: The athlete's folder inside its kind; defaults to `nil` (none).
     public init(
         id: UUID = UUID(),
         name: String,
@@ -86,7 +96,8 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
         recoveryDays: RecoveryDays? = nil,
         archivedDate: Date? = nil,
         watchScreenSetID: String? = nil,
-        tags: [ActivityTag]? = nil
+        tags: [ActivityTag]? = nil,
+        folder: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -101,7 +112,17 @@ public struct WorkoutTemplate: Identifiable, Sendable, Codable, Hashable {
         self.archivedDate = archivedDate
         self.watchScreenSetID = watchScreenSetID
         self.tags = tags
+        self.storedFolder = Self.folderName(folder)
     }
+
+    /// A folder name as kept: trimmed, and `nil` when nothing is left.
+    public static func folderName(_ name: String?) -> String? {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The kind of workout this template makes, the level between sport and folder in libraries and pickers (MVP2-162).
+    public var kind: WorkoutKind { WorkoutKind(purpose: purpose, sessionType: sessionType) }
 }
 
 extension WorkoutTemplate {
@@ -273,12 +294,13 @@ extension TemplateStepGoal {
 extension WorkoutTemplate {
     private enum CodingKeys: String, CodingKey {
         case id, name, titleName, sport, venue, parameters, blocks, purpose, sessionType, recoveryDays, archivedDate, watchScreenSetID, tags
+        case storedFolder = "folder"
     }
 
     /// Decodes a template, reading the venue an older version stored inside the sport
     /// (`indoorRunning`/`outdoorRunning`) when there's no `venue` of its own, and treating a missing
     /// `purpose` as ``WorkoutPurpose/general``, a missing or unknown `sessionType` as `nil` and a missing
-    /// or undecodable `recoveryDays` and a missing `watchScreenSetID` as `nil`.
+    /// or undecodable `recoveryDays` and a missing `watchScreenSetID` or `folder` as `nil`.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -295,5 +317,6 @@ extension WorkoutTemplate {
         archivedDate = try container.decodeIfPresent(Date.self, forKey: .archivedDate)
         watchScreenSetID = try container.decodeIfPresent(String.self, forKey: .watchScreenSetID)
         tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
+        storedFolder = Self.folderName(try container.decodeIfPresent(String.self, forKey: .storedFolder))
     }
 }

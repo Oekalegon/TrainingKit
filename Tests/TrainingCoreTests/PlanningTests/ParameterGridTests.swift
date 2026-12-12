@@ -34,6 +34,19 @@ struct ParameterGridTests {
         #expect(ParameterGrid.values(in: 8_000...30_000, unit: .meters) == [8_000, 9_000, 10_000, 15_000, 20_000, 25_000, 30_000])
     }
 
+    @Test("a long run moves by 1 km from 3 km however long (MVP2-163); other kinds keep the table")
+    func longRunDistances() {
+        #expect(ParameterGrid.step(at: 12_000, unit: .meters, kind: .long) == 1_000)
+        #expect(ParameterGrid.step(at: 2_000, unit: .meters, kind: .long) == 800)
+        #expect(ParameterGrid.step(at: 12_000, unit: .meters, kind: .interval) == 5_000)
+        #expect(ParameterGrid.step(at: 3_600, unit: .minutes, kind: .long) == 300)
+        #expect(ParameterGrid.values(in: 10_000...14_000, unit: .meters, kind: .long) == [10_000, 11_000, 12_000, 13_000, 14_000])
+        #expect(ParameterGrid.values(in: 10_000...14_000, unit: .meters) == [10_000])
+        #expect(ParameterGrid.snapped(12_320, unit: .meters, kind: .long) == 12_000)
+        #expect(ParameterGrid.snapped(12_600, unit: .meters, kind: .long) == 13_000)
+        #expect(ParameterGrid.values(in: 10_000...35_000, unit: .meters, kind: .long).count == 26)
+    }
+
     @Test("a count moves by one, and a range with no grid value gives its start")
     func countsAndNarrowRanges() {
         #expect(ParameterGrid.values(in: 3...6, unit: .count) == [3, 4, 5, 6])

@@ -674,7 +674,7 @@ public struct PlanGenerator: PlanCandidateProvider {
     ) throws -> RunFit {
         let profile = profile(for: run, eased: eased, hardIndex: hardIndex, position: position, phase: micro.phase)
         let workLength = profile.progressedWorkLength(microIndex: progression.index, of: progression.count)
-        let workDistance = workLength == nil ? Self.snapped(profile.progressedWorkDistance(microIndex: progression.index, of: progression.count), within: profile.workDistance) : nil
+        let workDistance = workLength == nil ? Self.snapped(profile.progressedWorkDistance(microIndex: progression.index, of: progression.count), within: profile.workDistance, kind: WorkoutKind(purpose: .general, sessionType: profile.sessionType)) : nil
         let raceTargetFraction = profile.progressedRaceTargetFraction(microIndex: progression.index, of: progression.count)
         // The pace the resolver puts on the work steps, as it works it out: a pace target divided by the fraction.
         var phase: TemplateFitter.PhasePace?
@@ -744,9 +744,10 @@ public struct PlanGenerator: PlanCandidateProvider {
     }
 
     /// `distance` rounded to the steps of ``ParameterGrid`` (a finish of 5 333 m is asked as 5 km), held inside `range`.
-    private static func snapped(_ distance: Double?, within range: ClosedRange<Double>?) -> Double? {
+    /// A long run's goes by kilometres (MVP2-163).
+    private static func snapped(_ distance: Double?, within range: ClosedRange<Double>?, kind: WorkoutKind) -> Double? {
         guard let distance, let range else { return distance }
-        let step = ParameterGrid.step(at: distance, unit: .meters)
+        let step = ParameterGrid.step(at: distance, unit: .meters, kind: kind)
         return min(max((distance / step).rounded() * step, range.lowerBound), range.upperBound)
     }
 

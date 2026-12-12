@@ -72,7 +72,7 @@ extension TrainingModel {
         try await setStatus(.active, ofTrainingPlan: id, asOf: today)
     }
 
-    /// Sets the status of the plan with `id`; see ``save(_:asOf:)`` for what that does to the others.
+    /// Sets the status of the plan with `id`; see ``save(_:asOf:)-(TrainingPlan,_)`` for what that does to the others.
     ///
     /// - Parameters:
     ///   - status: The new status.
@@ -154,7 +154,7 @@ extension TrainingModel {
             .map { plan in
                 PlannedActivity(
                     workoutID: plan.workoutID, date: plan.date, expectedLoadOverride: plan.expectedLoadOverride,
-                    cycleID: plan.cycleID.flatMap { newCycleIDs[$0] }, planID: copy.id
+                    cycleID: plan.cycleID.flatMap { newCycleIDs[$0] }, planID: copy.id, courseID: plan.courseID
                 )
             }
 

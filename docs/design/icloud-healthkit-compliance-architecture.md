@@ -20,7 +20,7 @@ store files (`TrainingPersistenceContainer.make(...)`):
 | Store | File | CloudKit | Models |
 |---|---|---|---|
 | Synced ("default") | `default.store` | `.automatic` (the app's iCloud container) | `PlannedActivityRecord`, `StructuredWorkoutRecord`, `TrainingCycleRecord`, `RaceRecord`, `GoalRecord`, `TrainingPlanRecord`, `WorkoutTemplateRecord`, `AthletePreferencesRecord` |
-| Local ("Local") | `Local.store` | none | `ActivityRecord` (with its heart-rate samples), `DeletedActivitySourceRecord`, `ActivityJoinRecord`, `AthleteProfileRecord`, `FitnessMetricsRecord`, `FitnessMetricsCacheStateRecord`, `WorkoutTrackRecord` and `WorkoutTracklessRecord` (routes, MAC-108) |
+| Local ("Local") | `Local.store` | none | `ActivityRecord` (with its heart-rate samples), `DeletedActivitySourceRecord`, `ActivityJoinRecord`, `AthleteProfileRecord`, `FitnessMetricsRecord`, `FitnessMetricsCacheStateRecord`, `WorkoutTrackRecord` and `WorkoutTracklessRecord` (routes, MAC-108), `ZCourseRecord` (courses for coming runs and races, IOS-156) |
 
 Adding a model: its name must sort after every existing model's, and an existing model is never renamed, or stores synced before the split fail to upgrade (see `trainingKit-design.md` §4, "Model names only grow at the end").
 

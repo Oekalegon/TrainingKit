@@ -75,6 +75,16 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``RouteCatchUp``
 - ``RouteCatchUpResult``
 
+### Courses
+
+- ``Course``
+- ``CoursePoint``
+- ``CourseSource``
+- ``CourseSummary``
+- ``CourseDeletion``
+- ``CourseStore``
+- ``CourseStoreError``
+
 ### Training Load
 
 - ``TrainingLoad``

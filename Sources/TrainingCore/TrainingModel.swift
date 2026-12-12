@@ -15,7 +15,7 @@ public final class TrainingModel {
     public internal(set) var plans: [PlannedActivity] = []
     public private(set) var workouts: [StructuredWorkout] = []
     public internal(set) var cycles: [TrainingCycle] = []
-    public private(set) var races: [Race] = []
+    public internal(set) var races: [Race] = []
     /// Every training plan, active or not (MVP5-124); empty without a ``StoreSet/trainingPlanStore``.
     /// ``plans`` and ``cycles`` hold only what belongs to the active plan (and what belongs to none).
     public internal(set) var trainingPlans: [TrainingPlan] = []
@@ -31,6 +31,9 @@ public final class TrainingModel {
     public internal(set) var templates: [WorkoutTemplate] = []
     /// The athlete's shoes (IOS-145), retired ones included, by name.
     public internal(set) var shoes: [Shoe] = []
+    /// The athlete's courses (IOS-156) without their points, by name. Empty when the ``StoreSet`` has no
+    /// ``CourseStore``.
+    public internal(set) var courses: [CourseSummary] = []
     public private(set) var metrics: [FitnessMetrics] = []
     /// Advice on activities in ``activities`` whose ``Activity/dateRange``s overlap or sit close
     /// together — see ``ActivityOverlapChecker/findOverlaps(in:thresholds:)``. Recomputed on every
@@ -233,6 +236,7 @@ public final class TrainingModel {
         let newTemplates = try await stores.templateStore?.templates() ?? []
         let newTrainingPlans = try await stores.trainingPlanStore?.trainingPlans() ?? []
         let newShoes = try await sortedShoes()
+        let newCourses = try await sortedCourses()
         let newHasEverImportedActivities = try await stores.athleteStore.importAnchor() != nil
 
         activities = newActivities
@@ -244,6 +248,7 @@ public final class TrainingModel {
         goals = newGoals
         templates = newTemplates
         shoes = newShoes
+        courses = newCourses
         trainingPlans = newTrainingPlans
         hasEverImportedActivities = newHasEverImportedActivities
         loadedRange = range

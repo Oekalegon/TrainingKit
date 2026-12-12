@@ -7,7 +7,7 @@ import Foundation
 /// `delete(id:)`) — Swift can't satisfy identically-shaped requirements from different protocols
 /// with different implementations on one conforming type.
 public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, WorkoutTemplateStore, ShoeStore, CycleStore,
-    AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore, RouteStore {
+    AthleteStore, FitnessMetricsCacheStore, RaceStore, GoalStore, TrainingPlanStore, RouteStore, CourseStore {
     private var activitiesByID: [UUID: Activity] = [:]
     private var dismissed: Set<DismissedOverlap> = []
     private var deletedSources: Set<ActivitySource> = []
@@ -27,6 +27,8 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     private var cacheDirtyWatermark: Date?
     private var routesByActivityID: [UUID: ActivityRoute] = [:]
     private var activityIDsWithoutRoute: Set<UUID> = []
+    private var coursesByID: [UUID: Course] = [:]
+    private var courseDeletionsByID: [UUID: Date] = [:]
 
     /// Creates an empty in-memory store.
     public init() {}
@@ -602,5 +604,34 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``RouteStore/unmarkCheckedWithoutRoute(_:)``.
     public func unmarkCheckedWithoutRoute(_ activityIDs: Set<UUID>) async throws {
         activityIDsWithoutRoute.subtract(activityIDs)
+    }
+
+    // MARK: CourseStore
+
+    /// See ``CourseStore/saveCourse(_:)``.
+    public func saveCourse(_ course: Course) async throws {
+        coursesByID[course.id] = course
+        courseDeletionsByID.removeValue(forKey: course.id)
+    }
+
+    /// See ``CourseStore/course(id:)``.
+    public func course(id: UUID) async throws -> Course? {
+        coursesByID[id]
+    }
+
+    /// See ``CourseStore/courseSummaries()``.
+    public func courseSummaries() async throws -> [CourseSummary] {
+        coursesByID.values.map(\.summary)
+    }
+
+    /// See ``CourseStore/deleteCourse(id:at:)``.
+    public func deleteCourse(id: UUID, at date: Date) async throws {
+        coursesByID.removeValue(forKey: id)
+        courseDeletionsByID[id] = date
+    }
+
+    /// See ``CourseStore/courseDeletions()``.
+    public func courseDeletions() async throws -> [CourseDeletion] {
+        courseDeletionsByID.map { CourseDeletion(id: $0.key, deletedAt: $0.value) }
     }
 }

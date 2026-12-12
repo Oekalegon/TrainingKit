@@ -37,6 +37,9 @@ public struct StoreSet: Sendable {
     /// `nil` means routes aren't kept: ``TrainingModel/route(activityID:)`` returns `nil` and
     /// ``TrainingModel/catchUpRoutes(using:limit:)`` does nothing.
     public var routeStore: (any RouteStore)?
+    /// Where courses for coming runs are kept (IOS-156); without one the model's course functions throw
+    /// ``CourseStoreError/notConfigured`` and ``TrainingModel/courses`` stays empty.
+    public var courseStore: (any CourseStore)?
 
     /// Creates a store set.
     ///
@@ -58,6 +61,7 @@ public struct StoreSet: Sendable {
     ///   - routeStore: Storage for activity routes; defaults to `nil` (routes aren't kept), so every
     ///     existing caller is unaffected.
     ///   - shoeStore: Storage for shoes; defaults to `nil` (none), so every existing caller is unaffected.
+    ///   - courseStore: Storage for courses; defaults to `nil` (none), so every existing caller is unaffected.
     public init(
         activityStore: any ActivityStore,
         planStore: any PlanStore,
@@ -70,7 +74,8 @@ public struct StoreSet: Sendable {
         templateStore: (any WorkoutTemplateStore)? = nil,
         trainingPlanStore: (any TrainingPlanStore)? = nil,
         routeStore: (any RouteStore)? = nil,
-        shoeStore: (any ShoeStore)? = nil
+        shoeStore: (any ShoeStore)? = nil,
+        courseStore: (any CourseStore)? = nil
     ) {
         self.activityStore = activityStore
         self.planStore = planStore
@@ -84,5 +89,6 @@ public struct StoreSet: Sendable {
         self.trainingPlanStore = trainingPlanStore
         self.routeStore = routeStore
         self.shoeStore = shoeStore
+        self.courseStore = courseStore
     }
 }

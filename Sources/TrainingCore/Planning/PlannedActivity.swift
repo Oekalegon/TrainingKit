@@ -20,6 +20,9 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     /// The ``TrainingPlan`` this belongs to. `nil` for a workout stored before plans existed (or by
     /// a store without a ``TrainingPlanStore``); ``TrainingModel`` adopts those into a plan.
     public var planID: UUID?
+    /// The ``Course`` this workout is run on, or `nil` for none (IOS-156). Courses don't sync through iCloud, so a
+    /// device may not have the course yet: a missing course reads as none. A plan stored without the field has none.
+    public var courseID: UUID?
 
     /// Creates a planned activity.
     ///
@@ -31,6 +34,7 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     ///   - completedActivityID: The matched ``Activity``'s id, if already reconciled.
     ///   - cycleID: The micro-cycle this plan belongs to; derived from `date` when `nil`.
     ///   - planID: The training plan this belongs to, if any.
+    ///   - courseID: The course it is run on, if any.
     public init(
         id: UUID = UUID(),
         workoutID: UUID,
@@ -38,7 +42,8 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         expectedLoadOverride: Double? = nil,
         completedActivityID: UUID? = nil,
         cycleID: UUID? = nil,
-        planID: UUID? = nil
+        planID: UUID? = nil,
+        courseID: UUID? = nil
     ) {
         self.id = id
         self.workoutID = workoutID
@@ -47,5 +52,6 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         self.completedActivityID = completedActivityID
         self.cycleID = cycleID
         self.planID = planID
+        self.courseID = courseID
     }
 }

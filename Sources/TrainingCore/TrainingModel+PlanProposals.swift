@@ -31,7 +31,7 @@ extension TrainingModel {
 
     /// Stores `proposal` as a new plan: its workouts in the library, then the plan with its cycles and
     /// planned workouts in one write, as a draft (see ``TrainingPlanStore/insertTrainingPlan(_:cycles:plannedActivities:)``);
-    /// with `activate` the plan is then activated like ``save(_:asOf:)`` does (a followed plan is
+    /// with `activate` the plan is then activated like ``save(_:asOf:)-(TrainingPlan,_)`` does (a followed plan is
     /// cancelled, otherwise the old plan becomes a draft; nothing is deleted).
     ///
     /// The plan gets **fresh ids** for its cycles and planned workouts (parents and cycle references
@@ -94,7 +94,7 @@ extension TrainingModel {
         let activities = stamped.plannedActivities.map { activity in
             PlannedActivity(
                 workoutID: activity.workoutID, date: activity.date, expectedLoadOverride: activity.expectedLoadOverride,
-                cycleID: activity.cycleID.flatMap { newCycleIDs[$0] }, planID: draft.id
+                cycleID: activity.cycleID.flatMap { newCycleIDs[$0] }, planID: draft.id, courseID: activity.courseID
             )
         }
         draft.macroCycleID = draft.macroCycleID.flatMap { newCycleIDs[$0] }

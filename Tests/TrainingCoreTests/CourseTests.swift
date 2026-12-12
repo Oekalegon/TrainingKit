@@ -158,6 +158,20 @@ struct CourseTests {
     }
 
     @MainActor
+    @Test("a more important race without a course gives way to one with a course that day")
+    func raceDayCourseSkipsRaceWithout() async throws {
+        let (store, model) = makeModel()
+        let tertiary = UUID()
+        try await store.upsert([
+            Race(name: "Goal", date: day, priority: .primary, distanceMeters: 42_195),
+            Race(name: "Fun run", date: day, priority: .tertiary, distanceMeters: 5_000, courseID: tertiary),
+        ])
+        try await model.load(in: day.addingTimeInterval(-86_400)...day.addingTimeInterval(86_400), asOf: day)
+        let plan = PlannedActivity(workoutID: UUID(), date: day)
+        #expect(model.courseID(for: plan, calendar: Calendar(identifier: .gregorian)) == tertiary)
+    }
+
+    @MainActor
     @Test("deleting a course takes it off every plan and race and remembers the deletion")
     func delete() async throws {
         let (store, model) = makeModel()

@@ -34,7 +34,7 @@ extension TrainingModel {
         return course
     }
 
-    /// Renames the course with id `id`. See ``save(_:asOf:)`` for how the name is treated.
+    /// Renames the course with id `id`. See ``save(_:asOf:)-(Course,_)`` for how the name is treated.
     ///
     /// - Parameters:
     ///   - id: The course's id.
@@ -49,9 +49,12 @@ extension TrainingModel {
         try await save(course, asOf: now)
     }
 
-    /// Deletes the course with id `id`, takes it off every planned workout and race that had it, and reloads
-    /// ``courses``, ``plans`` and ``races``. The deletion is remembered (``CourseStore/courseDeletions()``). An id that
-    /// doesn't exist is remembered as deleted all the same.
+    /// Deletes the course with id `id`, takes it off every planned workout and race that had it (at any date, not only
+    /// the loaded range), and reloads ``courses``, ``plans`` and ``races``. The deletion is remembered
+    /// (``CourseStore/courseDeletions()``). An id that doesn't exist is remembered as deleted all the same.
+    ///
+    /// The workouts and races are cleared first and the course deleted last, so a failure part-way leaves the course
+    /// in place to delete again rather than links to a course that is gone.
     ///
     /// - Parameters:
     ///   - id: The course's id.
@@ -59,7 +62,6 @@ extension TrainingModel {
     /// - Throws: ``CourseStoreError/notConfigured`` without a ``CourseStore``, or whatever the stores throw.
     public func deleteCourse(id: UUID, asOf now: Date = .now) async throws {
         guard let store = stores.courseStore else { throw CourseStoreError.notConfigured }
-        try await store.deleteCourse(id: id, at: now)
         let everything = Date.distantPast...Date.distantFuture
         let plansWithIt = try await stores.planStore.plans(in: everything).filter { $0.courseID == id }
         if !plansWithIt.isEmpty {
@@ -77,6 +79,7 @@ extension TrainingModel {
                 return race
             })
         }
+        try await store.deleteCourse(id: id, at: now)
         try await reloadCourses()
         try await reloadPlansAndRacesForCourses()
     }
@@ -125,8 +128,14 @@ extension TrainingModel {
         if let own = plan.courseID { return own }
         return races
             .filter { calendar.isDate($0.date, inSameDayAs: plan.date) }
-            .sorted { RacePriority.allCases.firstIndex(of: $0.priority)! < RacePriority.allCases.firstIndex(of: $1.priority)! }
-            .lazy.compactMap(\.courseID).first
+            .filter { $0.courseID != nil }
+            .min { Self.importance(of: $0.priority) < Self.importance(of: $1.priority) }?
+            .courseID
+    }
+
+    /// The rank of `priority` in ``RacePriority/allCases``, 0 for the most important.
+    private static func importance(of priority: RacePriority) -> Int {
+        RacePriority.allCases.firstIndex(of: priority) ?? RacePriority.allCases.count
     }
 
     /// Reloads ``courses`` from the store.

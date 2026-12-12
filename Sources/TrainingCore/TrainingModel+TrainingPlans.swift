@@ -72,7 +72,7 @@ extension TrainingModel {
         try await setStatus(.active, ofTrainingPlan: id, asOf: today)
     }
 
-    /// Sets the status of the plan with `id`; see ``save(_:asOf:)`` for what that does to the others.
+    /// Sets the status of the plan with `id`; see ``save(_:asOf:)-(TrainingPlan,_)`` for what that does to the others.
     ///
     /// - Parameters:
     ///   - status: The new status.

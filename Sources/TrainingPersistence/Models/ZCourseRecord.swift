@@ -2,13 +2,13 @@ import Foundation
 import SwiftData
 import TrainingCore
 
-/// The persisted row for one ``Course`` (IOS-156), in the local-only store, or what is left of one that was deleted.
+/// The persisted row for one `Course` (IOS-156), in the local-only store, or what is left of one that was deleted.
 ///
 /// A course is where the athlete is going to be, so this model is in ``TrainingPersistenceContainer/localModelTypes``
 /// and never syncs. The summary's fields are columns, so a list of courses is read without decoding any line; the
-/// points are a payload in ``CoursePointCoding``'s binary form, in external storage as a long course runs to tens of
-/// kilobytes. A deleted course keeps its row with ``deletedAt`` set and the payload emptied, so the delete can be passed
-/// on to another device (``CourseDeletion``).
+/// points are a payload in `CoursePointCoding`'s binary form, in external storage as a long course runs to tens of
+/// kilobytes. A deleted course keeps its row with `deletedAt` set and the payload emptied, so the delete can be passed
+/// on to another device (`CourseDeletion`).
 ///
 /// Every stored property has a default and none is `@Attribute(.unique)`, as for the other records; ``SwiftDataStore``
 /// keeps one row per course by looking it up before inserting.
@@ -18,19 +18,19 @@ import TrainingCore
 /// CloudKit mirror metadata carries the old numbers. See ``TrainingPersistenceContainer/modelTypes``.
 @Model
 public final class ZCourseRecord {
-    /// The course's ``Course/id``.
+    /// The course's `Course.id`.
     public var id: UUID = UUID()
-    /// The course's ``Course/name``.
+    /// The course's `Course.name`.
     var name: String = ""
-    /// The course's ``Course/source``, by its raw value.
+    /// The course's `Course.source`, by its raw value.
     var sourceRawValue: String = CourseSource.gpx.rawValue
-    /// The course's ``Course/modifiedAt``.
+    /// The course's `Course.modifiedAt`.
     var modifiedAt: Date = Date.distantPast
-    /// The course's ``Course/distanceMeters``, kept so the summary needs no decoding.
+    /// The course's `Course.distanceMeters`, kept so the summary needs no decoding.
     var distanceMeters: Double = 0
-    /// How many points ``payload`` holds.
+    /// How many points `payload` holds.
     var pointCount: Int = 0
-    /// The points, encoded by ``CoursePointCoding``; empty for a deleted course.
+    /// The points, encoded by `CoursePointCoding`; empty for a deleted course.
     @Attribute(.externalStorage) var payload: Data = Data()
     /// When the course was deleted, or `nil` for a course that is there.
     var deletedAt: Date?
@@ -63,7 +63,7 @@ extension ZCourseRecord {
         pointCount = 0
     }
 
-    /// The course's source, ``CourseSource/gpx`` for a raw value this version doesn't know.
+    /// The course's source, `CourseSource.gpx` for a raw value this version doesn't know.
     private var source: CourseSource { CourseSource(rawValue: sourceRawValue) ?? .gpx }
 
     /// The summary, read from the columns.
@@ -76,7 +76,7 @@ extension ZCourseRecord {
 
     /// Decodes the payload back into the course.
     ///
-    /// - Throws: ``CoursePointCoding/DecodingError`` when the payload is damaged.
+    /// - Throws: `CoursePointCoding.DecodingError` when the payload is damaged.
     func toCourse() throws -> Course {
         Course(id: id, name: name, points: try CoursePointCoding.decode(payload), source: source, modifiedAt: modifiedAt)
     }

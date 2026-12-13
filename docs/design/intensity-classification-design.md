@@ -109,6 +109,12 @@ Distance goals are converted to seconds by `WorkoutDurationEstimator`. Then appl
 Recovery steps inside intervals count as time but not as quality time, so 5×1 km at Z4 with jog recoveries
 is `high`; a 90 min run with a final 20 min at Z3 is `medium` (≥ 15 %).
 
+The same steps give a planned workout's **expected time in zones** (`plannedTimeInZones`, `PlannedTimeInZones`; asked
+for by TrainingApp IOS-168): each step's seconds in the zone its target resolves to, with two differences from the
+classification. A warm-up or cool-down is not capped at Z2, since the time is shown where the step aims; and a step
+whose target can't be read (none, power, phase intensity, a bpm range without zone settings) is counted as "no target"
+rather than in its kind's default zone. The result says whether any of it is a forecast (a distance or open step).
+
 ### 4.3 Performed activities
 
 Three evidence sources, combined in order of trust:

@@ -55,6 +55,13 @@ public struct PaceHistory: Sendable, Equatable {
         let sample: Sample
         /// How long the step took, stops included — what an `.open` step's duration is learned from.
         let elapsedSeconds: Double
+        /// The moving seconds the heart rate spent in each zone (1...5) during the step, which
+        /// ``PlannedIntensityClassifier/expectedTimeInZones(_:athlete:paceHistory:before:excluding:)``
+        /// learns from (TrainingApp IOS-173): a zone-1 recovery after a hard rep, say, that is mostly
+        /// spent in zones 3 and 2 on the way down.
+        var zoneSeconds: [Int: Double] = [:]
+        /// The zone the step before it targeted, at least 1; `nil` for the first step.
+        var previousZone: Int? = nil
     }
 
     /// One completed activity's pace evidence.
@@ -135,19 +142,22 @@ public struct PaceHistory: Sendable, Equatable {
         let track = DistanceTrack(speed: speed, gapThresholdSeconds: gapThresholdSeconds)
 
         var zones: [Int: Sample] = [:]
+        // Each moving stretch's middle and zone, in time order, for the steps' own zones.
+        var zonedSegments: [ZonedSegment] = []
         for segment in track.segments where segment.meters / segment.seconds >= minimumMovingSpeed {
             let midpoint = segment.start.addingTimeInterval(segment.seconds / 2)
             guard let bpm = interpolatedBPM(heartRate, at: midpoint, gapThresholdSeconds: gapThresholdSeconds) else { continue }
             let zone = TimeInZoneBuilder.zone(for: zoneModel.deltaHRRatio(for: bpm), boundaries: boundaries)
             guard zone >= 1 else { continue }
             zones[zone, default: Sample()] += Sample(seconds: segment.seconds, meters: segment.meters)
+            zonedSegments.append(ZonedSegment(midpoint: midpoint, seconds: segment.seconds, zone: zone))
         }
         guard !zones.isEmpty else { return nil }
 
         var steps: [StepObservation] = []
         if let workout, workout.sport.isSameFamily(as: activity.sport, venue: workout.venue, otherVenue: activity.venue) {
             steps = stepObservations(
-                workout: workout, activity: activity, track: track, zoneModel: zoneModel
+                workout: workout, activity: activity, track: track, zoneModel: zoneModel, zonedSegments: zonedSegments
             )
         }
 
@@ -157,13 +167,20 @@ public struct PaceHistory: Sendable, Equatable {
         )
     }
 
+    /// A moving stretch of an activity with the zone its heart rate was in.
+    struct ZonedSegment: Sendable {
+        let midpoint: Date
+        let seconds: Double
+        let zone: Int
+    }
+
     /// Lays `workout`'s steps over `activity` in order. A `.time` step ends after its time and a
     /// `.distance` step once the speed stream has covered its distance; `.open` steps share the time
     /// the other steps leave over, which is the only way to tell where a lap-button step ended
     /// without lap data.
     private static func stepObservations(
         workout: StructuredWorkout, activity: Activity, track: DistanceTrack,
-        zoneModel: HeartRateZoneModel
+        zoneModel: HeartRateZoneModel, zonedSegments: [ZonedSegment]
     ) -> [StepObservation] {
         let expanded = expandedSteps(of: workout)
         guard !expanded.isEmpty, activity.duration > 0 else { return [] }
@@ -186,6 +203,9 @@ public struct PaceHistory: Sendable, Equatable {
 
         var observations: [StepObservation] = []
         var cursor = activity.start
+        // The stretches are in time order, as the steps are, so one pass hands each to its step.
+        var segmentIndex = 0
+        var previousZone: Int?
         for expandedStep in expanded {
             let step = expandedStep.step
             var end: Date
@@ -205,12 +225,20 @@ public struct PaceHistory: Sendable, Equatable {
                 if step.goal == .open { continue }
                 break
             }
-            let zone = zoneModel.intensityZone(for: step.target)
+            let zone = max(zoneModel.intensityZone(for: step.target), 1)
             let moving = track.moving(from: cursor, to: end, minimumSpeed: minimumMovingSpeed)
+            var zoneSeconds: [Int: Double] = [:]
+            while segmentIndex < zonedSegments.count, zonedSegments[segmentIndex].midpoint < cursor { segmentIndex += 1 }
+            while segmentIndex < zonedSegments.count, zonedSegments[segmentIndex].midpoint < end {
+                zoneSeconds[zonedSegments[segmentIndex].zone, default: 0] += zonedSegments[segmentIndex].seconds
+                segmentIndex += 1
+            }
             observations.append(StepObservation(
-                position: expandedStep.position, kind: step.kind, zone: max(zone, 1), isOpen: step.goal == .open,
-                sample: Sample(seconds: moving.seconds, meters: moving.meters), elapsedSeconds: seconds
+                position: expandedStep.position, kind: step.kind, zone: zone, isOpen: step.goal == .open,
+                sample: Sample(seconds: moving.seconds, meters: moving.meters), elapsedSeconds: seconds,
+                zoneSeconds: zoneSeconds, previousZone: previousZone
             ))
+            previousZone = zone
             cursor = end
         }
         return observations

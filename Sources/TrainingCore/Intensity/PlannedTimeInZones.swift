@@ -11,6 +11,17 @@ public struct PlannedTimeInZones: Equatable, Sendable {
     /// Whether any of the time is a forecast: a step ended by a distance, or by the athlete, lasts as long as their
     /// pace makes it (``WorkoutDurationEstimator``).
     public let isForecast: Bool
+    /// How many earlier activities the split was learned from
+    /// (``PlannedIntensityClassifier/expectedTimeInZones(_:athlete:paceHistory:before:excluding:)``); 0 when it
+    /// comes from the steps alone.
+    public let activityCount: Int
+
+    public init(zoneSeconds: [TimeInterval], noTargetSeconds: TimeInterval, isForecast: Bool, activityCount: Int = 0) {
+        self.zoneSeconds = zoneSeconds
+        self.noTargetSeconds = noTargetSeconds
+        self.isForecast = isForecast
+        self.activityCount = activityCount
+    }
 
     /// All of the workout's expected time.
     public var totalSeconds: TimeInterval { zoneSeconds.reduce(0, +) + noTargetSeconds }

@@ -115,6 +115,23 @@ classification. A warm-up or cool-down is not capped at Z2, since the time is sh
 whose target can't be read (none, power, phase intensity, a bpm range without zone settings) is counted as "no target"
 rather than in its kind's default zone. The result says whether any of it is a forecast (a distance or open step).
 
+`expectedTimeInZones(_:athlete:paceHistory:before:excluding:)` (TrainingApp IOS-173) makes that realistic, since heart
+rate neither jumps between zones nor stays exactly where a step aims. Each step with a readable target gets a split
+over the zones, in three layers, each pulled towards the one before by 300 s of pretend evidence:
+
+1. *The plan*, with the passage between zones: at the start of a step in another zone, heart rate spends half a
+   zone's passage still in the zone before and a whole one in each zone between, about 20 s a zone going up and 40 s
+   coming down, at most ¾ of the step. Blended with the zone mix of the similar workouts the duration forecast matches
+   (`HistoricalPaceEstimator.matches`), by their summed match weight `w` as `w / (w + 1)`: a recovery run whose like
+   spent a third of their time in Z2 is expected to as well.
+2. *Earlier steps of the same kind and target zone*, from runs linked to a plan (`PaceHistory.StepObservation.zoneSeconds`,
+   the step's moving time per zone), weighted by recency (half-life 60 days) and likeness in length.
+3. *Of those, the steps after a step of the same zone* (`previousZone`): a Z1 recovery after a Z4 rep is mostly spent
+   coming down.
+
+A step without a readable target still counts as "no target" and breaks the passage. The result says how many earlier
+activities it came from (`activityCount`).
+
 ### 4.3 Performed activities
 
 Three evidence sources, combined in order of trust:

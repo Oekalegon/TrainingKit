@@ -169,7 +169,17 @@ struct HistoricalPaceEstimator: Sendable {
         for step in planned {
             plannedShare[step.paceZone, default: 0] += step.priorSeconds / plannedTotal
         }
+        return matches(for: workout, plannedShare: plannedShare, plannedTotal: plannedTotal, among: candidates, asOf: date)
+    }
 
+    /// The most similar candidates with their weights, best first, for a workout that plans
+    /// `plannedShare` of its `plannedTotal` seconds in each zone (1...5). Also used for the expected
+    /// time in zones (TrainingApp IOS-173), so both forecasts learn from the same workouts.
+    func matches(
+        for workout: StructuredWorkout, plannedShare: [Int: Double], plannedTotal: Double,
+        among candidates: [PaceHistory.Observation], asOf date: Date
+    ) -> [(observation: PaceHistory.Observation, weight: Double)] {
+        guard plannedTotal > 0 else { return [] }
         let scored = candidates.compactMap { observation -> Match? in
             let total = observation.zoneSeconds
             guard total > 0 else { return nil }

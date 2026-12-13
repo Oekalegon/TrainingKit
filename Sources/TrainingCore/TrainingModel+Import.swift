@@ -163,6 +163,7 @@ extension TrainingModel {
                 toUpsert[index].notes = existing.notes ?? toUpsert[index].notes
                 toUpsert[index].tags = existing.tags ?? toUpsert[index].tags
                 toUpsert[index].shoeID = existing.shoeID ?? toUpsert[index].shoeID
+                toUpsert[index].mapType = existing.mapType ?? toUpsert[index].mapType
                 toUpsert[index].perceivedExertion = existing.perceivedExertion ?? toUpsert[index].perceivedExertion
                 // The sport and venue the athlete chose win over the source's.
                 if existing.isSportEdited {
@@ -328,7 +329,7 @@ extension TrainingModel {
 }
 
 private extension Activity {
-    /// Takes what the athlete entered on `other`: its title, notes, tags, shoes and exertion where this activity has none
+    /// Takes what the athlete entered on `other`: its title, notes, tags, shoes, map type and exertion where this activity has none
     /// of its own, and the sport and venue they chose.
     mutating func takeEntries(from other: Activity) {
         perceivedExertion = perceivedExertion ?? other.perceivedExertion
@@ -341,5 +342,6 @@ private extension Activity {
         notes = notes ?? other.notes
         tags = tags ?? other.tags
         shoeID = shoeID ?? other.shoeID
+        mapType = mapType ?? other.mapType
     }
 }

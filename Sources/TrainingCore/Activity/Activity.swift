@@ -54,6 +54,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var tags: [ActivityTag]?
     /// The ``Shoe`` it was done in (IOS-145), or `nil` for none or unknown.
     public var shoeID: UUID?
+    /// How the athlete wants this activity's maps to look (IOS-149), as the app names it (such as `dark`), or `nil` for the
+    /// app's default. Stored with the activity so that every device draws it the same way; the kit doesn't read it.
+    public var mapType: String?
     /// Set by ``PlanReconciler`` once this activity is matched to a ``PlannedActivity``.
     public var linkedPlanID: UUID?
     /// The ``PlannedActivity`` this workout was started from on the Apple Watch, if the source
@@ -144,6 +147,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - weather: The weather during the activity; defaults to never read.
     ///   - tags: The tags the athlete chose; defaults to none chosen.
     ///   - shoeID: The pair of shoes it was done in; defaults to none.
+    ///   - mapType: How its maps look; defaults to the app's default.
     ///   - heartRateSensors: The devices that measured the heart rate; defaults to never read.
     ///   - elevationSamples: Altitude over time; defaults to never worked out.
     ///   - cadenceSamples: Cadence over time; defaults to never read.
@@ -177,6 +181,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         weather: Weather? = nil,
         tags: [ActivityTag]? = nil,
         shoeID: UUID? = nil,
+        mapType: String? = nil,
         heartRateSensors: [HeartRateSensor]? = nil,
         elevationSamples: [ElevationSample]? = nil,
         cadenceSamples: [CadenceSample]? = nil,
@@ -210,6 +215,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.weather = weather
         self.tags = tags
         self.shoeID = shoeID
+        self.mapType = mapType
         self.heartRateSensors = heartRateSensors
         self.elevationSamples = elevationSamples
         self.cadenceSamples = cadenceSamples
@@ -222,7 +228,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, heartRateSensors
+        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, mapType, heartRateSensors
         case elevationSamples, cadenceSamples, recordedElevation, runningDynamics
     }
 
@@ -259,6 +265,7 @@ extension Activity {
         weather = try container.decodeIfPresent(Weather.self, forKey: .weather)
         tags = try container.decodeIfPresent([ActivityTag].self, forKey: .tags)
         shoeID = try container.decodeIfPresent(UUID.self, forKey: .shoeID)
+        mapType = try container.decodeIfPresent(String.self, forKey: .mapType)
         heartRateSensors = try container.decodeIfPresent([HeartRateSensor].self, forKey: .heartRateSensors)
         elevationSamples = try container.decodeIfPresent([ElevationSample].self, forKey: .elevationSamples)
         cadenceSamples = try container.decodeIfPresent([CadenceSample].self, forKey: .cadenceSamples)

@@ -102,6 +102,27 @@ extension TrainingModel {
         return stored
     }
 
+    /// Sets how the maps of the activity `id` look (IOS-149): the app's name for the look, or `nil` for its default.
+    ///
+    /// Kept with the activity, so the choice reaches the athlete's other devices, and through re-imports and joins. Nothing
+    /// is computed from it, so only the loaded activity is replaced. Does nothing if the activity doesn't exist or already
+    /// has this look.
+    ///
+    /// - Parameters:
+    ///   - mapType: The look, or `nil` for the app's default.
+    ///   - id: The activity to change.
+    public func setMapType(_ mapType: String?, forActivityID id: UUID) async throws {
+        try await runQueued {
+            guard var activity = try await self.stores.activityStore.activity(id: id),
+                  activity.mapType != mapType else { return }
+            activity.mapType = mapType
+            try await self.stores.activityStore.upsert([activity])
+            if let index = self.activities.firstIndex(where: { $0.id == id }) {
+                self.activities[index].mapType = mapType
+            }
+        }
+    }
+
     /// The tags `activity` shows (IOS-120): the athlete's choice, or else what its linked planned workout gives
     /// it: the tags of the template it was made from (``WorkoutTemplate/tags``), else the one of its session
     /// type. Only plans and workouts that are loaded are looked at; a list over all dates reads its own and calls

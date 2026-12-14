@@ -54,6 +54,28 @@ struct PowerSeriesTests {
         #expect(PowerStats(samples: []) == nil)
     }
 
+    @Test("readings less often than every five seconds, or irregular, still have a maximum and normalized power")
+    func sparse() throws {
+        let everySix = (0..<40).map { PowerSample(time: start.addingTimeInterval(Double($0) * 6), watts: 250) }
+        let steady = try #require(PowerStats(samples: everySix))
+        #expect(abs(try #require(steady.normalizedWatts) - 250) < 1e-9)
+        #expect(steady.maximumWatts == 250)
+
+        let irregular = (0..<60).map { index in
+            PowerSample(time: start.addingTimeInterval(Double(index) * 5 + (index.isMultiple(of: 2) ? 1.5 : -1.5)), watts: 200)
+        }
+        #expect(try #require(PowerStats(samples: irregular)).normalizedWatts.map { abs($0 - 200) < 1e-9 } == true)
+    }
+
+    @Test("a pause shorter than a window still breaks it: no window reaches across")
+    func pauseInsideWindow() throws {
+        // Two stretches of five samples (25 s), 20 s apart: each is too short for the 30 s window, and none may join them.
+        let samples = power([100, 100, 100, 100, 100]) + power([400, 400, 400, 400, 400], from: 40)
+        let stats = try #require(PowerStats(samples: samples))
+        #expect(stats.normalizedWatts == nil)
+        #expect(stats.maximumWatts == 400)
+    }
+
     @Test("power is kept through a payload, and an older payload reads as never read")
     func payload() throws {
         var activity = Activity(source: .healthKit(UUID()), sport: .cycling, start: start, duration: 600)

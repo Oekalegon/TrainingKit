@@ -33,7 +33,7 @@ public struct PowerStats: Sendable, Hashable {
     /// The figures of a power series, or `nil` when it is empty.
     ///
     /// Each sample stands for one ``PowerSample/windowSeconds`` window. A rolling window only counts
-    /// where it is full of samples, so a window across a pause is left out.
+    /// where its samples span it, so a window across a pause is left out (``rollingMeans(of:over:)``).
     ///
     /// - Parameter samples: The power samples, in any order.
     public init?(samples: [PowerSample]) {
@@ -48,19 +48,32 @@ public struct PowerStats: Sendable, Hashable {
         self.init(averageWatts: average, maximumWatts: maximum, normalizedWatts: normalized)
     }
 
+    /// A gap between two samples longer than this is a pause: no rolling window reaches across it.
+    static let pauseSeconds: TimeInterval = 3 * PowerSample.windowSeconds
+
     /// The mean of each full window of `seconds` that ends at a sample, in time order.
+    ///
+    /// Each sample stands for its ``PowerSample/windowSeconds`` window, so a window is full when its samples span
+    /// `seconds` (half a window's leeway, as a sample's time is the mean of its readings), and it holds no pause. This
+    /// goes by time rather than a count of samples, so readings that came irregularly, or less than every five seconds,
+    /// still have their windows.
     static func rollingMeans(of sorted: [PowerSample], over seconds: TimeInterval) -> [Double] {
-        let needed = max(1, Int((seconds / PowerSample.windowSeconds).rounded()))
+        let span = max(0, seconds - PowerSample.windowSeconds * 1.5)
         var result: [Double] = []
         var start = 0
+        var lastBreak = 0
         var sum = 0.0
         for (index, sample) in sorted.enumerated() {
+            if index > 0, sample.time.timeIntervalSince(sorted[index - 1].time) > pauseSeconds { lastBreak = index }
             sum += sample.watts
             while sorted[start].time <= sample.time.addingTimeInterval(-seconds) {
                 sum -= sorted[start].watts
                 start += 1
             }
-            if index - start + 1 >= needed { result.append(sum / Double(index - start + 1)) }
+            let covered = sample.time.timeIntervalSince(sorted[start].time)
+            if start >= lastBreak, covered >= span {
+                result.append(sum / Double(index - start + 1))
+            }
         }
         return result
     }

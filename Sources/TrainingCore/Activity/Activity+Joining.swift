@@ -125,6 +125,7 @@ extension Activity {
             tags: first.tags == nil && second.tags == nil
                 ? nil : ActivityTag.normalized((first.tags ?? []) + (second.tags ?? [])),
             shoeID: first.shoeID ?? second.shoeID,
+            mapType: first.mapType ?? second.mapType,
             heartRateSensors: heartRateSensors(of: [first, second]),
             elevationSamples: concatenated(first.elevationSamples, second.elevationSamples) { $0.time },
             cadenceSamples: concatenated(first.cadenceSamples, second.cadenceSamples) { $0.time },

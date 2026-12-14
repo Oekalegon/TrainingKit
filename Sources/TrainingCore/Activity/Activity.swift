@@ -56,6 +56,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var shoeID: UUID?
     /// How the athlete wants this activity's maps to look (IOS-149), as the app names it (such as `dark`), or `nil` for the
     /// app's default. Stored with the activity so that every device draws it the same way; the kit doesn't read it.
+    /// `nil` also means "never chosen": a join that is rebuilt takes its pieces' look then, so an app that lets the athlete
+    /// choose its default stores a name for that too (the app's `automatic`).
     public var mapType: String?
     /// Set by ``PlanReconciler`` once this activity is matched to a ``PlannedActivity``.
     public var linkedPlanID: UUID?

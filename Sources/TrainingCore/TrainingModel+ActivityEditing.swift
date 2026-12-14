@@ -105,8 +105,9 @@ extension TrainingModel {
     /// Sets how the maps of the activity `id` look (IOS-149): the app's name for the look, or `nil` for its default.
     ///
     /// Kept with the activity, so the choice reaches the athlete's other devices, and through re-imports and joins. Nothing
-    /// is computed from it, so only the loaded activity is replaced. Does nothing if the activity doesn't exist or already
-    /// has this look.
+    /// is computed from it, so only the loaded activity is replaced and the fitness-metrics cache stays as it is. Does
+    /// nothing if the activity doesn't exist or already has this look. Pass a name for the app's default as well, rather
+    /// than `nil`, so it wins over the pieces' look when a join is rebuilt (``Activity/mapType``).
     ///
     /// - Parameters:
     ///   - mapType: The look, or `nil` for the app's default.

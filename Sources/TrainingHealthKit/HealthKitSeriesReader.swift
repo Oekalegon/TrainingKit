@@ -19,7 +19,7 @@ extension RecordedElevation {
     }
 }
 
-/// Reads a workout's cadence and running dynamics, and the device's elevation totals.
+/// Reads a workout's cadence, running dynamics and power, and the device's elevation totals.
 ///
 /// HealthKit has no running cadence, so for running, walking and hiking it is the step count per
 /// `CadenceSample.windowSeconds` window, over the time within the window that steps were counted.
@@ -28,8 +28,11 @@ extension RecordedElevation {
 /// Running dynamics (IOS-129) are the vertical oscillation, ground contact time and stride length of
 /// a run, which an Apple Watch Series 6 or later records; other sports have none.
 ///
+/// Power (IOS-128) is HealthKit's running power for a run (an Apple Watch records it) and its cycling
+/// power for a ride (from a power meter); other sports have none.
+///
 /// Needs read access to workouts, step count and cycling cadence (for cadence), and to the three running
-/// types (for running dynamics), all in ``HealthKitAuthorization/readTypes``. Each kind is checked on
+/// types (for running dynamics), and to running and cycling power, all in ``HealthKitAuthorization/readTypes``. Each kind is checked on
 /// its own, so a user who hasn't yet allowed the running types still gets their cadence. HealthKit
 /// doesn't say whether access was refused: a refused type reads as no data, and only a re-import
 /// (Force Full Resync) asks again.
@@ -44,7 +47,9 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         HKQuantityType(.runningVerticalOscillation), HKQuantityType(.runningGroundContactTime),
         HKQuantityType(.runningStrideLength),
     ]
-    static let accessCheckTypes: Set<HKObjectType> = cadenceTypes.union(runningDynamicsTypes).union([HKObjectType.workoutType()])
+    static let powerTypes: Set<HKObjectType> = [HKQuantityType(.runningPower), HKQuantityType(.cyclingPower)]
+    static let accessCheckTypes: Set<HKObjectType> = cadenceTypes.union(runningDynamicsTypes).union(powerTypes)
+        .union([HKObjectType.workoutType()])
 
     private let healthStore: HKHealthStore
     private let now: @Sendable () -> Date
@@ -74,10 +79,12 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         async let workoutAccess = healthStore.statusForAuthorizationRequest(toShare: [], read: [HKObjectType.workoutType()])
         async let cadenceStatus = healthStore.statusForAuthorizationRequest(toShare: [], read: Self.cadenceTypes)
         async let dynamicsStatus = healthStore.statusForAuthorizationRequest(toShare: [], read: Self.runningDynamicsTypes)
-        let (workouts, cadence, dynamics) = try await (workoutAccess, cadenceStatus, dynamicsStatus)
+        async let powerStatus = healthStore.statusForAuthorizationRequest(toShare: [], read: Self.powerTypes)
+        let (workouts, cadence, dynamics, power) = try await (workoutAccess, cadenceStatus, dynamicsStatus, powerStatus)
         let readCadence = kinds.contains(.cadence) && cadence == .unnecessary
         let readDynamics = kinds.contains(.runningDynamics) && dynamics == .unnecessary
-        guard workouts == .unnecessary, readCadence || readDynamics else { throw AccessNotRequested() }
+        let readPower = kinds.contains(.power) && power == .unnecessary
+        guard workouts == .unnecessary, readCadence || readDynamics || readPower else { throw AccessNotRequested() }
 
         let found = try await HKSampleQueryDescriptor(
             predicates: [.workout(HKQuery.predicateForObjects(with: Set(ids)))],
@@ -85,7 +92,8 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         ).result(for: healthStore)
         var result = Dictionary(ids.map { id in
             (id, WorkoutSeries(
-                cadence: readCadence ? [] : nil, runningDynamics: readDynamics ? RunningDynamicsSeries() : nil
+                cadence: readCadence ? [] : nil, runningDynamics: readDynamics ? RunningDynamicsSeries() : nil,
+                power: readPower ? [] : nil
             ))
         }) { first, _ in first }
         for workout in found {
@@ -105,6 +113,13 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
                     continue
                 }
                 series.runningDynamics = dynamics
+            }
+            if readPower {
+                guard let power = await powerOrNil(for: workout) else {
+                    result[workout.uuid] = nil
+                    continue
+                }
+                series.power = power
             }
             result[workout.uuid] = series
         }
@@ -148,6 +163,27 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         } catch {
             Logging.importer.error(
                 "running dynamics read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public)"
+            )
+            return nil
+        }
+    }
+
+    /// The workout's power, or `nil` when it should be read again later: the query failed, or the workout
+    /// ended recently and has none yet. Runs have running power and rides cycling power; others none.
+    func powerOrNil(for workout: HKWorkout) async -> [PowerSample]? {
+        let type: HKQuantityType
+        switch workout.workoutActivityType {
+        case .running: type = HKQuantityType(.runningPower)
+        case .cycling: type = HKQuantityType(.cyclingPower)
+        default: return []
+        }
+        do {
+            let samples = PowerSample.averaged(try await healthStore.readings(of: type, unit: .watt(), in: workout))
+            if samples.isEmpty, workout.endDate.addingTimeInterval(Self.settlingInterval) > now() { return nil }
+            return samples
+        } catch {
+            Logging.importer.error(
+                "power read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public)"
             )
             return nil
         }

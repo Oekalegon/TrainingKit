@@ -14,6 +14,8 @@ public struct MissingSeries: Sendable, Hashable {
     public var lacksCadence: Bool
     /// Whether ``Activity/runningDynamics`` was never read.
     public var lacksRunningDynamics: Bool
+    /// Whether ``Activity/powerSamples`` was never read.
+    public var lacksPower: Bool
 
     /// Creates an entry.
     ///
@@ -24,9 +26,10 @@ public struct MissingSeries: Sendable, Hashable {
     ///   - lacksElevation: Whether the elevation series is missing.
     ///   - lacksCadence: Whether the cadence series is missing.
     ///   - lacksRunningDynamics: Whether the running-dynamics series are missing.
+    ///   - lacksPower: Whether the power series is missing.
     public init(
         activityID: UUID, source: ActivitySource, start: Date, lacksElevation: Bool, lacksCadence: Bool,
-        lacksRunningDynamics: Bool = false
+        lacksRunningDynamics: Bool = false, lacksPower: Bool = false
     ) {
         self.activityID = activityID
         self.source = source
@@ -34,5 +37,6 @@ public struct MissingSeries: Sendable, Hashable {
         self.lacksElevation = lacksElevation
         self.lacksCadence = lacksCadence
         self.lacksRunningDynamics = lacksRunningDynamics
+        self.lacksPower = lacksPower
     }
 }

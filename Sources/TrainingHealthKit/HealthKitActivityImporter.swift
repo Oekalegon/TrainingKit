@@ -21,7 +21,7 @@ import WorkoutKit
 ///   a workout already on record has its existing `id` looked up and reused, rather than every
 ///   reported workout (added *or* updated — HealthKit reports a modified workout back through the
 ///   same "added" channel) turning into a second row for the same source.
-/// - Cadence and running dynamics (IOS-129) come from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
+/// - Cadence, running dynamics (IOS-129) and power (IOS-128) come from ``HealthKitSeriesReader``, the elevation series from the route's altitude, and
 ///   the device's own ascent and descent from the workout's metadata. Without a route store there is
 ///   no elevation series.
 /// - When `routeStore` is supplied (MAC-108), each workout's `HKWorkoutRoute` is read too (see
@@ -118,6 +118,7 @@ public struct HealthKitActivityImporter: ActivityImporting {
             let seriesReader = HealthKitSeriesReader(healthStore: self.healthStore)
             async let cadenceTask = seriesReader.cadenceOrNil(for: workout)
             async let dynamicsTask = seriesReader.runningDynamicsOrNil(for: workout)
+            async let powerTask = seriesReader.powerOrNil(for: workout)
             let (heartRate, heartRateSensors) = await heartRateTask
             let speed = await speedTask
             let scheduledPlanID = await scheduledPlanIDTask
@@ -131,7 +132,8 @@ public struct HealthKitActivityImporter: ActivityImporting {
                 elevationSamples: routePoints.map(ElevationSample.samples(from:)),
                 cadenceSamples: await cadenceTask,
                 runningDynamics: await dynamicsTask,
-                recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata)
+                recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata),
+                powerSamples: await powerTask
             ))
             if let routeStore = self.routeStore {
                 activity.geographicBounds = await self.storeRouteOrKeepBounds(routePoints, of: activity, in: routeStore)

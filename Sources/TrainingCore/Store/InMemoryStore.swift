@@ -112,12 +112,14 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``ActivityStore/activitiesMissingSeries()``.
     public func activitiesMissingSeries() async throws -> [MissingSeries] {
         activitiesByID.values
-            .filter { $0.elevationSamples == nil || $0.cadenceSamples == nil || $0.runningDynamics == nil }
+            .filter {
+                $0.elevationSamples == nil || $0.cadenceSamples == nil || $0.runningDynamics == nil || $0.powerSamples == nil
+            }
             .map {
                 MissingSeries(
                     activityID: $0.id, source: $0.source, start: $0.start,
                     lacksElevation: $0.elevationSamples == nil, lacksCadence: $0.cadenceSamples == nil,
-                    lacksRunningDynamics: $0.runningDynamics == nil
+                    lacksRunningDynamics: $0.runningDynamics == nil, lacksPower: $0.powerSamples == nil
                 )
             }
     }

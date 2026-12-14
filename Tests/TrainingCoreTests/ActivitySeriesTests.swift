@@ -244,7 +244,7 @@ struct ActivitySeriesTests {
         let recorded = RecordedElevation(gainMeters: 55, lossMeters: 50)
         let dynamics = RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.1)])
         let reader = Reader(found: [workoutID: WorkoutSeries(
-            cadence: cadence, runningDynamics: dynamics, recordedElevation: recorded
+            cadence: cadence, runningDynamics: dynamics, recordedElevation: recorded, power: []
         )])
         let model = model(store)
 
@@ -254,6 +254,7 @@ struct ActivitySeriesTests {
         #expect(first.elevation?.gainMeters == 20)
         #expect(first.cadenceSamples == cadence)
         #expect(first.runningDynamics == dynamics)
+        #expect(first.powerSamples == [])
         #expect(first.recordedElevation == recorded)
         #expect(try await store.activity(id: indoor.id)?.elevationSamples == nil)
         #expect(try await store.activity(id: unchecked.id)?.elevationSamples == nil)
@@ -266,7 +267,8 @@ struct ActivitySeriesTests {
         let workoutID = UUID()
         var stored = run(source: .healthKit(workoutID))
         stored.apply(SeriesUpdate(
-            elevationSamples: [], cadenceSamples: cadence, recordedElevation: RecordedElevation(gainMeters: 1, lossMeters: 2)
+            elevationSamples: [], cadenceSamples: cadence, recordedElevation: RecordedElevation(gainMeters: 1, lossMeters: 2),
+            powerSamples: []
         ))
         let store = InMemoryStore()
         try await store.upsert([stored])
@@ -310,7 +312,7 @@ struct ActivitySeriesTests {
         try await store.upsert([activity])
         _ = try await store.setSeries([activity.id: SeriesUpdate(elevationSamples: [], cadenceSamples: [])])
         #expect(try await store.activitiesMissingSeries().map(\.lacksRunningDynamics) == [true])
-        _ = try await store.setSeries([activity.id: SeriesUpdate(runningDynamics: RunningDynamicsSeries())])
+        _ = try await store.setSeries([activity.id: SeriesUpdate(runningDynamics: RunningDynamicsSeries(), powerSamples: [])])
         #expect(try await store.activitiesMissingSeries().isEmpty)
     }
 

@@ -1,9 +1,9 @@
 import Foundation
 
-/// The elevation, cadence and running-dynamics series of activities imported before they were read.
+/// The elevation, cadence, running-dynamics and power series of activities imported before they were read.
 extension TrainingModel {
     /// Fills in ``Activity/elevationSamples``, ``Activity/cadenceSamples``,
-    /// ``Activity/runningDynamics`` and ``Activity/recordedElevation`` where they were never read, and reloads ``activities``.
+    /// ``Activity/runningDynamics``, ``Activity/powerSamples`` and ``Activity/recordedElevation`` where they were never read, and reloads ``activities``.
     ///
     /// Elevation comes from the stored route, so run it after
     /// ``catchUpRoutes(using:limit:)``. An activity without a stored route keeps a `nil` series, even
@@ -32,7 +32,7 @@ extension TrainingModel {
             let withRoute = try await routeStore?.activityIDsWithRoute() ?? []
 
             func workoutID(_ entry: MissingSeries) -> UUID? {
-                guard reader != nil, (entry.lacksCadence || entry.lacksRunningDynamics), case .healthKit(let id) = entry.source else { return nil }
+                guard reader != nil, (entry.lacksCadence || entry.lacksRunningDynamics || entry.lacksPower), case .healthKit(let id) = entry.source else { return nil }
                 return id
             }
             let candidates = try await store.activitiesMissingSeries()
@@ -77,6 +77,7 @@ extension TrainingModel {
                     var wanted: WorkoutSeriesKinds = []
                     if batch.contains(where: \.lacksCadence) { wanted.insert(.cadence) }
                     if batch.contains(where: \.lacksRunningDynamics) { wanted.insert(.runningDynamics) }
+                    if batch.contains(where: \.lacksPower) { wanted.insert(.power) }
                     let read = try await reader?.series(ofWorkouts: batch.compactMap(workoutID), wanting: wanted) ?? [:]
                     var updates: [UUID: SeriesUpdate] = [:]
                     for entry in batch {
@@ -87,7 +88,8 @@ extension TrainingModel {
                         let update = SeriesUpdate(
                             cadenceSamples: entry.lacksCadence ? series.cadence : nil,
                             runningDynamics: entry.lacksRunningDynamics ? series.runningDynamics : nil,
-                            recordedElevation: entry.lacksCadence ? series.recordedElevation : nil
+                            recordedElevation: entry.lacksCadence ? series.recordedElevation : nil,
+                            powerSamples: entry.lacksPower ? series.power : nil
                         )
                         // Nothing readable yet (say access to a type is still to be asked): ask again later.
                         guard !update.isEmpty else {

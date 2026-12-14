@@ -193,6 +193,10 @@ extension TrainingModel {
                    !stored.isEmpty || toUpsert[index].runningDynamics == nil {
                     toUpsert[index].runningDynamics = stored
                 }
+                if toUpsert[index].powerSamples?.isEmpty ?? true, let stored = existing.powerSamples,
+                   !stored.isEmpty || toUpsert[index].powerSamples == nil {
+                    toUpsert[index].powerSamples = stored
+                }
                 toUpsert[index].elevation = toUpsert[index].elevation ?? existing.elevation
                 toUpsert[index].cadence = toUpsert[index].cadence ?? existing.cadence
                 toUpsert[index].recordedElevation = toUpsert[index].recordedElevation ?? existing.recordedElevation

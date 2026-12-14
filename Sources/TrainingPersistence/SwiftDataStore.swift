@@ -206,11 +206,11 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
             for record in records {
                 guard let source = ActivitySource(persistenceKey: record.sourceKey),
                       let missing = try? record.missingSeries(),
-                      missing.elevation || missing.cadence || missing.runningDynamics else { continue }
+                      missing.elevation || missing.cadence || missing.runningDynamics || missing.power else { continue }
                 result.append(MissingSeries(
                     activityID: record.id, source: source, start: record.start,
                     lacksElevation: missing.elevation, lacksCadence: missing.cadence,
-                    lacksRunningDynamics: missing.runningDynamics
+                    lacksRunningDynamics: missing.runningDynamics, lacksPower: missing.power
                 ))
             }
         }

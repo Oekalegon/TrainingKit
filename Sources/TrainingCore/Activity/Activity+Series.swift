@@ -16,6 +16,9 @@ extension Activity {
         if let dynamics = update.runningDynamics {
             runningDynamics = dynamics
         }
+        if let samples = update.powerSamples {
+            powerSamples = samples
+        }
         if let recorded = update.recordedElevation {
             recordedElevation = recorded
         }

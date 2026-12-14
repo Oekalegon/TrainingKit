@@ -15,7 +15,7 @@ struct SwiftDataStoreSeriesTests {
         try await store.upsert([activity])
         #expect(try await store.activitiesMissingSeries() == [MissingSeries(
             activityID: activity.id, source: activity.source, start: start, lacksElevation: true, lacksCadence: true,
-            lacksRunningDynamics: true
+            lacksRunningDynamics: true, lacksPower: true
         )])
 
         let elevation = [ElevationSample(time: start, meters: 3)]
@@ -28,11 +28,16 @@ struct SwiftDataStoreSeriesTests {
 
         let dynamics = RunningDynamicsSeries(strideLength: [RunningDynamicsSample(time: start, value: 1.1)])
         #expect(try await store.setSeries([activity.id: SeriesUpdate(runningDynamics: dynamics)]) == 1)
+        #expect(try await store.activitiesMissingSeries().map(\.lacksPower) == [true])
+
+        let power = [PowerSample(time: start, watts: 240)]
+        #expect(try await store.setSeries([activity.id: SeriesUpdate(powerSamples: power)]) == 1)
         #expect(try await store.activitiesMissingSeries().isEmpty)
         let result = try await store.activity(id: activity.id)
         #expect(result?.elevationSamples == elevation)
         #expect(result?.cadenceSamples == cadence)
         #expect(result?.runningDynamics == dynamics)
+        #expect(result?.powerSamples == power)
     }
 
     @Test("an activity stored before running dynamics existed is listed as lacking only them (IOS-129)")
@@ -45,7 +50,7 @@ struct SwiftDataStoreSeriesTests {
         try await store.upsert([activity])
         #expect(try await store.activitiesMissingSeries() == [MissingSeries(
             activityID: activity.id, source: activity.source, start: start, lacksElevation: false, lacksCadence: false,
-            lacksRunningDynamics: true
+            lacksRunningDynamics: true, lacksPower: true
         )])
     }
 
@@ -66,7 +71,9 @@ struct SwiftDataStoreSeriesTests {
         let missing = try await store.activitiesMissingSeries()
         #expect(missing.count == 60)
         let updates = Dictionary(uniqueKeysWithValues: missing.map {
-            ($0.activityID, SeriesUpdate(elevationSamples: [], cadenceSamples: [], runningDynamics: RunningDynamicsSeries()))
+            ($0.activityID, SeriesUpdate(
+                elevationSamples: [], cadenceSamples: [], runningDynamics: RunningDynamicsSeries(), powerSamples: []
+            ))
         })
         #expect(try await store.setSeries(updates) == 60)
         #expect(try await store.activitiesMissingSeries().isEmpty)

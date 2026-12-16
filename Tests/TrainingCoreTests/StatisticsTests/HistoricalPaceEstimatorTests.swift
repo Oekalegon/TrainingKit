@@ -53,6 +53,22 @@ struct HistoricalPaceEstimatorTests {
         )
     }
 
+    /// A steady run of `seconds` at `metersPerSecond` and `bpm`, climbing at `grade` (a share, 0.06 for 6 %) when it has one,
+    /// with altitude readings every 5 s; samples every 5 s.
+    private func climbingRun(
+        start: Date, seconds: Double, metersPerSecond: Double, bpm: Double, grade: Double?, sport: Sport = .running,
+        linkedPlanID: UUID? = nil
+    ) -> Activity {
+        var run = activity(
+            start: start, sport: sport, linkedPlanID: linkedPlanID, phases: [(seconds, metersPerSecond, bpm)])
+        if let grade {
+            run.elevationSamples = run.speed.enumerated().map { index, sample in
+                ElevationSample(time: sample.time, meters: 100 + grade * metersPerSecond * 5 * Double(index))
+            }
+        }
+        return run
+    }
+
     private func history(_ activities: [Activity], plans: [PlannedActivity] = [], workouts: [StructuredWorkout] = []) -> PaceHistory {
         PaceHistory(activities: activities, plans: plans, workouts: workouts, athlete: athlete, gapThresholdSeconds: gap)
     }
@@ -612,6 +628,54 @@ struct HistoricalPaceEstimatorTests {
         let reached = try #require(track.time(reaching: 150))
         #expect(abs(reached.timeIntervalSince(start) - 50) < 1e-9)
         #expect(track.time(reaching: 301) == nil)
+    }
+
+    // MARK: - Grade-adjusted distance (IOS-182)
+
+    @Test("a hilly run is learned as the flat distance it was worth, so it no longer slows the forecast of a flat plan")
+    func hillyRunLearnedAsFlat() throws {
+        // 20 minutes in zone 2 at 2.0 m/s up a 6 % grade is worth 2.0 × 1.37 m/s on the flat.
+        let factor = StandardGradeCostModel().costFactor(atGrade: 0.06)
+        let hilly = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.0, bpm: 140, grade: 0.06)
+        let flatEquivalent = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.0 * factor, bpm: 140, grade: nil)
+        let rawFlat = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.0, bpm: 140, grade: nil)
+        let plan = steadyWorkout(minutes: 30, zone: 2)
+
+        let learned: Double = speed(of: forecast(for: plan, history: history([hilly]), before: day(10)))
+        let expected: Double = speed(of: forecast(for: plan, history: history([flatEquivalent]), before: day(10)))
+        let ignoringHills: Double = speed(of: forecast(for: plan, history: history([rawFlat]), before: day(10)))
+        let difference = abs(learned - expected) / expected
+        #expect(difference < 0.02)
+        #expect(learned > ignoringHills * 1.05)
+    }
+
+    @Test("a run without altitude, a flat run and a ride with altitude count the distance they covered")
+    func unchangedWithoutGradeAdjustment() throws {
+        let flat = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.5, bpm: 140, grade: nil)
+        let level = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.5, bpm: 140, grade: 0)
+        let ride = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.5, bpm: 140, grade: 0.06, sport: .cycling)
+        for activity in [flat, level, ride] {
+            let zone = try #require(history([activity]).observations.first?.zones[2])
+            let meterDifference = abs(zone.meters - 1200 * 2.5)
+            #expect(meterDifference < 1)
+            #expect(abs(zone.seconds - 1200) < 1)
+        }
+    }
+
+    @Test("a linked hilly run's steps count the flat distance too")
+    func hillyStepsLearnedAsFlat() throws {
+        let workout = steadyWorkout(minutes: 20, zone: 2)
+        let plan = PlannedActivity(workoutID: workout.id, date: day(0))
+        let run = climbingRun(
+            start: day(0), seconds: 1200, metersPerSecond: 2.0, bpm: 140, grade: 0.06, linkedPlanID: plan.id)
+        let observation = try #require(history([run], plans: [plan], workouts: [workout]).observations.first)
+        let step = try #require(observation.steps.first)
+        let factor = StandardGradeCostModel().costFactor(atGrade: 0.06)
+        let expectedStep = step.sample.seconds * 2.0 * factor
+        #expect(abs(step.sample.meters - expectedStep) / expectedStep < 0.02)
+        let zone = try #require(observation.zones[2])
+        let expectedZone = zone.seconds * 2.0 * factor
+        #expect(abs(zone.meters - expectedZone) / expectedZone < 0.02)
     }
 }
 

@@ -13,6 +13,10 @@ import Foundation
 ///
 /// Built from the speed and heart-rate streams, so an activity without either (a manual entry, a
 /// treadmill run with no speed samples) contributes nothing.
+///
+/// A run with altitude contributes the *equivalent flat distance* of each stretch, not the distance it covered
+/// (``GradeAdjustedPace``, IOS-182), so a hilly easy run is learned as the flat pace it was worth: a forecast is for a plan
+/// without a course, which is flat ground.
 public struct PaceHistory: Sendable, Equatable {
     /// Seconds and meters covered, which together give a pace.
     struct Sample: Sendable, Equatable {
@@ -140,6 +144,9 @@ public struct PaceHistory: Sendable, Equatable {
         let speed = activity.speed.sorted { $0.time < $1.time }
         let heartRate = activity.heartRate.sorted { $0.time < $1.time }
         let track = DistanceTrack(speed: speed, gapThresholdSeconds: gapThresholdSeconds)
+        // A run with altitude counts the flat distance its ground was worth, so a hilly run doesn't make the forecasts of
+        // flat ones slower (IOS-182). Any other activity, and a run without altitude, counts the distance it covered.
+        let gradeAdjusted = GradeAdjustedPace(activity: activity)
 
         var zones: [Int: Sample] = [:]
         // Each moving stretch's middle and zone, in time order, for the steps' own zones.
@@ -149,7 +156,8 @@ public struct PaceHistory: Sendable, Equatable {
             guard let bpm = interpolatedBPM(heartRate, at: midpoint, gapThresholdSeconds: gapThresholdSeconds) else { continue }
             let zone = TimeInZoneBuilder.zone(for: zoneModel.deltaHRRatio(for: bpm), boundaries: boundaries)
             guard zone >= 1 else { continue }
-            zones[zone, default: Sample()] += Sample(seconds: segment.seconds, meters: segment.meters)
+            let factor = costFactor(gradeAdjusted, activityStart: activity.start, from: segment.start, seconds: segment.seconds)
+            zones[zone, default: Sample()] += Sample(seconds: segment.seconds, meters: segment.meters * factor)
             zonedSegments.append(ZonedSegment(midpoint: midpoint, seconds: segment.seconds, zone: zone))
         }
         guard !zones.isEmpty else { return nil }
@@ -157,7 +165,8 @@ public struct PaceHistory: Sendable, Equatable {
         var steps: [StepObservation] = []
         if let workout, workout.sport.isSameFamily(as: activity.sport, venue: workout.venue, otherVenue: activity.venue) {
             steps = stepObservations(
-                workout: workout, activity: activity, track: track, zoneModel: zoneModel, zonedSegments: zonedSegments
+                workout: workout, activity: activity, track: track, zoneModel: zoneModel, zonedSegments: zonedSegments,
+                gradeAdjusted: gradeAdjusted
             )
         }
 
@@ -165,6 +174,16 @@ public struct PaceHistory: Sendable, Equatable {
             activityID: activity.id, start: activity.start, sport: activity.sport, venue: activity.venue, duration: activity.duration,
             zones: zones, workoutID: workout?.id, templateID: workout?.templateID, steps: steps
         )
+    }
+
+    /// What a stretch of `seconds` from `start` cost over flat ground at the same speed (``GradeAdjustedPace/averageCostFactor(from:to:)``);
+    /// 1 without a grade-adjusted pace or where it has nothing for the stretch.
+    private static func costFactor(
+        _ gradeAdjusted: GradeAdjustedPace?, activityStart: Date, from start: Date, seconds: TimeInterval
+    ) -> Double {
+        guard let gradeAdjusted else { return 1 }
+        let from = start.timeIntervalSince(activityStart)
+        return gradeAdjusted.averageCostFactor(from: from, to: from + seconds) ?? 1
     }
 
     /// A moving stretch of an activity with the zone its heart rate was in.
@@ -180,7 +199,7 @@ public struct PaceHistory: Sendable, Equatable {
     /// without lap data.
     private static func stepObservations(
         workout: StructuredWorkout, activity: Activity, track: DistanceTrack,
-        zoneModel: HeartRateZoneModel, zonedSegments: [ZonedSegment]
+        zoneModel: HeartRateZoneModel, zonedSegments: [ZonedSegment], gradeAdjusted: GradeAdjustedPace?
     ) -> [StepObservation] {
         let expanded = expandedSteps(of: workout)
         guard !expanded.isEmpty, activity.duration > 0 else { return [] }
@@ -235,7 +254,10 @@ public struct PaceHistory: Sendable, Equatable {
             }
             observations.append(StepObservation(
                 position: expandedStep.position, kind: step.kind, zone: zone, isOpen: step.goal == .open,
-                sample: Sample(seconds: moving.seconds, meters: moving.meters), elapsedSeconds: seconds,
+                sample: Sample(
+                    seconds: moving.seconds,
+                    meters: moving.meters * costFactor(gradeAdjusted, activityStart: activity.start, from: cursor, seconds: seconds)),
+                elapsedSeconds: seconds,
                 zoneSeconds: zoneSeconds, previousZone: previousZone
             ))
             previousZone = zone

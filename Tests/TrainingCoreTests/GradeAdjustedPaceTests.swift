@@ -149,3 +149,53 @@ struct GradeAdjustedPaceTests {
         #expect(abs(try #require(pace.speed()) - 6) < 0.001)
     }
 }
+
+@Suite("Grade-adjusted pace range queries (IOS-190)")
+struct GradeAdjustedPaceRangeTests {
+    /// A rolling run of an hour with a three-minute pause in the middle, so the pieces differ in factor and a gap is cut out.
+    private func rolling() throws -> GradeAdjustedPace {
+        var activity = run(seconds: 3600, speed: 3, grade: { 0.08 * sin($0 / 400) })
+        activity.speed.removeAll { (900.0..<1080.0).contains($0.time.timeIntervalSince(start)) }
+        return try #require(GradeAdjustedPace(activity: activity))
+    }
+
+    @Test("a range is the sum of the ranges that make it up, whatever the cuts")
+    func additive() throws {
+        let pace = try rolling()
+        var seed: UInt64 = 42
+        func next() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53) * 4000 - 200   // before the start and past the end too
+        }
+        for _ in 0..<500 {
+            let (a, b, c) = { let v = [next(), next(), next()].sorted(); return (v[0], v[1], v[2]) }()
+            let whole = pace.equivalentFlatMeters(from: a, to: c)
+            let parts = pace.equivalentFlatMeters(from: a, to: b) + pace.equivalentFlatMeters(from: b, to: c)
+            #expect(abs(whole - parts) < 1e-6)
+            let seconds = pace.movingSeconds(from: a, to: c)
+            #expect(abs(seconds - (pace.movingSeconds(from: a, to: b) + pace.movingSeconds(from: b, to: c))) < 1e-6)
+        }
+    }
+
+    @Test("the seconds are the time inside the range less the pause, and none outside the run")
+    func seconds() throws {
+        let pace = try rolling()
+        #expect(abs(pace.movingSeconds(from: 100, to: 700) - 600) < 1e-9)
+        // 600 s to 1,200 s holds the 180 s with no readings (a gap of 185 s between the readings at 895 and 1,080).
+        #expect(abs(pace.movingSeconds(from: 600, to: 1200) - (600 - 185)) < 1e-9)
+        #expect(pace.movingSeconds(from: 950, to: 1050) == 0)
+        #expect(pace.movingSeconds(from: -500, to: -1) == 0)
+        #expect(pace.movingSeconds(from: 4000, to: 5000) == 0)
+        #expect(abs(pace.movingSeconds() - (3600 - 185)) < 1e-9)
+        // A range inside one piece, between two readings.
+        #expect(abs(pace.movingSeconds(from: 101, to: 103) - 2) < 1e-9)
+        #expect(pace.movingSeconds(from: 103, to: 103) == 0)
+    }
+
+    @Test("the whole run is the same as a range past both ends")
+    func whole() throws {
+        let pace = try rolling()
+        #expect(abs(pace.equivalentFlatMeters() - pace.equivalentFlatMeters(from: -10, to: 99_999)) < 1e-9)
+        #expect(pace.speed(from: 1000, to: 1050) == nil)
+    }
+}

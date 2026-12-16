@@ -19,6 +19,11 @@ public struct GradeAdjustedPace: Sendable, Equatable {
     }
 
     private let pieces: [Piece]
+    /// For the first `i` pieces, the flat-equivalent metres and the seconds of them whole, at index `i`: with the pieces in
+    /// time order, a query adds the whole pieces between two indices by subtraction and only cuts the two at its ends
+    /// (IOS-190).
+    private let flatPrefix: [Double]
+    private let secondsPrefix: [TimeInterval]
     /// The metres climbed, from the activity's altitude.
     public let climbedMeters: Double
     /// The metres covered, from its speed readings.
@@ -45,6 +50,15 @@ public struct GradeAdjustedPace: Sendable, Equatable {
             pieces.append(Piece(from: from, to: to, meters: meters, factor: model.costFactor(atGrade: grade)))
         }
         self.pieces = pieces
+        var flatPrefix = [0.0], secondsPrefix = [0.0]
+        flatPrefix.reserveCapacity(pieces.count + 1)
+        secondsPrefix.reserveCapacity(pieces.count + 1)
+        for piece in pieces {
+            flatPrefix.append(flatPrefix[flatPrefix.count - 1] + piece.meters * piece.factor)
+            secondsPrefix.append(secondsPrefix[secondsPrefix.count - 1] + (piece.to - piece.from))
+        }
+        self.flatPrefix = flatPrefix
+        self.secondsPrefix = secondsPrefix
         totalMeters = track.totalMeters
         climbedMeters = (activity.elevation ?? ElevationStats(samples: activity.elevationSamples ?? []))?.gainMeters ?? 0
     }
@@ -78,14 +92,35 @@ public struct GradeAdjustedPace: Sendable, Equatable {
 
     /// The metres (as run and flat-equivalent) and moving seconds of the pieces within the bounds, a piece cut
     /// by a bound counting in proportion to the time inside it.
+    ///
+    /// The pieces lie in time order without overlap, so the ones a query touches are a run of them found by two binary
+    /// searches; those inside it whole are added from the prefix sums and only the first and last are cut (IOS-190).
     private func covered(from: TimeInterval, to: TimeInterval) -> (flat: Double, seconds: TimeInterval) {
-        var flat = 0.0, seconds = 0.0
-        for piece in pieces where piece.to > from && piece.from < to {
+        // The first piece that ends after `from`, and one past the last that starts before `to`.
+        let first = firstIndex { $0.to > from }
+        let end = firstIndex { $0.from >= to }
+        guard first < end else { return (0, 0) }
+        func part(_ index: Int) -> (flat: Double, seconds: TimeInterval) {
+            let piece = pieces[index]
             let inside = min(piece.to, to) - max(piece.from, from)
-            let share = inside / (piece.to - piece.from)
-            flat += piece.meters * piece.factor * share
-            seconds += inside
+            return (piece.meters * piece.factor * (inside / (piece.to - piece.from)), inside)
         }
+        let head = part(first)
+        guard end - first > 1 else { return head }
+        let tail = part(end - 1)
+        let flat = head.flat + tail.flat + (flatPrefix[end - 1] - flatPrefix[first + 1])
+        let seconds = head.seconds + tail.seconds + (secondsPrefix[end - 1] - secondsPrefix[first + 1])
         return (flat, seconds)
+    }
+
+    /// The index of the first piece for which `predicate` holds, where it holds for every piece from some index on; the
+    /// piece count when for none.
+    private func firstIndex(where predicate: (Piece) -> Bool) -> Int {
+        var low = 0, high = pieces.count
+        while low < high {
+            let middle = (low + high) / 2
+            if predicate(pieces[middle]) { high = middle } else { low = middle + 1 }
+        }
+        return low
     }
 }

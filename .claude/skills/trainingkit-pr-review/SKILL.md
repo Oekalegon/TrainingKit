@@ -31,7 +31,7 @@ Sources of truth for intended behavior:
 - `docs/design/intensity-classification-design.md`
 - `docs/design/icloud-healthkit-compliance-architecture.md`
 - `docs/roadmap.md`: milestones (MVP1–MVP8, FIT)
-- `../TrainingApp/TODO.md`: the ticket list
+- Tickets: the todo-rust MCP (`mcp__todo-rust__*`), folder Training ▸ App/Kit; each title starts with the ticket ID
 
 Ticket IDs (`MVP2-43`, `FIT-4`, …) appear in branch names and commit subjects.
 
@@ -269,7 +269,7 @@ Flag each of these as `[DOCS]`:
    swift package generate-documentation --target <Target> 2>&1 | grep -E '^(warning|error):'
    ```
    - Flag any warning the PR introduces, usually an unresolved ``link``.
-   - Pre-existing warnings are tracked in `TODO.md` and are not this PR's problem.
+   - Pre-existing warnings are tracked as a todo-rust ticket (Training ▸ Docs & tooling) and are not this PR's problem.
    - A ``link`` to a symbol in **another target** (e.g. ``WorkoutKitBridge`` from
      TrainingCore) can't resolve. Use plain code voice (`` `WorkoutKitBridge` ``) instead.
    - Once the backlog reaches zero, switch this check to `--warnings-as-errors`.
@@ -283,8 +283,8 @@ Flag each of these as `[DOCS]`:
    Also check that new non-obvious decisions (thresholds, source citations, trade-offs) are
    recorded somewhere discoverable, not only in the PR description.
 6. **Roadmap and todos.** If the PR finishes, re-scopes or adds a milestone item, update
-   `docs/roadmap.md` (status lines included). Tick the ticket in `../TrainingApp/TODO.md` once
-   it is merged.
+   `docs/roadmap.md` (status lines included). Complete the ticket in todo-rust
+   once it is merged.
 7. **README / CONTRIBUTING.** Update them when setup, targets, platforms, branching or CI change.
 
 ---
@@ -329,7 +329,7 @@ Flag violations as `[MINOR]` at least, or `[DESIGN]` if they affect public API:
 - [ ] No stale doc comments or broken ``links`` left behind
 - [ ] New public types are curated in the target's `.docc` Topics; no new DocC warnings
       (no cross-target ``links``)
-- [ ] Design docs, roadmap and TODO.md are updated to match what shipped
+- [ ] Design docs and roadmap are updated to match what shipped
 - [ ] The PR targets `develop`; CI is green
 
 ---

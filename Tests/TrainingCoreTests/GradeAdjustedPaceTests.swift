@@ -199,3 +199,26 @@ struct GradeAdjustedPaceRangeTests {
         #expect(pace.speed(from: 1000, to: 1050) == nil)
     }
 }
+
+@Suite("Grade-adjusted pace cost factor (IOS-182)")
+struct GradeAdjustedPaceCostFactorTests {
+    @Test("on a steady climb the average cost factor is the model's factor for that grade, over any stretch")
+    func steady() throws {
+        let pace = try #require(GradeAdjustedPace(activity: run(seconds: 1200, speed: 3, grade: { _ in 0.06 })))
+        let expected = StandardGradeCostModel().costFactor(atGrade: 0.06)
+        for (from, to) in [(100.0, 900.0), (0.0, .infinity), (333.0, 337.0)] {
+            let factor = try #require(pace.averageCostFactor(from: from, to: to))
+            #expect(abs(factor - expected) < 0.01)
+        }
+    }
+
+    @Test("it is the flat distance over the distance run, and nil where nothing was covered")
+    func ratio() throws {
+        let pace = try #require(GradeAdjustedPace(activity: run(seconds: 1200, speed: 3, grade: { $0 < 1800 ? 0.0 : 0.1 })))
+        let factor = try #require(pace.averageCostFactor(from: 0, to: 600))
+        #expect(abs(factor - 1) < 0.01)
+        #expect(abs(pace.equivalentFlatMeters(from: 0, to: 1200) / (3 * 1200) - (pace.averageCostFactor() ?? 0)) < 1e-9)
+        #expect(pace.averageCostFactor(from: 5000, to: 6000) == nil)
+        #expect(pace.averageCostFactor(from: 300, to: 300) == nil)
+    }
+}

@@ -24,6 +24,8 @@ public struct GradeAdjustedPace: Sendable, Equatable {
     /// (IOS-190).
     private let flatPrefix: [Double]
     private let secondsPrefix: [TimeInterval]
+    /// The metres of the first `i` pieces as run, at index `i`, for ``averageCostFactor(from:to:)``.
+    private let metersPrefix: [Double]
     /// The metres climbed, from the activity's altitude.
     public let climbedMeters: Double
     /// The metres covered, from its speed readings.
@@ -50,15 +52,18 @@ public struct GradeAdjustedPace: Sendable, Equatable {
             pieces.append(Piece(from: from, to: to, meters: meters, factor: model.costFactor(atGrade: grade)))
         }
         self.pieces = pieces
-        var flatPrefix = [0.0], secondsPrefix = [0.0]
+        var flatPrefix = [0.0], secondsPrefix = [0.0], metersPrefix = [0.0]
         flatPrefix.reserveCapacity(pieces.count + 1)
         secondsPrefix.reserveCapacity(pieces.count + 1)
+        metersPrefix.reserveCapacity(pieces.count + 1)
         for piece in pieces {
+            metersPrefix.append(metersPrefix[metersPrefix.count - 1] + piece.meters)
             flatPrefix.append(flatPrefix[flatPrefix.count - 1] + piece.meters * piece.factor)
             secondsPrefix.append(secondsPrefix[secondsPrefix.count - 1] + (piece.to - piece.from))
         }
         self.flatPrefix = flatPrefix
         self.secondsPrefix = secondsPrefix
+        self.metersPrefix = metersPrefix
         totalMeters = track.totalMeters
         climbedMeters = (activity.elevation ?? ElevationStats(samples: activity.elevationSamples ?? []))?.gainMeters ?? 0
     }
@@ -78,6 +83,15 @@ public struct GradeAdjustedPace: Sendable, Equatable {
         covered(from: from, to: to).seconds
     }
 
+    /// How much more (above 1) or less (below 1) the ground between `from` and `to` cost than flat ground at the same
+    /// speed: the equivalent flat distance over the distance run. `nil` when nothing was covered. For turning a distance run
+    /// into the flat distance it was worth, as ``PaceHistory`` does (IOS-182).
+    public func averageCostFactor(from: TimeInterval = 0, to: TimeInterval = .infinity) -> Double? {
+        let covered = covered(from: from, to: to)
+        guard covered.meters > 0, covered.flat > 0 else { return nil }
+        return covered.flat / covered.meters
+    }
+
     /// The grade-adjusted speed, in metres per second, between `from` and `to`; `nil` when nothing was covered.
     public func speed(from: TimeInterval = 0, to: TimeInterval = .infinity) -> Double? {
         let covered = covered(from: from, to: to)
@@ -95,22 +109,24 @@ public struct GradeAdjustedPace: Sendable, Equatable {
     ///
     /// The pieces lie in time order without overlap, so the ones a query touches are a run of them found by two binary
     /// searches; those inside it whole are added from the prefix sums and only the first and last are cut (IOS-190).
-    private func covered(from: TimeInterval, to: TimeInterval) -> (flat: Double, seconds: TimeInterval) {
+    private func covered(from: TimeInterval, to: TimeInterval) -> (flat: Double, seconds: TimeInterval, meters: Double) {
         // The first piece that ends after `from`, and one past the last that starts before `to`.
         let first = firstIndex { $0.to > from }
         let end = firstIndex { $0.from >= to }
-        guard first < end else { return (0, 0) }
-        func part(_ index: Int) -> (flat: Double, seconds: TimeInterval) {
+        guard first < end else { return (0, 0, 0) }
+        func part(_ index: Int) -> (flat: Double, seconds: TimeInterval, meters: Double) {
             let piece = pieces[index]
             let inside = min(piece.to, to) - max(piece.from, from)
-            return (piece.meters * piece.factor * (inside / (piece.to - piece.from)), inside)
+            let share = inside / (piece.to - piece.from)
+            return (piece.meters * piece.factor * share, inside, piece.meters * share)
         }
         let head = part(first)
         guard end - first > 1 else { return head }
         let tail = part(end - 1)
         let flat = head.flat + tail.flat + (flatPrefix[end - 1] - flatPrefix[first + 1])
         let seconds = head.seconds + tail.seconds + (secondsPrefix[end - 1] - secondsPrefix[first + 1])
-        return (flat, seconds)
+        let meters = head.meters + tail.meters + (metersPrefix[end - 1] - metersPrefix[first + 1])
+        return (flat, seconds, meters)
     }
 
     /// The index of the first piece for which `predicate` holds, where it holds for every piece from some index on; the

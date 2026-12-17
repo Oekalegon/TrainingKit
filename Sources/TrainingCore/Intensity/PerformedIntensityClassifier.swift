@@ -17,11 +17,19 @@ import Foundation
 ///
 /// Samples that are not finite or not positive are dropped before any of this, as a gap.
 ///
+/// For a run with a speed stream, the fast stretches found by ``PaceBoutDetector`` (judged on grade-adjusted speed, so
+/// hill reps are found and a hilly easy run is not full of false ones, IOS-183) add what the debounce dropped: a bout
+/// shorter than ``IntensityClassifierParameters/minimumExcursionSeconds`` still counts where its lag-corrected heart rate
+/// reached zone 3 or more. Pace finds the structure and heart rate decides the magnitude; a bout the heart rate doesn't
+/// corroborate counts for nothing, and pace never raises an effort the heart rate didn't reach.
+///
 /// The result goes through the same ladder as ``PlannedIntensityClassifier``, so a planned and a
 /// performed session are directly comparable.
 public struct PerformedIntensityClassifier: Sendable {
     /// The thresholds applied to the session's time in zones.
     public var parameters: IntensityClassifierParameters
+    /// Finds the fast stretches of a run from its speed (IOS-183).
+    public var paceBouts: PaceBoutDetector
     /// Gaps between consecutive heart-rate samples longer than this are treated as a pause.
     public var gapThresholdSeconds: TimeInterval
 
@@ -38,11 +46,14 @@ public struct PerformedIntensityClassifier: Sendable {
     ///   - parameters: The thresholds applied to the session's time in zones.
     ///   - gapThresholdSeconds: Gaps longer than this are excluded; defaults to the 60 seconds
     ///     ``StatisticsCalculator`` uses, so time in zone and intensity agree on what counts.
+    ///   - paceBouts: Finds a run's fast stretches from its speed; pass one with a huge `minimumSpeedGain` to ignore pace.
     public init(
         parameters: IntensityClassifierParameters = IntensityClassifierParameters(),
-        gapThresholdSeconds: TimeInterval = 60
+        gapThresholdSeconds: TimeInterval = 60,
+        paceBouts: PaceBoutDetector = PaceBoutDetector()
     ) {
         self.parameters = parameters
+        self.paceBouts = paceBouts
         self.gapThresholdSeconds = gapThresholdSeconds
     }
 
@@ -60,6 +71,9 @@ public struct PerformedIntensityClassifier: Sendable {
         }
         return assess(activity, context: context, series: effortSeries(for: activity, settings: context.settings))
     }
+
+    /// Heart rate corroborates a bout when its median zone in the bout's window reaches this: tempo.
+    private static let corroboratingZone = 3
 
     /// The zone settings in force on an activity's start, and what is derived from them.
     struct ZoneContext {
@@ -84,15 +98,27 @@ public struct PerformedIntensityClassifier: Sendable {
         var moderateSeconds: TimeInterval = 0
         var aboveFirstZoneSeconds: TimeInterval = 0
 
+        let bouts = paceBouts.bouts(in: activity)
+        var corroboratedSeconds: TimeInterval = 0
+
         for run in series {
             let zones = run.bpm.map {
                 TimeInZoneBuilder.zone(for: context.model.deltaHRRatio(for: $0), boundaries: context.boundaries)
             }
             guard zones.count >= 2 else { continue }
 
-            let hard = sustained(zones, where: { $0 >= 4 })
-            let tempoOrAbove = sustained(zones, where: { $0 >= 3 })
+            var hard = sustained(zones, where: { $0 >= 4 })
+            var tempoOrAbove = sustained(zones, where: { $0 >= 3 })
             let aerobicOrAbove = sustained(zones, where: { $0 >= 2 })
+            for bout in bouts {
+                let credited = corroboratedPoints(of: bout, in: zones, runStart: run.start, activityStart: activity.start)
+                guard let zone = credited.zone else { continue }
+                for index in credited.indices {
+                    if zone >= 4 { hard[index] = true }
+                    tempoOrAbove[index] = true
+                }
+                corroboratedSeconds += Double(credited.indices.count) * Self.gridSeconds
+            }
 
             // n grid points bound n − 1 intervals, each attributed to the zone at its start, so a
             // run's total is its real length rather than one grid step too long.
@@ -118,13 +144,31 @@ public struct PerformedIntensityClassifier: Sendable {
             aboveFirstZoneSeconds: aboveFirstZoneSeconds
         )
         let coverage = totalSeconds / max(activity.duration, totalSeconds)
+        // Two independent sources agree when the bouts the speed found account for most of the effort the heart rate
+        // credited: that is what lifts the confidence, never the category.
+        let credited = hardSeconds + moderateSeconds
+        let corroborated = credited > 0 && corroboratedSeconds >= 0.5 * credited
         return IntensityAssessment(
             category: category,
             source: .measured,
-            confidence: coverage >= 0.5 ? .medium : .low,
+            confidence: coverage >= 0.5 ? (corroborated ? .high : .medium) : .low,
             hardSeconds: hardSeconds,
             moderateSeconds: moderateSeconds
         )
+    }
+
+    /// The grid points of `bout` that heart rate corroborates, and the zone it reached (its median over the bout's window), or
+    /// no zone when it didn't reach ``corroboratingZone``.
+    private func corroboratedPoints(
+        of bout: PaceBout, in zones: [Int], runStart: Date, activityStart: Date
+    ) -> (indices: Range<Int>, zone: Int?) {
+        let offset = runStart.timeIntervalSince(activityStart)
+        let lower = max(Int(((bout.start - offset) / Self.gridSeconds).rounded(.up)), 0)
+        let upper = min(Int(((bout.end - offset) / Self.gridSeconds).rounded(.down)), zones.count - 1)
+        guard lower < upper else { return (0..<0, nil) }
+        let window = zones[lower..<upper].sorted()
+        let median = window[window.count / 2]
+        return (lower..<upper, median >= Self.corroboratingZone ? median : nil)
     }
 
     // MARK: - Heart-rate cleaning

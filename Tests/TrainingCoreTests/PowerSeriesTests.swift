@@ -177,4 +177,15 @@ struct PowerSeriesTests {
         _ = try await store.setSeries([activity.id: SeriesUpdate(powerSource: .appleWatch)])
         #expect(try await store.activity(id: activity.id)?.powerSource == .appleWatch)
     }
+
+    @Test("a re-read that finds no power doesn't wipe the power that is stored")
+    func emptyReadKeepsPower() {
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        activity.apply(SeriesUpdate(powerSamples: power([200, 210])))
+        activity.apply(SeriesUpdate(powerSamples: []))
+        #expect(activity.powerSamples?.count == 2)
+        var none = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        none.apply(SeriesUpdate(powerSamples: []))
+        #expect(none.powerSamples == [])
+    }
 }

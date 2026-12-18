@@ -22,7 +22,9 @@ extension Activity {
         if let dynamics = update.runningDynamics {
             runningDynamics = dynamics
         }
-        if let samples = update.powerSamples {
+        // A re-read that finds nothing (the source's readings were deleted) doesn't wipe the power that is stored: the
+        // backfill reads again an activity that has power but no source (IOS-184).
+        if let samples = update.powerSamples, !(samples.isEmpty && powerSamples?.isEmpty == false) {
             powerSamples = samples
         }
         if let source = update.powerSource {

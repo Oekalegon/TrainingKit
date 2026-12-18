@@ -52,6 +52,11 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``BestMeanPower``
 - ``SteadyStretch``
 - ``PowerEffortCalculator``
+- ``PowerThresholdEstimator``
+- ``PowerThresholdEstimation``
+- ``PowerThresholdEstimate``
+- ``PowerThresholdMethod``
+- ``PowerThresholdConfidence``
 - ``Weather``
 - ``WeatherCondition``
 - ``WorkoutWeatherReading``

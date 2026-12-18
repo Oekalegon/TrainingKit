@@ -99,6 +99,10 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     /// the runs) and empty when there is none. An ``ActivityStore`` works it out on every write, so a value set by
     /// hand is replaced.
     public var bestEfforts: [BestEffort]?
+    /// The best mean power for several durations and the steady stretches of the power (IOS-185); `nil` until worked
+    /// out, or without power. An ``ActivityStore`` works it out on every write, and ``apply(_:)`` when the power,
+    /// the altitude or the speed arrives, so a value set by hand is replaced.
+    public var powerEfforts: PowerEfforts?
     /// The weather during the activity. `nil` means it was never read (imported before IOS-137, or from a
     /// source that has none); an empty ``Weather`` means the source had nothing.
     public var weather: Weather?
@@ -149,6 +153,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - batteryStart: The watch's battery charge (0...1) at the start, if recorded.
     ///   - batteryEnd: The watch's battery charge (0...1) at the end, if recorded.
     ///   - bestEfforts: The run's best efforts; a store works these out when it writes the activity.
+    ///   - powerEfforts: The power's best efforts and steady stretches; a store works these out too.
     ///   - title: The athlete's name for the activity; defaults to none.
     ///   - notes: The athlete's notes; defaults to none.
     ///   - weather: The weather during the activity; defaults to never read.
@@ -185,6 +190,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         batteryStart: Double? = nil,
         batteryEnd: Double? = nil,
         bestEfforts: [BestEffort]? = nil,
+        powerEfforts: PowerEfforts? = nil,
         title: String? = nil,
         notes: String? = nil,
         weather: Weather? = nil,
@@ -221,6 +227,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.batteryStart = batteryStart
         self.batteryEnd = batteryEnd
         self.bestEfforts = bestEfforts
+        self.powerEfforts = powerEfforts
         self.title = title
         self.notes = notes
         self.weather = weather
@@ -241,7 +248,7 @@ extension Activity {
     private enum CodingKeys: String, CodingKey {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
-        case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, mapType, heartRateSensors
+        case batteryStart, batteryEnd, bestEfforts, powerEfforts, title, notes, weather, tags, shoeID, mapType, heartRateSensors
         case elevationSamples, cadenceSamples, recordedElevation, runningDynamics, powerSamples, powerSource
     }
 
@@ -273,6 +280,7 @@ extension Activity {
         batteryStart = try container.decodeIfPresent(Double.self, forKey: .batteryStart)
         batteryEnd = try container.decodeIfPresent(Double.self, forKey: .batteryEnd)
         bestEfforts = try container.decodeIfPresent([BestEffort].self, forKey: .bestEfforts)
+        powerEfforts = try container.decodeIfPresent(PowerEfforts.self, forKey: .powerEfforts)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
         weather = try container.decodeIfPresent(Weather.self, forKey: .weather)

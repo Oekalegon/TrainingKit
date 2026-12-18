@@ -48,6 +48,10 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``BestEffort``
 - ``BestEffortDistance``
 - ``BestEffortCalculator``
+- ``PowerEfforts``
+- ``BestMeanPower``
+- ``SteadyStretch``
+- ``PowerEffortCalculator``
 - ``Weather``
 - ``WeatherCondition``
 - ``WorkoutWeatherReading``

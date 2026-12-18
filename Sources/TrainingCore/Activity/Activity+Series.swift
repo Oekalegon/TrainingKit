@@ -33,5 +33,6 @@ extension Activity {
         if let recorded = update.recordedElevation {
             recordedElevation = recorded
         }
+        if update.powerSamples != nil || update.elevationSamples != nil { updatePowerEfforts() }
     }
 }

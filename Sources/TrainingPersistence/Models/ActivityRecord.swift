@@ -77,7 +77,8 @@ extension ActivityRecord {
     /// Whether `payload` is a run written without best efforts, read without building the samples.
     func lacksBestEfforts() throws -> Bool {
         let fields = try PersistenceCoding.decode(BestEffortFields.self, from: payload)
-        return fields.sport.sport == .running && fields.bestEfforts == nil
+        return (fields.sport.sport == .running && fields.bestEfforts == nil)
+            || (fields.powerEfforts == nil && fields.powerSamples?.isEmpty == false)
     }
 
     /// Whether `payload` was written without weather, read without building the samples.
@@ -126,6 +127,8 @@ extension ActivityRecord {
     private struct BestEffortFields: Decodable {
         let sport: StoredSport
         let bestEfforts: [BestEffort]?
+        let powerSamples: [Skipped]?
+        let powerEfforts: Present?
     }
 
     /// The fields of an encoded `Activity` that ``toListItem()`` reads; the decoder ignores the rest.

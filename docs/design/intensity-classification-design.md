@@ -1,7 +1,8 @@
 # Intensity Classification (MVP2-43)
 
-Status: phases 1–3 implemented in TrainingCore (`Sources/TrainingCore/Intensity/`); phases 4–5 (pace/bout detection,
-app display) and real-data tuning outstanding.
+Status: phases 1–3 implemented in TrainingCore (`Sources/TrainingCore/Intensity/`); pace/bout detection by grade-adjusted
+pace (phase 4, IOS-183) is implemented for the performed classifier; the importer spike, app display (phase 5) and
+real-data tuning are outstanding.
 
 ## 1. Goal
 
@@ -175,7 +176,23 @@ Three evidence sources, combined in order of trust:
    - a pace-detected bout is only credited if lag-shifted HR in its window corroborates (≥ Z3);
    - HR-detected hard effort with slow pace is kept as hard (hill sprints): HR decides magnitude,
      pace decides structure;
-   - true grade-adjusted pace (the altitude series exists since IOS-127) is out of scope for v1, listed as a follow-up.
+   - the speed is the **grade-adjusted** speed (IOS-181's `GradeAdjustedPace`; plain speed for a run without altitude), so
+     a hill rep is a bout although it is slow and the descent after it is not, and a hilly easy run isn't full of false ones.
+
+   *As built (IOS-183).* `PaceBoutDetector` smooths the speed over 10 s on a 5 s grid and takes the run's own easy
+   baseline, the 35th percentile of its moving speeds, so it needs no threshold pace (open question 2). A bout is a stretch
+   of at least 15 s (net of the smoothing) at least 15 % faster than the baseline. Bouts with at most 30 s of recovery
+   between them form a *set*, because neither heart rate nor the athlete recovers in that time: 10 × 20 s with 20 s rest is
+   one 7 minute effort. `PerformedIntensityClassifier` credits a set, recoveries included, where the lag-corrected effort
+   reaches zone 3 (a lone bout by its median zone, a set of several by its 80th percentile, since heart rate hovers between
+   the reps and the rests; zone 4 or 5 counts as hard). That adds reps shorter than `minimumExcursionSeconds` that the
+   debounce dropped. A bout the heart rate doesn't corroborate counts for nothing, pace never lowers a category, and when
+   the sets carry at least half of the credited hard and moderate time the confidence is `high` instead of `medium`.
+   Running only (other sports and runs without speed are heart-rate only, open question 4).
+
+   *Decided 2026-12-18.* 8 s sprints with 5 minutes of rest are an easy day (they are too short to be a bout and their
+   rest too long to make a set; the plan keeps its `max` speed level), while 10 × 20 s with 20 s rest is a hard day.
+   The 10 s, 15 s, 15 %, 30 s and 35 % are starting values to tune on real runs (§6).
 
 Where a sport has no HR data, fall back to `perceivedExertion` (Borg CR10 mapping as in
 `DurationRPECalculator`), else `nil` (unknown, not a guess).

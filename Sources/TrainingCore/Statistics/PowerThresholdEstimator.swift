@@ -105,6 +105,9 @@ public struct PowerThresholdEstimator: Sendable {
     public static let minimumSpeedStretches = 3
     /// The durations the critical power is fitted over, in seconds: 3 to 30 minutes.
     public static let criticalPowerDurations: Set<TimeInterval> = [180, 300, 600, 1_200, 1_800]
+    /// The longest maximal effort the critical power needs, in seconds: fitted through short efforts alone it would
+    /// come out far too high, so one of 10 minutes or more must be among them.
+    public static let minimumLongestEffort: TimeInterval = 600
     /// How far apart, as a fraction, the power per speed and the chosen estimate may be before both are shown.
     public static let disagreement = 0.08
 
@@ -215,9 +218,9 @@ public struct PowerThresholdEstimator: Sendable {
     private func criticalPowerEstimate(
         _ activities: [Activity], lthr: Double?, asOf date: Date
     ) -> PowerThresholdEstimate? {
-        // Per duration, the best weighted mean power among the maximal efforts, and the best of all, for the floor.
+        // Per duration, the best weighted mean power among the maximal efforts, and the best long effort of all, for the lower bound.
         var maximal: [TimeInterval: (watts: Double, activity: UUID)] = [:]
-        var floor: (watts: Double, duration: TimeInterval)?
+        var lowest: (watts: Double, duration: TimeInterval)?
         var contributing = Set<UUID>()
         for activity in activities {
             let age = Self.days(from: activity.start, to: date)
@@ -228,8 +231,8 @@ public struct PowerThresholdEstimator: Sendable {
             for effort in activity.powerEfforts?.bestMeanPowers ?? []
             where Self.criticalPowerDurations.contains(effort.durationSeconds) {
                 let watts = effort.watts * weight
-                if effort.durationSeconds >= 1_200, watts > (floor?.watts ?? 0) || floor == nil {
-                    floor = (watts, effort.durationSeconds)
+                if effort.durationSeconds >= 1_200, watts > (lowest?.watts ?? 0) || lowest == nil {
+                    lowest = (watts, effort.durationSeconds)
                 }
                 if let lthr, let end = effort.endHeartRate, end >= lthr, watts > (maximal[effort.durationSeconds]?.watts ?? 0) {
                     maximal[effort.durationSeconds] = (watts, activity.id)
@@ -237,7 +240,7 @@ public struct PowerThresholdEstimator: Sendable {
             }
         }
         for entry in maximal.values { contributing.insert(entry.activity) }
-        if maximal.count >= 2,
+        if maximal.count >= 2, let longest = maximal.keys.max(), longest >= Self.minimumLongestEffort,
             let line = Self.weightedLine(maximal.map { ($0.key, $0.value.watts * $0.key, 1.0) }),
             line.slope > 0, line.intercept >= 0,
             let shortest = maximal.keys.min(), let shortestWatts = maximal[shortest]?.watts, line.slope < shortestWatts
@@ -247,9 +250,9 @@ public struct PowerThresholdEstimator: Sendable {
                 method: .criticalPower, watts: line.slope, confidence: .good, inputCount: maximal.count,
                 activityCount: contributing.count)
         }
-        guard let floor else { return nil }
+        guard let lowest else { return nil }
         return PowerThresholdEstimate(
-            method: .criticalPower, watts: floor.watts, confidence: .lowerBound, inputCount: 1, activityCount: 1)
+            method: .criticalPower, watts: lowest.watts, confidence: .lowerBound, inputCount: 1, activityCount: 1)
     }
 
     /// The least-squares line `y = intercept + slope × x` through points, each weighted, or `nil` when `x` doesn't

@@ -150,6 +150,14 @@ struct PowerThresholdEstimatorTests {
         #expect(run([activity(daysAgo: 100, efforts: criticalEfforts(endHeartRate: 172))]).criticalPower == nil)
     }
 
+    @Test("maximal efforts of under ten minutes alone give no critical power fit")
+    func shortEffortsOnly() {
+        let short = efforts(best: [180, 300].map {
+            BestMeanPower(durationSeconds: $0, watts: 250 + 20_000 / $0, startOffset: 0, endHeartRate: 175)
+        })
+        #expect(run([activity(daysAgo: 5, efforts: short)]).criticalPower == nil)
+    }
+
     @Test("a running estimate more than 8 % from the chosen one is flagged")
     func disagreement() throws {
         let runs = [activity(daysAgo: 3, efforts: efforts([130, 140, 150, 160, 165].map { stretch(bpm: $0) }))]

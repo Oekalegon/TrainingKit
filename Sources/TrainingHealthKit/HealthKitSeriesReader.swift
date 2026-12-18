@@ -119,7 +119,8 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
                     result[workout.uuid] = nil
                     continue
                 }
-                series.power = power
+                series.power = power.samples
+                series.powerSource = power.source
             }
             result[workout.uuid] = series
         }
@@ -168,19 +169,36 @@ public struct HealthKitSeriesReader: WorkoutSeriesReading {
         }
     }
 
+    /// A workout's power and the kind of device it came from (IOS-184).
+    struct PowerReading {
+        let samples: [PowerSample]
+        /// `nil` without any power.
+        let source: PowerSource?
+    }
+
+    /// The kind of device that wrote most of `quantities`, by the app's bundle identifier and name.
+    static func powerSource(of quantities: [HKQuantitySample], sport: HKWorkoutActivityType) -> PowerSource? {
+        let counts = Dictionary(grouping: quantities, by: { $0.sourceRevision.source })
+            .mapValues(\.count)
+        guard let source = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+        return PowerSource.source(
+            of: sport == .cycling ? .cycling : .running, bundleIdentifier: source.bundleIdentifier, name: source.name)
+    }
+
     /// The workout's power, or `nil` when it should be read again later: the query failed, or the workout
     /// ended recently and has none yet. Runs have running power and rides cycling power; others none.
-    func powerOrNil(for workout: HKWorkout) async -> [PowerSample]? {
+    func powerOrNil(for workout: HKWorkout) async -> PowerReading? {
         let type: HKQuantityType
         switch workout.workoutActivityType {
         case .running: type = HKQuantityType(.runningPower)
         case .cycling: type = HKQuantityType(.cyclingPower)
-        default: return []
+        default: return PowerReading(samples: [], source: nil)
         }
         do {
-            let samples = PowerSample.averaged(try await healthStore.readings(of: type, unit: .watt(), in: workout))
+            let quantities = try await healthStore.quantitySamples(of: type, in: workout)
+            let samples = PowerSample.averaged(try await healthStore.readings(of: type, unit: .watt(), from: quantities))
             if samples.isEmpty, workout.endDate.addingTimeInterval(Self.settlingInterval) > now() { return nil }
-            return samples
+            return PowerReading(samples: samples, source: samples.isEmpty ? nil : Self.powerSource(of: quantities, sport: workout.workoutActivityType))
         } catch {
             Logging.importer.error(
                 "power read failed for workout \(workout.uuid, privacy: .public): \(String(describing: error), privacy: .public)"

@@ -132,7 +132,8 @@ extension Activity {
             recordedElevation: recorded,
             runningDynamics: first.runningDynamics == nil && second.runningDynamics == nil
                 ? nil : RunningDynamicsSeries.joined(first.runningDynamics ?? .init(), second.runningDynamics ?? .init()),
-            powerSamples: concatenated(first.powerSamples, second.powerSamples) { $0.time }
+            powerSamples: concatenated(first.powerSamples, second.powerSamples) { $0.time },
+            powerSource: first.powerSource ?? second.powerSource
         )
     }
 

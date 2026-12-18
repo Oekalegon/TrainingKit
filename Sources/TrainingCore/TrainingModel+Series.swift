@@ -89,7 +89,8 @@ extension TrainingModel {
                             cadenceSamples: entry.lacksCadence ? series.cadence : nil,
                             runningDynamics: entry.lacksRunningDynamics ? series.runningDynamics : nil,
                             recordedElevation: entry.lacksCadence ? series.recordedElevation : nil,
-                            powerSamples: entry.lacksPower ? series.power : nil
+                            powerSamples: entry.lacksPower ? series.power : nil,
+                            powerSource: entry.lacksPower ? series.powerSource : nil
                         )
                         // Nothing readable yet (say access to a type is still to be asked): ask again later.
                         guard !update.isEmpty else {

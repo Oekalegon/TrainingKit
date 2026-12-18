@@ -32,12 +32,16 @@ struct SwiftDataStoreSeriesTests {
 
         let power = [PowerSample(time: start, watts: 240)]
         #expect(try await store.setSeries([activity.id: SeriesUpdate(powerSamples: power)]) == 1)
+        // Readings without the kind of device they came from are still listed (IOS-184).
+        #expect(try await store.activitiesMissingSeries().map(\.lacksPower) == [true])
+        #expect(try await store.setSeries([activity.id: SeriesUpdate(powerSource: .stryd)]) == 1)
         #expect(try await store.activitiesMissingSeries().isEmpty)
         let result = try await store.activity(id: activity.id)
         #expect(result?.elevationSamples == elevation)
         #expect(result?.cadenceSamples == cadence)
         #expect(result?.runningDynamics == dynamics)
         #expect(result?.powerSamples == power)
+        #expect(result?.powerSource == .stryd)
     }
 
     @Test("an activity stored before running dynamics existed is listed as lacking only them (IOS-129)")

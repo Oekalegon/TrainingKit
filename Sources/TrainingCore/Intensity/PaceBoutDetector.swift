@@ -35,8 +35,8 @@ public struct PaceBoutSet: Sendable, Equatable {
 /// **grade-adjusted** speed (``GradeAdjustedPace``): the speed the same effort would give on flat ground. A run without
 /// altitude is judged on its plain speed.
 ///
-/// A bout is a stretch of at least ``minimumBoutSeconds`` (shorter than a heart rate can show, but not a sprint) whose speed, smoothed over ``smoothingSeconds``, is at least
-/// ``minimumSpeedGain`` faster than the run's *easy baseline*, the ``baselinePercentile`` of the run's moving speeds. The
+/// A bout is a stretch of at least ``minimumBoutSeconds`` (shorter than a heart rate can show, but not a sprint) whose
+/// speed, smoothed over ``smoothingSeconds``, is at least ``minimumSpeedGain`` faster than the run's *easy baseline*, the ``baselinePercentile`` of the run's moving speeds. The
 /// baseline comes from the run itself, so the detector needs no threshold pace (open question 2 of the design) and a slow
 /// runner's easy jog is no more a bout than a fast runner's.
 ///

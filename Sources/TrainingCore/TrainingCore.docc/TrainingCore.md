@@ -186,6 +186,9 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``StandardGradeCostModel``
 - ``GradeSeries``
 - ``GradeAdjustedPace``
+- ``PaceBoutDetector``
+- ``PaceBout``
+- ``PaceBoutSet``
 
 ### Statistics
 

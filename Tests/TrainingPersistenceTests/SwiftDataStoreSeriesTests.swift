@@ -82,4 +82,22 @@ struct SwiftDataStoreSeriesTests {
         #expect(try await store.setSeries(updates) == 60)
         #expect(try await store.activitiesMissingSeries().isEmpty)
     }
+
+    @Test("a stored activity with power but no power efforts is worked out by the best-effort backfill (IOS-185)")
+    func powerEffortBackfill() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var activity = Activity(source: .healthKit(UUID()), sport: .cycling, start: start, duration: 1_800)
+        activity.powerSamples = (0..<240).map { PowerSample(time: start.addingTimeInterval(Double($0) * 5), watts: 220) }
+        // Written as an older version did: with the power, without its efforts.
+        let context = ModelContext(container)
+        context.insert(try ActivityRecord(activity: activity))
+        try context.save()
+
+        let store = SwiftDataStore(modelContainer: container)
+        #expect(try await store.backfillBestEfforts() == 1)
+        let result = try #require(try await store.activity(id: activity.id))
+        #expect(result.powerEfforts?.bestMeanPowers.first?.watts == 220)
+        #expect(try await store.backfillBestEfforts() == 0)
+    }
 }

@@ -7,7 +7,7 @@ import Foundation
 /// therefore belongs to a sport *and* a source (see ``PowerThresholdSettings``), and zones are only worked out
 /// from power of the same source.
 public enum PowerSource: String, Sendable, Codable, Hashable, CaseIterable {
-    /// The Apple Watch's own running power (and cycling power read through it).
+    /// The Apple Watch's own running power.
     case appleWatch
     /// A Stryd foot pod.
     case stryd

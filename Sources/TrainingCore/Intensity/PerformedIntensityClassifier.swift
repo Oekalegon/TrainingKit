@@ -160,9 +160,11 @@ public struct PerformedIntensityClassifier: Sendable {
     /// The grid points of `set` that heart rate corroborates, and the zone it reached, or no zone when it didn't reach
     /// ``corroboratingZone``.
     ///
-    /// A lone bout is judged by the median zone over it. A set of several is judged by a high percentile instead: its
-    /// recoveries are too short for the heart rate to fall, so it hovers between the reps' level and the recoveries' and
-    /// the median would read 10 × 20 s with 20 s rest a zone too low; what the set reached is what its last reps peaked at.
+    /// A lone bout, and a set of long bouts, are judged by the median zone over them. A set of several *short* bouts is
+    /// judged by a high percentile instead: its recoveries are too short for the heart rate to fall, so it hovers between
+    /// the reps' level and the recoveries' and the median would read 10 × 20 s with 20 s rest a zone too low; what the set
+    /// reached is what its last reps peaked at. Long bouts don't hover, and a steady tempo run whose speed wanders can join
+    /// into a set minutes long, whose brief excursions into zone 4 must not make all of it hard.
     private func corroboratedPoints(
         of set: PaceBoutSet, in zones: [Int], runStart: Date, activityStart: Date
     ) -> (indices: Range<Int>, zone: Int?) {
@@ -171,13 +173,17 @@ public struct PerformedIntensityClassifier: Sendable {
         let upper = min(Int(((set.end - offset) / Self.gridSeconds).rounded(.down)), zones.count - 1)
         guard lower < upper else { return (0..<0, nil) }
         let window = zones[lower..<upper].sorted()
-        let position = set.boutCount > 1 ? Int(Double(window.count - 1) * Self.setPercentile) : window.count / 2
+        let isShortReps = set.boutCount > 1 && set.duration / Double(set.boutCount) <= Self.shortRepSeconds
+        let position = isShortReps ? Int(Double(window.count - 1) * Self.setPercentile) : window.count / 2
         let reached = window[position]
         return (lower..<upper, reached >= Self.corroboratingZone ? reached : nil)
     }
 
-    /// The percentile of a multi-bout set's zones that says what it reached.
+    /// The percentile of a set of short reps' zones that says what it reached.
     private static let setPercentile = 0.8
+    /// A set whose bouts, rests included, average at most this long, in seconds, is a set of short reps (10 × 20 s with
+    /// 20 s rest averages 40 s).
+    private static let shortRepSeconds: TimeInterval = 60
 
     // MARK: - Heart-rate cleaning
 

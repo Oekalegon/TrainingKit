@@ -216,4 +216,28 @@ struct PaceBoutTests {
         let spaced = try #require(PerformedIntensityClassifier().assess(run(shortReps(count: 6, repSeconds: 20, restSeconds: 300)), athlete: athlete))
         #expect(spaced.category <= .low)
     }
+
+    @Test("a steady run whose speed wobbles a few percent has no bouts")
+    func noisySteadyRun() {
+        var stretches: [Stretch] = []
+        for index in 0..<720 {
+            stretches.append(Stretch(seconds: 5, speed: 3.0 + 0.09 * sin(Double(index) * 1.3), bpm: 155))
+        }
+        #expect(detector.bouts(in: run(stretches)).isEmpty)
+    }
+
+    @Test("a set of long bouts is judged by its median zone, so brief zone 4 excursions don't make all of it hard")
+    func longSetUsesMedian() throws {
+        // Six 90 s reps with 20 s rest (one set of 660 s), the last third of it at zone 4 and the rest at zone 3.
+        var stretches = [Stretch(seconds: 600, speed: 3.0, bpm: 140)]
+        for rep in 0..<6 {
+            stretches.append(Stretch(seconds: 90, speed: 4.2, bpm: rep < 4 ? 155 : 172))
+            stretches.append(Stretch(seconds: 20, speed: 2.4, bpm: 130))
+        }
+        stretches.append(Stretch(seconds: 600, speed: 3.0, bpm: 140))
+        let session = run(stretches)
+        #expect(detector.sets(in: session).count == 1)
+        let result = try #require(PerformedIntensityClassifier().assess(session, athlete: athlete))
+        #expect(result.category < .high)
+    }
 }

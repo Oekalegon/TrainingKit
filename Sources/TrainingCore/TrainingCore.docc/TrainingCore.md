@@ -28,6 +28,12 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``PeakHeartRateDetector``
 - ``MaxHeartRateSuggestion``
 - ``LactateThresholdSource``
+- ``PowerThresholdSettings``
+- ``PowerSource``
+- ``ThresholdPowerSource``
+- ``PowerZoneModel``
+- ``PowerZone``
+- ``PowerZoneScheme``
 - ``FieldTestMeasurer``
 - ``FieldTestResult``
 - ``FieldTestError``

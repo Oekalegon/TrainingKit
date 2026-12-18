@@ -14,7 +14,27 @@ public enum PowerSource: String, Sendable, Codable, Hashable, CaseIterable {
     /// A power meter on a bike or another power sensor.
     case powerMeter
 
-    /// What an activity's power counts as while its source isn't recorded (IOS-184 will record it): every
-    /// power series read so far came from the Watch (IOS-128).
+    /// What an activity's power counts as while its source isn't recorded (``Activity/powerSource`` is `nil` until
+    /// it is read, IOS-184): every power series read before the source was recorded came from the Watch (IOS-128).
     public static let unrecordedDefault = PowerSource.appleWatch
+
+    /// The kind of device a power reading came from, judged from the app that wrote it to Health (IOS-184).
+    ///
+    /// - A Stryd pod writes through its own app, so a source named like Stryd is ``stryd``.
+    /// - The Watch writes through Health itself (bundle identifiers starting `com.apple.health`), so for a run that
+    ///   is ``appleWatch``.
+    /// - Any other app's running power, and every ride's power (the Watch has no power sensor of its own for
+    ///   cycling, so a meter sent it), is ``powerMeter``.
+    ///
+    /// - Parameters:
+    ///   - sport: The sport of the workout, running or cycling.
+    ///   - bundleIdentifier: The bundle identifier of the app that wrote the readings.
+    ///   - name: The name of that app or device, for a source whose bundle identifier doesn't say.
+    public static func source(of sport: Sport, bundleIdentifier: String, name: String = "") -> PowerSource {
+        if bundleIdentifier.localizedCaseInsensitiveContains("stryd") || name.localizedCaseInsensitiveContains("stryd") {
+            return .stryd
+        }
+        if sport == .running, bundleIdentifier.hasPrefix("com.apple.health") { return .appleWatch }
+        return .powerMeter
+    }
 }

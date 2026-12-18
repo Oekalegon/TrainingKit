@@ -14,7 +14,7 @@ public struct MissingSeries: Sendable, Hashable {
     public var lacksCadence: Bool
     /// Whether ``Activity/runningDynamics`` was never read.
     public var lacksRunningDynamics: Bool
-    /// Whether ``Activity/powerSamples`` was never read.
+    /// Whether ``Activity/powerSamples`` was never read, or has readings but no ``Activity/powerSource`` (IOS-184).
     public var lacksPower: Bool
 
     /// Creates an entry.

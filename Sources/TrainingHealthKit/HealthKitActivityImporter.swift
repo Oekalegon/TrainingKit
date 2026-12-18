@@ -128,12 +128,13 @@ public struct HealthKitActivityImporter: ActivityImporting {
                 healthKitWorkout: workout, heartRate: heartRate, speed: speed, existingID: existingID,
                 scheduledPlanID: scheduledPlanID, heartRateSensors: heartRateSensors
             )
+            let power = await powerTask
             activity.apply(SeriesUpdate(
                 elevationSamples: routePoints.map(ElevationSample.samples(from:)),
                 cadenceSamples: await cadenceTask,
                 runningDynamics: await dynamicsTask,
                 recordedElevation: RecordedElevation(healthKitMetadata: workout.metadata),
-                powerSamples: await powerTask
+                powerSamples: power?.samples, powerSource: power?.source
             ))
             if let routeStore = self.routeStore {
                 activity.geographicBounds = await self.storeRouteOrKeepBounds(routePoints, of: activity, in: routeStore)

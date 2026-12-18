@@ -113,4 +113,79 @@ struct PowerSeriesTests {
         _ = try await store.setSeries([activity.id: SeriesUpdate(powerSamples: [])])
         #expect(try await store.activitiesMissingSeries().isEmpty)
     }
+
+    @Test("a power source is judged by the app that wrote it to Health (IOS-184)")
+    func classifiesSources() {
+        #expect(PowerSource.source(of: .running, bundleIdentifier: "com.apple.health.1234") == .appleWatch)
+        #expect(PowerSource.source(of: .running, bundleIdentifier: "com.stryd.StrydApp") == .stryd)
+        #expect(PowerSource.source(of: .running, bundleIdentifier: "com.example.pod", name: "Stryd") == .stryd)
+        #expect(PowerSource.source(of: .running, bundleIdentifier: "com.garmin.connect") == .powerMeter)
+        // The Watch has no power sensor of its own for a ride: a meter sent it.
+        #expect(PowerSource.source(of: .cycling, bundleIdentifier: "com.apple.health.1234") == .powerMeter)
+        #expect(PowerSource.source(of: .cycling, bundleIdentifier: "com.stryd.StrydApp") == .stryd)
+    }
+
+    @Test("the power source is set by a series update, kept through a payload, and an older payload has none")
+    func sourcePayload() throws {
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        #expect(activity.powerSource == nil)
+        #expect(activity.lacksPower)
+        activity.apply(SeriesUpdate(powerSamples: power([200, 210])))
+        #expect(activity.powerSource == nil)
+        #expect(activity.lacksPower)
+        activity.apply(SeriesUpdate(powerSource: .stryd))
+        #expect(!activity.lacksPower)
+        let decoded = try JSONDecoder().decode(Activity.self, from: JSONEncoder().encode(activity))
+        #expect(decoded.powerSource == .stryd)
+
+        activity.powerSource = nil
+        let legacy = try JSONDecoder().decode(Activity.self, from: JSONEncoder().encode(activity))
+        #expect(legacy.powerSource == nil)
+        #expect(legacy.powerSamples == activity.powerSamples)
+    }
+
+    @Test("an activity without any power has nothing more to read, but one with power and no source does")
+    func lacksPowerRules() {
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        activity.powerSamples = []
+        #expect(!activity.lacksPower)
+        activity.powerSamples = power([200])
+        #expect(activity.lacksPower)
+        activity.powerSource = .appleWatch
+        #expect(!activity.lacksPower)
+    }
+
+    @Test("a join keeps the pieces' power source")
+    func joinedSource() throws {
+        var first = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 60)
+        var second = Activity(source: .healthKit(UUID()), sport: .running, start: start.addingTimeInterval(120), duration: 60)
+        first.powerSamples = power([300])
+        second.powerSamples = power([310], from: 120)
+        second.powerSource = .stryd
+        #expect(try #require(Activity.joined([first, second])).powerSource == .stryd)
+        first.powerSource = .appleWatch
+        #expect(try #require(Activity.joined([first, second])).powerSource == .appleWatch)
+    }
+
+    @Test("the in-memory store lists an activity whose power has no source")
+    func inMemorySourceMissing() async throws {
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        activity.powerSamples = power([200])
+        let store = InMemoryStore()
+        try await store.upsert([activity])
+        #expect(try await store.activitiesMissingSeries().map(\.lacksPower).contains(true))
+        _ = try await store.setSeries([activity.id: SeriesUpdate(powerSource: .appleWatch)])
+        #expect(try await store.activity(id: activity.id)?.powerSource == .appleWatch)
+    }
+
+    @Test("a re-read that finds no power doesn't wipe the power that is stored")
+    func emptyReadKeepsPower() {
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        activity.apply(SeriesUpdate(powerSamples: power([200, 210])))
+        activity.apply(SeriesUpdate(powerSamples: []))
+        #expect(activity.powerSamples?.count == 2)
+        var none = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        none.apply(SeriesUpdate(powerSamples: []))
+        #expect(none.powerSamples == [])
+    }
 }

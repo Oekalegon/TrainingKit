@@ -40,6 +40,9 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     public var runningDynamics: RunningDynamicsSeries?
     /// Running or cycling power over time (IOS-128). `nil` means never read; empty means the source had none.
     public var powerSamples: [PowerSample]?
+    /// The kind of device the power came from (IOS-184); `nil` until it is read, which counts as
+    /// ``PowerSource/unrecordedDefault``. Only set once there is power to speak of.
+    public var powerSource: PowerSource?
     /// The ascent and descent the recording device wrote into the workout, if any.
     public var recordedElevation: RecordedElevation?
     /// The geographic area this activity took place within, if the source reports GPS data.
@@ -158,6 +161,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
     ///   - runningDynamics: Vertical oscillation, ground contact time and stride length over time; defaults to never read.
     ///   - recordedElevation: The device's ascent and descent; defaults to none.
     ///   - powerSamples: Power over time; defaults to never read.
+    ///   - powerSource: The kind of device the power came from; defaults to not recorded.
     public init(
         id: UUID = UUID(),
         source: ActivitySource,
@@ -192,7 +196,8 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         cadenceSamples: [CadenceSample]? = nil,
         recordedElevation: RecordedElevation? = nil,
         runningDynamics: RunningDynamicsSeries? = nil,
-        powerSamples: [PowerSample]? = nil
+        powerSamples: [PowerSample]? = nil,
+        powerSource: PowerSource? = nil
     ) {
         self.id = id
         self.source = source
@@ -228,6 +233,7 @@ public struct Activity: Identifiable, Sendable, Codable, Hashable {
         self.recordedElevation = recordedElevation
         self.runningDynamics = runningDynamics
         self.powerSamples = powerSamples
+        self.powerSource = powerSource
     }
 }
 
@@ -236,7 +242,7 @@ extension Activity {
         case id, source, sport, venue, start, duration, distanceMeters, heartRate, speed, elevation, cadence
         case geographicBounds, perceivedExertion, linkedPlanID, scheduledPlanID, steps, importedLoad, isCalendarImport, isSportEdited
         case batteryStart, batteryEnd, bestEfforts, title, notes, weather, tags, shoeID, mapType, heartRateSensors
-        case elevationSamples, cadenceSamples, recordedElevation, runningDynamics, powerSamples
+        case elevationSamples, cadenceSamples, recordedElevation, runningDynamics, powerSamples, powerSource
     }
 
     /// Decodes an activity, reading a missing `steps` as empty, and a missing imported load as none, so
@@ -279,5 +285,6 @@ extension Activity {
         recordedElevation = try container.decodeIfPresent(RecordedElevation.self, forKey: .recordedElevation)
         runningDynamics = try container.decodeIfPresent(RunningDynamicsSeries.self, forKey: .runningDynamics)
         powerSamples = try container.decodeIfPresent([PowerSample].self, forKey: .powerSamples)
+        powerSource = try container.decodeIfPresent(PowerSource.self, forKey: .powerSource)
     }
 }

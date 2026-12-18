@@ -175,4 +175,45 @@ struct PaceBoutTests {
         let hrOnly = try #require(PerformedIntensityClassifier().assess(noSpeed, athlete: athlete))
         #expect(hrOnly.confidence == .medium)
     }
+
+    // MARK: - Short reps with short rest (IOS-183)
+
+    /// A warm-up, `count` reps of `repSeconds` each followed by `restSeconds`, and a cool-down.
+    private func shortReps(count: Int, repSeconds: Double, restSeconds: Double, repBPM: Double = 185) -> [Stretch] {
+        intervals(count: count, repSeconds: repSeconds, repSpeed: 4.8, repBPM: repBPM, recoverySeconds: restSeconds)
+    }
+
+    @Test("reps with a short rest between them make one set, reps with a long rest make a set each")
+    func setsJoinShortRecoveries() {
+        let tight = detector.sets(in: run(shortReps(count: 10, repSeconds: 20, restSeconds: 20)))
+        #expect(tight.count == 1)
+        #expect(tight.first?.boutCount == 10)
+        #expect(abs((tight.first?.duration ?? 0) - 380) <= 30)
+
+        let spaced = detector.sets(in: run(shortReps(count: 6, repSeconds: 20, restSeconds: 90)))
+        #expect(spaced.count == 6)
+    }
+
+    @Test("10 x 20 s with 20 s rest is a hard day")
+    func shortRepsShortRestIsHard() throws {
+        let session = run(shortReps(count: 10, repSeconds: 20, restSeconds: 20))
+        let result = try #require(PerformedIntensityClassifier().assess(session, athlete: athlete))
+        #expect(result.category == .high)
+
+        // Without the speed stream the heart rate alone, which can't resolve 20 s reps, reads it lower.
+        let hrOnly = try #require(PerformedIntensityClassifier().assess(run(shortReps(count: 10, repSeconds: 20, restSeconds: 20), speed: false), athlete: athlete))
+        #expect(hrOnly.category < .high)
+    }
+
+    @Test("8 s sprints with 5 minutes of rest are an easy day, and so are 20 s reps with long rests")
+    func sprintsWithLongRestAreEasy() throws {
+        let sprints = run(shortReps(count: 6, repSeconds: 8, restSeconds: 300))
+        // The jogged warm-up and cool-down are faster than the walked recoveries, so they stand out; the sprints don't.
+        #expect(detector.bouts(in: sprints).allSatisfy { $0.duration > 300 })
+        let result = try #require(PerformedIntensityClassifier().assess(sprints, athlete: athlete))
+        #expect(result.category <= .low)
+
+        let spaced = try #require(PerformedIntensityClassifier().assess(run(shortReps(count: 6, repSeconds: 20, restSeconds: 300)), athlete: athlete))
+        #expect(spaced.category <= .low)
+    }
 }

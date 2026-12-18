@@ -13,6 +13,20 @@ public struct PaceBout: Sendable, Equatable {
     public var duration: TimeInterval { end - start }
 }
 
+/// Bouts run together by recoveries too short to recover in: 10 × 20 s with 20 s rest is one 7 minute effort, not ten
+/// short ones (IOS-183). A lone bout is a set of one.
+public struct PaceBoutSet: Sendable, Equatable {
+    /// Seconds from the activity's start to the first bout's start.
+    public let start: TimeInterval
+    /// Seconds from the activity's start to the last bout's end.
+    public let end: TimeInterval
+    /// How many bouts it holds.
+    public let boutCount: Int
+
+    /// How long the set lasted, recoveries between its bouts included.
+    public var duration: TimeInterval { end - start }
+}
+
 /// Finds the bouts of a run: the fast stretches of an interval session, a fartlek, a fast finish (IOS-183, phase 4 of
 /// ``PerformedIntensityClassifier``, "pace as structure evidence").
 ///
@@ -21,7 +35,7 @@ public struct PaceBout: Sendable, Equatable {
 /// **grade-adjusted** speed (``GradeAdjustedPace``): the speed the same effort would give on flat ground. A run without
 /// altitude is judged on its plain speed.
 ///
-/// A bout is a stretch of at least ``minimumBoutSeconds`` whose speed, smoothed over ``smoothingSeconds``, is at least
+/// A bout is a stretch of at least ``minimumBoutSeconds`` (shorter than a heart rate can show, but not a sprint) whose speed, smoothed over ``smoothingSeconds``, is at least
 /// ``minimumSpeedGain`` faster than the run's *easy baseline*, the ``baselinePercentile`` of the run's moving speeds. The
 /// baseline comes from the run itself, so the detector needs no threshold pace (open question 2 of the design) and a slow
 /// runner's easy jog is no more a bout than a fast runner's.
@@ -37,6 +51,9 @@ public struct PaceBoutDetector: Sendable {
     public var baselinePercentile: Double
     /// How much faster than the baseline a bout is at least, as a share of it (0.15 is 15 % faster).
     public var minimumSpeedGain: Double
+    /// Bouts with a recovery between them no longer than this, in seconds, belong to one ``PaceBoutSet``: heart rate
+    /// can't recover in that time (it lags effort by about half a minute), and neither can the athlete.
+    public var maximumRecoverySeconds: TimeInterval
     /// Slower than this, in metres per second, is standing or walking to a stop, not running.
     public var minimumMovingSpeed: Double
 
@@ -45,14 +62,32 @@ public struct PaceBoutDetector: Sendable {
 
     /// Creates a detector; the defaults are starting values to tune against real runs.
     public init(
-        smoothingSeconds: TimeInterval = 30, minimumBoutSeconds: TimeInterval = 30,
-        baselinePercentile: Double = 0.35, minimumSpeedGain: Double = 0.15, minimumMovingSpeed: Double = 0.5
+        smoothingSeconds: TimeInterval = 10, minimumBoutSeconds: TimeInterval = 15,
+        baselinePercentile: Double = 0.35, minimumSpeedGain: Double = 0.15, minimumMovingSpeed: Double = 0.5,
+        maximumRecoverySeconds: TimeInterval = 30
     ) {
-        self.smoothingSeconds = smoothingSeconds.isFinite ? max(smoothingSeconds, Self.gridSeconds) : 30
-        self.minimumBoutSeconds = minimumBoutSeconds.isFinite ? max(minimumBoutSeconds, Self.gridSeconds) : 30
+        self.smoothingSeconds = smoothingSeconds.isFinite ? max(smoothingSeconds, Self.gridSeconds) : 10
+        self.minimumBoutSeconds = minimumBoutSeconds.isFinite ? max(minimumBoutSeconds, Self.gridSeconds) : 15
         self.baselinePercentile = baselinePercentile.isFinite ? min(max(baselinePercentile, 0), 1) : 0.35
         self.minimumSpeedGain = minimumSpeedGain.isFinite ? max(minimumSpeedGain, 0) : 0.15
         self.minimumMovingSpeed = minimumMovingSpeed.isFinite ? max(minimumMovingSpeed, 0) : 0.5
+        self.maximumRecoverySeconds = maximumRecoverySeconds.isFinite ? max(maximumRecoverySeconds, 0) : 30
+    }
+
+    /// The bouts of `activity` joined into sets by recoveries of at most ``maximumRecoverySeconds``, in time order.
+    ///
+    /// Bouts shorter than ``minimumBoutSeconds`` are not found, so 8 s sprints with minutes of rest between them are never
+    /// a set: they are an easy day, as the athlete decided (2026-12-18), while 10 × 20 s with 20 s rest is one hard effort.
+    public func sets(in activity: Activity) -> [PaceBoutSet] {
+        var sets: [PaceBoutSet] = []
+        for bout in bouts(in: activity) {
+            if let last = sets.last, bout.start - last.end <= maximumRecoverySeconds {
+                sets[sets.count - 1] = PaceBoutSet(start: last.start, end: bout.end, boutCount: last.boutCount + 1)
+            } else {
+                sets.append(PaceBoutSet(start: bout.start, end: bout.end, boutCount: 1))
+            }
+        }
+        return sets
     }
 
     /// The bouts of `activity`, in time order; empty for anything but a run with a usable speed stream, or a run too short
@@ -98,7 +133,8 @@ public struct PaceBoutDetector: Sendable {
             // step after its last, which makes n points last n steps.
             let start = times[index] - Self.gridSeconds / 2
             let finish = times[end - 1] + Self.gridSeconds / 2
-            if finish - start >= minimumBoutSeconds {
+            // Smoothing widens a stretch by about half its window, which would make an 8 s sprint look 18 s long.
+            if finish - start - smoothingSeconds / 2 >= minimumBoutSeconds {
                 bouts.append(PaceBout(start: start, end: finish, speed: total / Double(end - index)))
             }
             index = end

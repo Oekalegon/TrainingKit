@@ -98,7 +98,7 @@ public struct PerformedIntensityClassifier: Sendable {
         var moderateSeconds: TimeInterval = 0
         var aboveFirstZoneSeconds: TimeInterval = 0
 
-        let bouts = paceBouts.bouts(in: activity)
+        let sets = paceBouts.sets(in: activity)
         var corroboratedSeconds: TimeInterval = 0
 
         for run in series {
@@ -110,8 +110,8 @@ public struct PerformedIntensityClassifier: Sendable {
             var hard = sustained(zones, where: { $0 >= 4 })
             var tempoOrAbove = sustained(zones, where: { $0 >= 3 })
             let aerobicOrAbove = sustained(zones, where: { $0 >= 2 })
-            for bout in bouts {
-                let credited = corroboratedPoints(of: bout, in: zones, runStart: run.start, activityStart: activity.start)
+            for set in sets {
+                let credited = corroboratedPoints(of: set, in: zones, runStart: run.start, activityStart: activity.start)
                 guard let zone = credited.zone else { continue }
                 for index in credited.indices {
                     if zone >= 4 { hard[index] = true }
@@ -157,19 +157,27 @@ public struct PerformedIntensityClassifier: Sendable {
         )
     }
 
-    /// The grid points of `bout` that heart rate corroborates, and the zone it reached (its median over the bout's window), or
-    /// no zone when it didn't reach ``corroboratingZone``.
+    /// The grid points of `set` that heart rate corroborates, and the zone it reached, or no zone when it didn't reach
+    /// ``corroboratingZone``.
+    ///
+    /// A lone bout is judged by the median zone over it. A set of several is judged by a high percentile instead: its
+    /// recoveries are too short for the heart rate to fall, so it hovers between the reps' level and the recoveries' and
+    /// the median would read 10 × 20 s with 20 s rest a zone too low; what the set reached is what its last reps peaked at.
     private func corroboratedPoints(
-        of bout: PaceBout, in zones: [Int], runStart: Date, activityStart: Date
+        of set: PaceBoutSet, in zones: [Int], runStart: Date, activityStart: Date
     ) -> (indices: Range<Int>, zone: Int?) {
         let offset = runStart.timeIntervalSince(activityStart)
-        let lower = max(Int(((bout.start - offset) / Self.gridSeconds).rounded(.up)), 0)
-        let upper = min(Int(((bout.end - offset) / Self.gridSeconds).rounded(.down)), zones.count - 1)
+        let lower = max(Int(((set.start - offset) / Self.gridSeconds).rounded(.up)), 0)
+        let upper = min(Int(((set.end - offset) / Self.gridSeconds).rounded(.down)), zones.count - 1)
         guard lower < upper else { return (0..<0, nil) }
         let window = zones[lower..<upper].sorted()
-        let median = window[window.count / 2]
-        return (lower..<upper, median >= Self.corroboratingZone ? median : nil)
+        let position = set.boutCount > 1 ? Int(Double(window.count - 1) * Self.setPercentile) : window.count / 2
+        let reached = window[position]
+        return (lower..<upper, reached >= Self.corroboratingZone ? reached : nil)
     }
+
+    /// The percentile of a multi-bout set's zones that says what it reached.
+    private static let setPercentile = 0.8
 
     // MARK: - Heart-rate cleaning
 

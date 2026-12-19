@@ -114,6 +114,19 @@ struct PowerThresholdEstimatorTests {
         #expect(run(ride, sport: .cycling, source: .powerMeter).powerPerSpeed == nil)
     }
 
+    @Test("the aerobic line is the heart-rate line read at the top of heart-rate zone 2, and economy is the median watts per speed (IOS-188)")
+    func progressLines() throws {
+        let runs = [activity(daysAgo: 3, efforts: efforts([130, 140, 150, 160, 165].map { stretch(bpm: $0) }))]
+        let result = run(runs)
+        let top = try #require(athlete().heartRateZoneModel(asOf: today)?.zoneBPMRange(2)?.upperBound)
+        #expect(abs(try #require(result.aerobicWatts) - (3 * top - 230)) < 0.001)
+        #expect(abs(try #require(result.wattsPerMeterPerSecond) - 62.5) < 0.001)
+        // Cycling has no watts per speed, and no stretches no lines.
+        #expect(run([], sport: .running).aerobicWatts == nil && run([]).wattsPerMeterPerSecond == nil)
+        let ride = [activity(.cycling, daysAgo: 3, source: .powerMeter, efforts: efforts([130, 140, 150, 160, 165].map { stretch(bpm: $0) }))]
+        #expect(run(ride, sport: .cycling, source: .powerMeter).wattsPerMeterPerSecond == nil)
+    }
+
     @Test("critical power is fitted to maximal efforts and wins")
     func criticalPower() throws {
         let runs = [

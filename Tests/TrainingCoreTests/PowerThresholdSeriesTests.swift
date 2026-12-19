@@ -164,4 +164,14 @@ struct TrainingModelPowerThresholdTests {
         let (_, model) = makeModel()
         #expect(try await model.updateEstimatedPowerThresholds(asOf: today) == false)
     }
+
+    @Test("the progress is a weekly point per week, with the estimates of that day")
+    func progress() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert([sampledRun(daysAgo: 1), sampledRun(daysAgo: 8)])
+        let points = try await model.powerProgress(sport: .running, source: .appleWatch, weeks: 4, asOf: today)
+        #expect(points.count == 4 && points.last?.date == today)
+        #expect(points[0].estimation.chosen == nil)
+        #expect(points[3].estimation.chosen != nil && points[3].estimation.aerobicWatts != nil)
+    }
 }

@@ -80,6 +80,8 @@ public struct PerformedIntensityClassifier: Sendable {
         let settings: HeartRateZoneSettings
         let model: HeartRateZoneModel
         let boundaries: [Double]
+        /// The grade-cost curve in effect on the activity's day (IOS-189), for the grade-adjusted speed of its pace bouts.
+        let gradeModel: PersonalGradeCostModel
     }
 
     /// The athlete's zone context as of `activity.start`, or `nil` when none is recorded.
@@ -87,7 +89,9 @@ public struct PerformedIntensityClassifier: Sendable {
         guard let settings = athlete.heartRateZoneSettings(asOf: activity.start) else { return nil }
         let model = HeartRateZoneModel(settings: settings)
         guard let boundaries = TimeInZoneBuilder.zoneBoundaries(model) else { return nil }
-        return ZoneContext(settings: settings, model: model, boundaries: boundaries)
+        return ZoneContext(
+            settings: settings, model: model, boundaries: boundaries,
+            gradeModel: athlete.gradeCostModel(asOf: activity.start))
     }
 
     /// Classifies `activity` from an effort series already computed for it, so a caller that needs
@@ -98,7 +102,7 @@ public struct PerformedIntensityClassifier: Sendable {
         var moderateSeconds: TimeInterval = 0
         var aboveFirstZoneSeconds: TimeInterval = 0
 
-        let sets = paceBouts.sets(in: activity)
+        let sets = paceBouts.sets(in: activity, gradeModel: context.gradeModel)
         var corroboratedSeconds: TimeInterval = 0
 
         for run in series {

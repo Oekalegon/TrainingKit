@@ -146,7 +146,8 @@ public struct PaceHistory: Sendable, Equatable {
         let track = DistanceTrack(speed: speed, gapThresholdSeconds: gapThresholdSeconds)
         // A run with altitude counts the flat distance its ground was worth, so a hilly run doesn't make the forecasts of
         // flat ones slower (IOS-182). Any other activity, and a run without altitude, counts the distance it covered.
-        let gradeAdjusted = GradeAdjustedPace(activity: activity)
+        // The curve in effect on the run's day, so a run keeps the grade-adjusted pace it had (IOS-189).
+        let gradeAdjusted = GradeAdjustedPace(activity: activity, model: athlete.gradeCostModel(asOf: activity.start))
 
         var zones: [Int: Sample] = [:]
         // Each moving stretch's middle and zone, in time order, for the steps' own zones.

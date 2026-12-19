@@ -78,9 +78,14 @@ public struct PaceBoutDetector: Sendable {
     ///
     /// Bouts shorter than ``minimumBoutSeconds`` are not found, so 8 s sprints with minutes of rest between them are never
     /// a set: they are an easy day, as the athlete decided (2026-12-18), while 10 × 20 s with 20 s rest is one hard effort.
-    public func sets(in activity: Activity) -> [PaceBoutSet] {
+    ///
+    /// - Parameters:
+    ///   - activity: The run.
+    ///   - gradeModel: The grade-cost curve its speed is judged on (IOS-189): the athlete's own in effect on the run's day, or
+    ///     the standard one.
+    public func sets(in activity: Activity, gradeModel: some GradeCostModel = StandardGradeCostModel()) -> [PaceBoutSet] {
         var sets: [PaceBoutSet] = []
-        for bout in bouts(in: activity) {
+        for bout in bouts(in: activity, gradeModel: gradeModel) {
             if let last = sets.last, bout.start - last.end <= maximumRecoverySeconds {
                 sets[sets.count - 1] = PaceBoutSet(start: last.start, end: bout.end, boutCount: last.boutCount + 1)
             } else {
@@ -92,11 +97,15 @@ public struct PaceBoutDetector: Sendable {
 
     /// The bouts of `activity`, in time order; empty for anything but a run with a usable speed stream, or a run too short
     /// or too even to have any.
-    public func bouts(in activity: Activity) -> [PaceBout] {
+    ///
+    /// - Parameters:
+    ///   - activity: The run.
+    ///   - gradeModel: The grade-cost curve its speed is judged on (IOS-189); see ``sets(in:gradeModel:)``.
+    public func bouts(in activity: Activity, gradeModel: some GradeCostModel = StandardGradeCostModel()) -> [PaceBout] {
         guard activity.sport == .running else { return [] }
         let track = ElapsedDistanceTrack(speed: activity.speed, start: activity.start)
         guard let first = track.elapsed.first, let last = track.elapsed.last else { return [] }
-        let gradeAdjusted = GradeAdjustedPace(activity: activity)
+        let gradeAdjusted = GradeAdjustedPace(activity: activity, model: gradeModel)
         let half = smoothingSeconds / 2
 
         // The smoothed speed at each grid point whose whole window lies inside the track; nil where the athlete stood still.

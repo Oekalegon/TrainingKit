@@ -278,3 +278,21 @@ struct TrainingModelGradeCostTests {
         #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(8 * 86_400)))
     }
 }
+
+@Suite("The curve in effect reaches the classifier (IOS-189)")
+struct GradeCurveClassifierTests {
+    @Test("the zone context carries the curve of the activity's day")
+    func zoneContext() {
+        let run = Activity(source: .healthKit(UUID()), sport: .running, start: Date(timeIntervalSinceReferenceDate: 800_000_000), duration: 600)
+        func record(_ days: Double) -> GradeCostFitRecord {
+            GradeCostFitRecord(
+                date: run.start.addingTimeInterval(days * 86_400), uphillScale: 1.1, downhillScale: 1, riseSeconds: 30,
+                fallSeconds: 60, uphillSeconds: 3_000, downhillSeconds: 3_000, runCount: 12, isBetter: true)
+        }
+        var athlete = AthleteProfile.fixture()
+        athlete.gradeCostFits = [record(-14), record(-7)]
+        #expect(PerformedIntensityClassifier().zoneContext(for: run, athlete: athlete)?.gradeModel.uphillScale == 1.1)
+        athlete.gradeCostFits = [record(7), record(14)]
+        #expect(PerformedIntensityClassifier().zoneContext(for: run, athlete: athlete)?.gradeModel == PersonalGradeCostModel())
+    }
+}

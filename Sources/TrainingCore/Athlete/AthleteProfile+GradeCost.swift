@@ -40,6 +40,9 @@ extension AthleteProfile {
     /// The grade-cost curve in effect on `date`: the latest of ``gradeCostSettings`` on or before it, else the standard
     /// curve. A run keeps the curve of its own day, so the GAP it was shown with doesn't change when a new curve arrives.
     public func gradeCostModel(asOf date: Date) -> PersonalGradeCostModel {
-        gradeCostSettings.last { $0.effectiveDate <= date }?.model ?? PersonalGradeCostModel()
+        // Two fits are needed for any curve, so most athletes (and every call before the second fit) skip the work: this
+        // runs once per activity wherever grade-adjusted pace is computed.
+        guard gradeCostFits.count >= 2 else { return PersonalGradeCostModel() }
+        return gradeCostSettings.last { $0.effectiveDate <= date }?.model ?? PersonalGradeCostModel()
     }
 }

@@ -111,3 +111,57 @@ struct PowerThresholdSeriesTests {
         #expect(updated([other]).count == 2)
     }
 }
+
+/// A run with real samples, so the store works its efforts out: a 10 minute warm-up, then five 5 minute levels, none reaching the threshold heart rate of 170 so none counts as maximal, on the
+/// line watts = 3 × bpm − 230.
+private func sampledRun(daysAgo: Double) -> Activity {
+    let start = today.addingTimeInterval(-daysAgo * day)
+    var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 2_100)
+    activity.powerSource = .appleWatch
+    var levels: [(seconds: Int, bpm: Double)] = [(600, 100)]
+    levels += [110, 125, 140, 155, 168].map { (300, Double($0)) }
+    var offset = 0
+    var power: [PowerSample] = []
+    var heartRate: [HeartRateSample] = []
+    for level in levels {
+        for second in 0..<level.seconds {
+            heartRate.append(HeartRateSample(time: start.addingTimeInterval(Double(offset + second)), bpm: level.bpm))
+            if second % 5 == 0 {
+                power.append(PowerSample(time: start.addingTimeInterval(Double(offset + second)), watts: 3 * level.bpm - 230))
+            }
+        }
+        offset += level.seconds
+    }
+    activity.heartRate = heartRate
+    activity.powerSamples = power
+    return activity
+}
+
+@Suite("TrainingModel power threshold update (IOS-187)")
+@MainActor
+struct TrainingModelPowerThresholdTests {
+    private func makeModel() -> (InMemoryStore, TrainingModel) {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store)
+        return (store, TrainingModel(stores: stores, athlete: profile()))
+    }
+
+    @Test("the model writes the due threshold from stored activities and saves the profile")
+    func writes() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert([sampledRun(daysAgo: 1), sampledRun(daysAgo: 8)])
+        #expect(try await model.updateEstimatedPowerThresholds(asOf: today))
+        let entry = try #require(model.athlete.powerThresholdHistory.first)
+        #expect(entry.sport == .running && entry.powerSource == .appleWatch && entry.source == .estimate)
+        #expect(abs(entry.thresholdWatts - 280) < 20)
+        #expect(try await model.updateEstimatedPowerThresholds(asOf: today) == false)
+    }
+
+    @Test("without activities nothing is written")
+    func nothing() async throws {
+        let (_, model) = makeModel()
+        #expect(try await model.updateEstimatedPowerThresholds(asOf: today) == false)
+    }
+}

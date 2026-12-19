@@ -52,6 +52,8 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``BestMeanPower``
 - ``SteadyStretch``
 - ``PowerEffortCalculator``
+- ``PowerDecoupling``
+- ``PowerDecouplingCalculator``
 - ``PowerThresholdEstimator``
 - ``PowerThresholdEstimation``
 - ``PowerThresholdEstimate``

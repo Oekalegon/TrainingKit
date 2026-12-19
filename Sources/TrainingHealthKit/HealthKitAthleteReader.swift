@@ -46,13 +46,49 @@ public struct HealthKitAthleteReader: Sendable {
         async let restingHeartRate = readSmoothedRestingHeartRateBPM(asOf: today)
         async let biologicalSex = readBiologicalSex()
         async let dateOfBirth = readDateOfBirth()
+        async let bodyMass = readBodyMass(asOf: today)
         let birthDate = await dateOfBirth
         return await HealthKitAthleteSnapshot(
             restingHeartRateBPM: restingHeartRate,
             biologicalSex: biologicalSex,
             estimatedMaxHeartRateBPM: birthDate.map { hrMaxEstimator.estimatedMaxHeartRateBPM(dateOfBirth: $0, asOf: today) },
-            dateOfBirth: birthDate
+            dateOfBirth: birthDate,
+            bodyMassReadings: bodyMass
         )
+    }
+
+    /// How far back body mass is read, in days: two years, so the watts per kilogram of any recent run has a mass near
+    /// its date.
+    static let bodyMassWindowDays = 730
+
+    /// The body mass samples of the last ``bodyMassWindowDays`` days in kilograms, one a day (the day's last),
+    /// oldest first. Anything outside ``AthleteProfile/plausibleBodyMass`` is dropped.
+    ///
+    /// - Note: Swallows any HealthKit error (e.g. denied authorization) into an empty list, so one field's failure
+    ///   can never take down the others in ``snapshot(asOf:)``.
+    private func readBodyMass(asOf today: Date) async -> [BodyMassReading] {
+        let windowStart = today.addingTimeInterval(-Double(Self.bodyMassWindowDays) * 86_400)
+        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: today)
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(.bodyMass), predicate: predicate)],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        )
+        guard let samples = try? await descriptor.result(for: healthStore) else { return [] }
+        return Self.dailyReadings(samples.map {
+            BodyMassReading(date: $0.startDate, kilograms: $0.quantity.doubleValue(for: .gramUnit(with: .kilo)))
+        })
+    }
+
+    /// `readings` reduced to the last of each day and without the implausible ones, oldest first.
+    ///
+    /// - Parameter readings: The readings in any order.
+    static func dailyReadings(_ readings: [BodyMassReading], calendar: Calendar = .current) -> [BodyMassReading] {
+        var lastOfDay: [Date: BodyMassReading] = [:]
+        for reading in readings.sorted(by: { $0.date < $1.date })
+        where reading.kilograms.isFinite && AthleteProfile.plausibleBodyMass.contains(reading.kilograms) {
+            lastOfDay[calendar.startOfDay(for: reading.date)] = reading
+        }
+        return lastOfDay.values.sorted { $0.date < $1.date }
     }
 
     /// Queries the trailing ``RestingHeartRateSmoother/windowInDays`` of ordinary heart rate samples

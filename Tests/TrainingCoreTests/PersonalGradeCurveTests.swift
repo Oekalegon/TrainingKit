@@ -84,6 +84,12 @@ struct PersonalGradeCurveTests {
         #expect(!fit.isBetter)
     }
 
+    @Test("runs that never get past the warm-up give no fit, rather than a better one")
+    func warmUpOnly() {
+        let short = runs(uphill: 1.15, downhill: 1).map { GradeCostFitter.Run(steps: Array($0.steps.prefix(30))) }
+        #expect(GradeCostFitter().fit(runs: short) == nil)
+    }
+
     @Test("too few runs give no fit")
     func tooFew() {
         #expect(GradeCostFitter().fit(runs: runs(count: 3, uphill: 1.1, downhill: 1)) == nil)
@@ -243,11 +249,22 @@ struct TrainingModelGradeCostTests {
         #expect(model.athlete.gradeCostFits.count == 2)
     }
 
-    @Test("with too few runs nothing is recorded, so the next refresh tries again")
+    @Test("with too few runs nothing is recorded, so a relaunch tries again")
     func tooFew() async throws {
         let (store, model) = makeModel()
         try await store.upsert((1...3).map { rolling(daysAgo: Double($0) * 3) })
         #expect(try await model.updateGradeCostFit(asOf: today) == false)
         #expect(model.athlete.gradeCostFits.isEmpty)
+    }
+
+    @Test("a failed attempt is not repeated, and so the runs are not read again, within a week")
+    func attemptRemembered() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert((1...3).map { rolling(daysAgo: Double($0) * 3) })
+        #expect(try await model.updateGradeCostFit(asOf: today) == false)
+        // Enough runs now, but the model has just tried.
+        try await store.upsert((4...6).map { rolling(daysAgo: Double($0) * 3) })
+        #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(86_400)) == false)
+        #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(8 * 86_400)))
     }
 }

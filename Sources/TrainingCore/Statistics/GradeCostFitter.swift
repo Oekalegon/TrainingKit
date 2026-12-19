@@ -122,6 +122,8 @@ public struct GradeCostFitter: Sendable {
         let personalOnTraining = optimise(runs: training, fitUp: fitUp, fitDown: fitDown)
         let standardError = rootMeanSquare(runs: held, parameters: standardOnTraining)
         let personalError = rootMeanSquare(runs: held, parameters: personalOnTraining)
+        // Held-back runs with nothing past the warm-up say nothing about either curve.
+        guard standardError.isFinite, personalError.isFinite else { return nil }
         let final = optimise(runs: usable, fitUp: fitUp, fitDown: fitDown)
         return Fit(
             uphillScale: final.uphill, downhillScale: final.downhill, riseSeconds: final.rise, fallSeconds: final.fall,

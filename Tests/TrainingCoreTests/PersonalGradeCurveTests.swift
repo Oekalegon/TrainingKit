@@ -219,6 +219,41 @@ struct GradeCostSettingsTests {
     }
 }
 
+@Suite("Held-back errors kept on a fit (IOS-189)")
+struct GradeCostFitErrorTests {
+    private let date = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    @Test("a record keeps both errors and says how much lower the personal one is")
+    func improvement() throws {
+        let record = fit(date, up: 1.1)
+        #expect(record.standardError == 5 && record.personalError == 4)
+        #expect(abs(try #require(record.improvement) - 0.2) < 1e-9)
+        #expect(try #require(fit(date, up: 1, better: false).improvement) == 0)
+    }
+
+    @Test("a record without errors, or with a zero or non-finite standard error, has no improvement")
+    func noImprovement() {
+        var record = fit(date, up: 1.1)
+        record.standardError = nil
+        #expect(record.improvement == nil)
+        record.standardError = 0
+        #expect(record.improvement == nil)
+        record.standardError = .infinity
+        #expect(record.improvement == nil)
+    }
+
+    @Test("a record stored before the errors were kept decodes with none")
+    func older() throws {
+        let data = try JSONEncoder().encode(fit(date, up: 1.1))
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["standardError"] = nil
+        object["personalError"] = nil
+        let older = try JSONSerialization.data(withJSONObject: object)
+        let record = try JSONDecoder().decode(GradeCostFitRecord.self, from: older)
+        #expect(record.standardError == nil && record.personalError == nil && record.improvement == nil)
+    }
+}
+
 @Suite("Weekly grade-cost fit on the model (IOS-189)")
 @MainActor
 struct TrainingModelGradeCostTests {

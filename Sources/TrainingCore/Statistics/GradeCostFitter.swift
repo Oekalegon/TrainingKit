@@ -101,9 +101,11 @@ public struct GradeCostFitter: Sendable {
     /// Creates a fitter.
     public init() {}
 
-    /// The fit over `runs` (in any order), or `nil` with fewer than ``minimumRuns`` runs.
+    /// The fit over `runs`, or `nil` with fewer than ``minimumRuns`` usable runs (those of more than 20 steps).
     ///
-    /// Runs every ``holdOutEvery``th by time are held back: the standard and the personal curves are each fitted
+    /// - Parameter runs: The runs, oldest first, so that the held-back ones are spread over the whole period.
+    ///
+    /// Every ``holdOutEvery``th run is held back: the standard and the personal curves are each fitted
     /// (lag, effort slope and drift as well) on the rest and judged on those. The scales returned are then fitted on
     /// all the runs.
     public func fit(runs: [Run]) -> Fit? {

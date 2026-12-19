@@ -101,3 +101,28 @@ struct SwiftDataStoreSeriesTests {
         #expect(try await store.backfillBestEfforts() == 0)
     }
 }
+
+@Suite("SwiftData power effort read (IOS-187)")
+struct SwiftDataPowerEffortReadTests {
+    @Test("only activities with power efforts are read, with their efforts and source but none of the samples")
+    func lightRead() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var ride = Activity(source: .healthKit(UUID()), sport: .cycling, start: start, duration: 3_600)
+        ride.powerSamples = (0..<720).map { PowerSample(time: start.addingTimeInterval(Double($0) * 5), watts: 200) }
+        ride.heartRate = (0..<3_600).map { HeartRateSample(time: start.addingTimeInterval(Double($0)), bpm: 140) }
+        ride.powerSource = .powerMeter
+        let plain = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 600)
+        try await store.upsert([ride, plain])
+
+        let read = try await store.powerEffortActivities(in: start.addingTimeInterval(-60)...start.addingTimeInterval(60))
+
+        #expect(read.count == 1)
+        let result = try #require(read.first)
+        #expect(result.id == ride.id && result.sport == .cycling && result.powerSource == .powerMeter)
+        let stored = try await store.activity(id: ride.id)
+        #expect(result.powerEfforts != nil && result.powerEfforts == stored?.powerEfforts)
+        #expect(result.heartRate.isEmpty && result.powerSamples == nil)
+    }
+}

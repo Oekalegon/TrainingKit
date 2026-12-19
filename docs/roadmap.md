@@ -147,6 +147,17 @@ Show a history of biometrics (RHR, MaxHR, LTHR, and others) over time on the Ath
 
 Allow the user to train and plan by pace or power zones instead of heart-rate zones. Touches zone settings, `TRIMP`/load calculation, `IntensityTarget`, and guardrails — deep enough into the core model that it needs its own scoping session before todos beyond the placeholder exist.
 
+## Power zones, threshold estimation and the personal GAP curve (IOS-180, IOS-184 to IOS-189)
+
+**Status: kit side built, app side partly.** Not the pace/power targets of MVP 8: these are zones and estimates for activities already recorded.
+
+- Power zones (IOS-180, IOS-184): a dated threshold power per sport and `PowerSource` on `AthleteProfile.powerThresholdHistory` (estimate, manual or test); Stryd's five running zones and Coggan's seven cycling zones.
+- Power efforts (IOS-185): best mean power for 3, 5, 10, 20, 30 and 60 minutes with the heart rate at its end, and steady stretches, per activity, recomputed on every store write.
+- Threshold estimate (IOS-186): `PowerThresholdEstimator` from the heart-rate line, power per speed and critical power, with the choice between them and a confidence.
+- Weekly series and automatic update (IOS-187): `weeklySeries`, `dueThreshold`, `TrainingModel.updateEstimatedPowerThresholds(asOf:)`; a new estimate is written after two agreeing weeks more than 3 % from the one in effect, never over a test less than 90 days old or a threshold less than 14 days old.
+- Progress, decoupling, body mass (IOS-188): `powerProgress`, `PowerDecouplingCalculator`, `AthleteProfile.bodyMassHistory` (local-only) read from Apple Health.
+- Personal grade-cost curve (IOS-189, `TrainingApp/docs/design/personal-gap-curve.md`): `PersonalGradeCostModel`, `GradeCostFitter` (heart rate with its lag, judged on held-back runs), `GradeCostFitter.Run(activity:)`, weekly `AthleteProfile.gradeCostFits` (local-only) and `gradeCostModel(asOf:)`, `TrainingModel.updateGradeCostFit(asOf:)`. All thresholds are starting values tried on made-up runs only. App follow-ups: run the fit after an import, make GAP use `gradeCostModel(asOf:)` for each run's date (work the settings out once, not per run), and the Athlete screen.
+
 ## MAC — Mac planning app
 
 The Mac planning app lives in TrainingApp (design: `TrainingApp/docs/design/mac-app.md`); completed workouts, the athlete profile and routes reach it over a direct iPhone-to-Mac link, never iCloud.

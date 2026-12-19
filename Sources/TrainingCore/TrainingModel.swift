@@ -21,6 +21,9 @@ public final class TrainingModel {
     public internal(set) var trainingPlans: [TrainingPlan] = []
     /// Whether unassigned workouts and cycles were moved into a plan since this model was created.
     var didAdoptUnassigned = false
+    /// When ``updateGradeCostFit(asOf:)`` last tried a fit, made or not (IOS-189): kept in memory, so a refresh that finds
+    /// too few runs doesn't read twelve weeks of runs with samples again after every import. Tried again after a relaunch.
+    var lastGradeCostAttempt: Date?
     /// Every goal, as of the last ``load(in:asOf:)`` or goal change: goals have no date, so they aren't
     /// limited to the loaded range. Empty when the ``StoreSet`` has no ``GoalStore``.
     public private(set) var goals: [Goal] = []

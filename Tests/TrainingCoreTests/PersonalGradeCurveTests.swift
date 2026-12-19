@@ -89,3 +89,165 @@ struct PersonalGradeCurveTests {
         #expect(GradeCostFitter().fit(runs: runs(count: 3, uphill: 1.1, downhill: 1)) == nil)
     }
 }
+
+@Suite("Run steps from an activity (IOS-189)")
+struct GradeCostRunStepsTests {
+    private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    /// A 10-minute run at 3 m/s: flat for 5 minutes, then a 6 % climb, with a heart-rate reading every 5 s.
+    private func run(sport: Sport = .running, withHeartRate: Bool = true, withAltitude: Bool = true) -> Activity {
+        var meters = 0.0
+        var speed: [SpeedSample] = [], altitude: [ElevationSample] = [], heartRate: [HeartRateSample] = []
+        for second in stride(from: 0, through: 600, by: 5) {
+            let time = start.addingTimeInterval(Double(second))
+            speed.append(SpeedSample(time: time, metersPerSecond: 3))
+            altitude.append(ElevationSample(time: time, meters: 10 + (second > 300 ? 0.06 * 3 * Double(second - 300) : 0)))
+            heartRate.append(HeartRateSample(time: time, bpm: 140 + Double(second) / 20))
+            meters += 15
+        }
+        var activity = Activity(source: .healthKit(UUID()), sport: sport, start: start, duration: 600)
+        activity.distanceMeters = meters
+        activity.heartRate = withHeartRate ? heartRate : []
+        activity.speed = speed
+        activity.elevationSamples = withAltitude ? altitude : nil
+        return activity
+    }
+
+    @Test("a run becomes five-second steps with its speed, grade and heart rate")
+    func steps() throws {
+        let result = try #require(GradeCostFitter.Run(activity: run()))
+        #expect(result.steps.count >= 115 && result.steps.count <= 120)
+        let flat = try #require(result.steps.first { $0.elapsed > 100 && $0.elapsed < 200 })
+        let climb = try #require(result.steps.first { $0.elapsed > 400 && $0.elapsed < 500 })
+        #expect(abs(flat.speed - 3) < 0.01 && abs(flat.grade) < 0.005)
+        #expect(abs(climb.grade - 0.06) < 0.005)
+        #expect(abs(climb.heartRate - (140 + (climb.elapsed - 2.5) / 20)) < 0.5)
+        #expect(result.steepUphillSeconds > 250 && result.steepDownhillSeconds == 0)
+    }
+
+    @Test("only runs with heart rate and altitude give steps")
+    func requirements() {
+        #expect(GradeCostFitter.Run(activity: run(sport: .cycling)) == nil)
+        #expect(GradeCostFitter.Run(activity: run(withHeartRate: false)) == nil)
+        #expect(GradeCostFitter.Run(activity: run(withAltitude: false)) == nil)
+    }
+}
+
+private func fit(_ date: Date, up: Double, down: Double = 1, better: Bool = true) -> GradeCostFitRecord {
+    var fit = GradeCostFitRecord(
+        date: date,
+        fit: GradeCostFitter.Fit(
+            uphillScale: up, downhillScale: down, riseSeconds: 30, fallSeconds: 60, standardError: 5,
+            personalError: better ? 4 : 5, uphillSeconds: 3_000, downhillSeconds: 3_000, runCount: 20))
+    fit.isBetter = better
+    return fit
+}
+
+@Suite("Curve in effect from the weekly fits (IOS-189)")
+struct GradeCostSettingsTests {
+    private let week: TimeInterval = 7 * 86_400
+    private let origin = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private func athlete(_ fits: [GradeCostFitRecord]) -> AthleteProfile {
+        var athlete = AthleteProfile.fixture(timeZoneIdentifier: "UTC")
+        athlete.gradeCostFits = fits
+        return athlete
+    }
+
+    @Test("one good fit changes nothing; two agreeing ones set the mean from the second's date")
+    func twoAgree() {
+        let one = athlete([fit(origin, up: 1.10)])
+        #expect(one.gradeCostSettings.isEmpty)
+        let two = athlete([fit(origin, up: 1.10), fit(origin + week, up: 1.14)])
+        let setting = two.gradeCostSettings.first
+        #expect(setting?.effectiveDate == origin + week)
+        #expect(abs((setting?.model.uphillScale ?? 0) - 1.12) < 1e-12)
+        #expect(two.gradeCostModel(asOf: origin + week - 1) == PersonalGradeCostModel())
+        #expect(two.gradeCostModel(asOf: origin + 2 * week).uphillScale == setting?.model.uphillScale)
+    }
+
+    @Test("fits that disagree, or are not better, leave the standard curve")
+    func noChange() {
+        #expect(athlete([fit(origin, up: 1.05), fit(origin + week, up: 1.2)]).gradeCostSettings.isEmpty)
+        #expect(athlete([fit(origin, up: 1.1), fit(origin + week, up: 1.1, better: false)]).gradeCostSettings.isEmpty)
+    }
+
+    @Test("a single odd week keeps the curve, two in a row go back to the standard one")
+    func revert() {
+        let fits = [
+            fit(origin, up: 1.1), fit(origin + week, up: 1.1),
+            fit(origin + 2 * week, up: 1, better: false),
+            fit(origin + 3 * week, up: 1, better: false),
+        ]
+        let settings = athlete(fits).gradeCostSettings
+        #expect(settings.count == 2)
+        #expect(athlete(Array(fits.prefix(3))).gradeCostSettings.count == 1)
+        #expect(settings[1].effectiveDate == origin + 3 * week && settings[1].model == PersonalGradeCostModel())
+    }
+
+    @Test("an older run keeps the curve of its own day")
+    func olderRun() {
+        let fits = [fit(origin, up: 1.1), fit(origin + week, up: 1.1)]
+        #expect(athlete(fits).gradeCostModel(asOf: origin) == PersonalGradeCostModel())
+    }
+
+    @Test("the profile round-trips the fits, and an older profile decodes to none")
+    func coding() throws {
+        let profile = athlete([fit(origin, up: 1.1)])
+        let data = try JSONEncoder().encode(profile)
+        #expect(try JSONDecoder().decode(AthleteProfile.self, from: data).gradeCostFits == profile.gradeCostFits)
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["gradeCostFits"] = nil
+        let older = try JSONSerialization.data(withJSONObject: object)
+        #expect(try JSONDecoder().decode(AthleteProfile.self, from: older).gradeCostFits.isEmpty)
+    }
+}
+
+@Suite("Weekly grade-cost fit on the model (IOS-189)")
+@MainActor
+struct TrainingModelGradeCostTests {
+    private let today = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    private func makeModel() -> (InMemoryStore, TrainingModel) {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store)
+        return (store, TrainingModel(stores: stores, athlete: AthleteProfile.fixture(timeZoneIdentifier: "UTC")))
+    }
+
+    /// A 12-minute run over rolling ground with heart rate, one reading every 5 s.
+    private func rolling(daysAgo: Double) -> Activity {
+        let start = today.addingTimeInterval(-daysAgo * 86_400)
+        var activity = Activity(source: .healthKit(UUID()), sport: .running, start: start, duration: 720)
+        var altitude = 20.0
+        for second in stride(from: 0, through: 720, by: 5) {
+            let time = start.addingTimeInterval(Double(second))
+            let grade = [0.0, 0.06, 0.0, -0.06][(second / 90) % 4]
+            altitude += grade * 15
+            activity.speed.append(SpeedSample(time: time, metersPerSecond: 3))
+            activity.elevationSamples = (activity.elevationSamples ?? []) + [ElevationSample(time: time, meters: altitude)]
+            activity.heartRate.append(HeartRateSample(time: time, bpm: 145 + 10 * grade * 10 + Double(second) / 60))
+        }
+        return activity
+    }
+
+    @Test("a fit is recorded from stored runs, and not again within a week")
+    func weekly() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert((1...5).map { rolling(daysAgo: Double($0) * 3) })
+        #expect(try await model.updateGradeCostFit(asOf: today))
+        #expect(model.athlete.gradeCostFits.count == 1 && model.athlete.gradeCostFits[0].runCount == 5)
+        #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(6 * 86_400)) == false)
+        #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(8 * 86_400)))
+        #expect(model.athlete.gradeCostFits.count == 2)
+    }
+
+    @Test("with too few runs nothing is recorded, so the next refresh tries again")
+    func tooFew() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert((1...3).map { rolling(daysAgo: Double($0) * 3) })
+        #expect(try await model.updateGradeCostFit(asOf: today) == false)
+        #expect(model.athlete.gradeCostFits.isEmpty)
+    }
+}

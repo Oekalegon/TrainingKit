@@ -133,6 +133,26 @@ struct SplitContainerTests {
         #expect(fetched.bodyMassHistory == profile.bodyMassHistory)
     }
 
+    @Test("the grade-cost fits stay in the local record, out of the synced one (IOS-189)")
+    func gradeCostFitsStayLocal() async throws {
+        let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        var profile = AthleteProfile.fixture(name: "Alex", sex: .female, timeZoneIdentifier: "UTC")
+        profile.gradeCostFits = [
+            GradeCostFitRecord(
+                date: Date(timeIntervalSince1970: 1_700_000_000), uphillScale: 1.1, downhillScale: 0.95, riseSeconds: 30,
+                fallSeconds: 60, uphillSeconds: 3_000, downhillSeconds: 2_000, runCount: 20, isBetter: true)
+        ]
+        try await store.save(profile)
+
+        let context = ModelContext(container)
+        let record = try #require(context.fetch(FetchDescriptor<AthletePreferencesRecord>()).first)
+        let object = try #require(JSONSerialization.jsonObject(with: record.payload) as? [String: Any])
+        #expect(object["gradeCostFits"] == nil, "the fits would sync to iCloud")
+        let fetched = try #require(await store.athleteProfile())
+        #expect(fetched.gradeCostFits == profile.gradeCostFits)
+    }
+
     @Test("run availability syncs with the preferences, and a record written without it decodes to none")
     func runAvailabilitySyncs() async throws {
         let container = try TestContainers.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)

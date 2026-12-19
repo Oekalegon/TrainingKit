@@ -23,7 +23,14 @@ extension TrainingModel {
         if let last, today.timeIntervalSince(last) < interval { return false }
         lastGradeCostAttempt = today
         let from = today.addingTimeInterval(-Double(Self.gradeCostWindowDays) * 86_400)
-        let stored = try await stores.activityStore.activities(in: from...today)
+        let stored: [Activity]
+        do {
+            stored = try await stores.activityStore.activities(in: from...today)
+        } catch {
+            // A failed read is not an attempt: the next refresh may try again.
+            lastGradeCostAttempt = nil
+            throw error
+        }
         // The fit is a few seconds of arithmetic on twelve weeks of runs, so it runs off the main actor.
         let fit = await Task.detached(priority: .utility) {
             let runs = stored.filter { $0.sport == .running }

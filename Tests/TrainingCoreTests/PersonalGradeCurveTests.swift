@@ -70,6 +70,16 @@ struct PersonalGradeCurveTests {
         #expect(abs(fit.riseSeconds - 35) < 15 && abs(fit.fallSeconds - 70) < 30, "lag \(fit.riseSeconds), \(fit.fallSeconds)")
     }
 
+    @Test("a runner who saves less on descents is found out too, with the uphill scale left near one")
+    func recoversDownhill() throws {
+        for seed in [7, 11] as [UInt64] {
+            let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1, downhill: 0.85, seed: seed)))
+            #expect(abs(fit.downhillScale - 0.85) < 0.07, "seed \(seed): downhill \(fit.downhillScale)")
+            #expect(abs(fit.uphillScale - 1) < 0.06, "seed \(seed): uphill \(fit.uphillScale)")
+            #expect(fit.isBetter, "seed \(seed): standard \(fit.standardError), personal \(fit.personalError)")
+        }
+    }
+
     @Test("a runner who follows the standard curve gets no better fit from the personal one")
     func standardRunner() throws {
         let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1, downhill: 1)))

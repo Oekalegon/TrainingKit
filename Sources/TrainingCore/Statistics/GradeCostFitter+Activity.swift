@@ -14,7 +14,7 @@ extension GradeCostFitter.Run {
     ///
     /// The run is cut into steps of ``stepSeconds``. Each has the mean speed over it, the grade around its middle (from
     /// ``GradeSeries``, so a barometer wobble doesn't read as slope) and the heart-rate reading nearest its middle, within
-    /// ``heartRateReach``. Steps with no heart rate, or below ``minimumSpeed``, are left out.
+    /// `heartRateReach`. Steps with no heart rate, or below `minimumSpeed`, are left out.
     public init?(activity: Activity) {
         guard activity.sport == .running, !activity.heartRate.isEmpty else { return nil }
         let track = ElapsedDistanceTrack(speed: activity.speed, start: activity.start)

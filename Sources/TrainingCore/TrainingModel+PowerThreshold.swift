@@ -29,3 +29,29 @@ extension TrainingModel {
         }
     }
 }
+
+extension TrainingModel {
+    /// The weekly estimates for `sport` and `source` over the last `weeks` weeks (IOS-188): the points of the
+    /// progress graphs, oldest first. Each has the chosen threshold, the aerobic line (power at the top of heart-rate
+    /// zone 2) and the watts per metre a second.
+    ///
+    /// Reads the stored activities back as far as the oldest point's windows reach, without their samples.
+    ///
+    /// - Parameters:
+    ///   - sport: The sport.
+    ///   - source: The kind of device the power came from.
+    ///   - weeks: How many weekly points: at least one, at most 156 (three years).
+    ///   - today: The day of the last point.
+    /// - Throws: Whatever the activity read throws.
+    public func powerProgress(
+        sport: Sport, source: PowerSource, weeks: Int, asOf today: Date = .now
+    ) async throws -> [WeeklyPowerThreshold] {
+        let count = min(max(weeks, 1), 156)
+        let days = Double((count - 1) * PowerThresholdEstimator.seriesIntervalDays
+            + PowerThresholdEstimator.criticalPowerWindowDays)
+        let stored = try await stores.activityStore.powerEffortActivities(
+            in: today.addingTimeInterval(-days * 86_400)...today)
+        return PowerThresholdEstimator().weeklySeries(
+            activities: stored, athlete: athlete, sport: sport, source: source, through: today, weeks: count)
+    }
+}

@@ -66,17 +66,28 @@ public struct PowerThresholdEstimation: Sendable, Codable, Hashable {
     /// Whether the power-per-speed estimate lies more than 8 % from the chosen one, which points at an out of date
     /// threshold heart rate or pace, so the athlete is shown both.
     public let disagree: Bool
+    /// The power, in watts, the heart-rate line gives at the top of heart-rate zone 2 (IOS-188): the aerobic fitness
+    /// line. It rises as easy running gets more economical, even in a base phase with no hard sessions. `nil` without
+    /// a heart-rate line or heart-rate zones, or when the line wasn't made from heart rates reaching that far.
+    public let aerobicWatts: Double?
+    /// The median watts per metre a second on flat stretches (IOS-188): the running economy line. It should stay
+    /// fairly flat, so a change points at a new watch, new shoes or a change in body weight rather than fitness.
+    /// `nil` unless running with enough flat stretches.
+    public let wattsPerMeterPerSecond: Double?
 
     /// Creates an estimation.
     public init(
         heartRate: PowerThresholdEstimate?, powerPerSpeed: PowerThresholdEstimate?,
-        criticalPower: PowerThresholdEstimate?, chosen: PowerThresholdEstimate?, disagree: Bool
+        criticalPower: PowerThresholdEstimate?, chosen: PowerThresholdEstimate?, disagree: Bool,
+        aerobicWatts: Double? = nil, wattsPerMeterPerSecond: Double? = nil
     ) {
         self.heartRate = heartRate
         self.powerPerSpeed = powerPerSpeed
         self.criticalPower = criticalPower
         self.chosen = chosen
         self.disagree = disagree
+        self.aerobicWatts = aerobicWatts
+        self.wattsPerMeterPerSecond = wattsPerMeterPerSecond
     }
 }
 
@@ -131,8 +142,12 @@ public struct PowerThresholdEstimator: Sendable {
                 && ($0.powerSource ?? Self.assumedSource(for: sport)) == source
         }
         let lthr = athlete.heartRateZoneSettings(asOf: date)?.lactateThresholdHeartRateBPM
-        let heartRate = lthr.flatMap { heartRateEstimate(usable, sport: sport, lthr: $0, asOf: date) }
-        let perSpeed = sport == .running ? powerPerSpeedEstimate(usable, athlete: athlete, asOf: date) : nil
+        let fit = heartRateFit(usable, sport: sport, asOf: date)
+        let heartRate = lthr.flatMap { fit?.estimate(atThreshold: $0) }
+        let speed = sport == .running ? powerPerSpeed(usable, athlete: athlete, asOf: date) : nil
+        let perSpeed = speed?.estimate
+        let zone2Top = athlete.heartRateZoneModel(asOf: date)?.zoneBPMRange(2)?.upperBound
+        let aerobic = zone2Top.flatMap { fit?.watts(atAerobicTop: $0) }
         let critical = criticalPowerEstimate(usable, lthr: lthr, asOf: date)
 
         let chosen: PowerThresholdEstimate?
@@ -150,7 +165,8 @@ public struct PowerThresholdEstimator: Sendable {
             disagree = abs(perSpeed.watts - chosen.watts) > Self.disagreement * chosen.watts
         }
         return PowerThresholdEstimation(
-            heartRate: heartRate, powerPerSpeed: perSpeed, criticalPower: critical, chosen: chosen, disagree: disagree)
+            heartRate: heartRate, powerPerSpeed: perSpeed, criticalPower: critical, chosen: chosen, disagree: disagree,
+            aerobicWatts: aerobic, wattsPerMeterPerSecond: speed?.ratio)
     }
 
     /// What an activity's power counts as while its source isn't read: a ride's is a power meter's and anything else's
@@ -169,9 +185,34 @@ public struct PowerThresholdEstimator: Sendable {
         sport != .running || abs(stretch.meanGrade ?? 0) <= flatGrade
     }
 
-    private func heartRateEstimate(
-        _ activities: [Activity], sport: Sport, lthr: Double, asOf date: Date
-    ) -> PowerThresholdEstimate? {
+    /// The line of power against heart rate through the recent steady stretches.
+    private struct HeartRateFit {
+        let slope: Double
+        let intercept: Double
+        let low: Double
+        let high: Double
+        let inputCount: Int
+        let activityCount: Int
+
+        /// The estimate at the threshold heart rate `lthr`, or `nil` when it isn't a power.
+        func estimate(atThreshold lthr: Double) -> PowerThresholdEstimate? {
+            let watts = intercept + slope * lthr
+            guard watts.isFinite, watts > 0 else { return nil }
+            return PowerThresholdEstimate(
+                method: .heartRate, watts: watts, confidence: high >= lthr - PowerThresholdEstimator.reachBPM ? .good : .uncertain,
+                inputCount: inputCount, activityCount: activityCount, heartRateRange: low...high)
+        }
+
+        /// The power at the top of heart-rate zone 2, or `nil` when the stretches don't reach near that heart rate (the
+        /// line would be stretched past what was measured).
+        func watts(atAerobicTop bpm: Double) -> Double? {
+            guard bpm >= low - PowerThresholdEstimator.reachBPM, bpm <= high else { return nil }
+            let watts = intercept + slope * bpm
+            return watts.isFinite && watts > 0 ? watts : nil
+        }
+    }
+
+    private func heartRateFit(_ activities: [Activity], sport: Sport, asOf date: Date) -> HeartRateFit? {
         var points: [(heartRate: Double, watts: Double, weight: Double)] = []
         var contributing = Set<UUID>()
         for activity in activities where Self.days(from: activity.start, to: date) <= Double(Self.steadyWindowDays) {
@@ -186,16 +227,14 @@ public struct PowerThresholdEstimator: Sendable {
             high - low >= Self.minimumHeartRateSpread,
             let line = Self.weightedLine(points.map { ($0.heartRate, $0.watts, $0.weight) }), line.slope > 0
         else { return nil }
-        let watts = line.intercept + line.slope * lthr
-        guard watts.isFinite, watts > 0 else { return nil }
-        return PowerThresholdEstimate(
-            method: .heartRate, watts: watts, confidence: high >= lthr - Self.reachBPM ? .good : .uncertain,
-            inputCount: points.count, activityCount: contributing.count, heartRateRange: low...high)
+        return HeartRateFit(
+            slope: line.slope, intercept: line.intercept, low: low, high: high, inputCount: points.count,
+            activityCount: contributing.count)
     }
 
-    private func powerPerSpeedEstimate(
+    private func powerPerSpeed(
         _ activities: [Activity], athlete: AthleteProfile, asOf date: Date
-    ) -> PowerThresholdEstimate? {
+    ) -> (estimate: PowerThresholdEstimate, ratio: Double)? {
         var ratios: [Double] = []
         var contributing = Set<UUID>()
         for activity in activities where Self.days(from: activity.start, to: date) <= Double(Self.steadyWindowDays) {
@@ -210,9 +249,10 @@ public struct PowerThresholdEstimator: Sendable {
         let sorted = ratios.sorted()
         let middle = sorted.count / 2
         let median = sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
-        return PowerThresholdEstimate(
+        let estimate = PowerThresholdEstimate(
             method: .powerPerSpeed, watts: median * (1_000 / pace), confidence: .good, inputCount: ratios.count,
             activityCount: contributing.count)
+        return (estimate, median)
     }
 
     private func criticalPowerEstimate(

@@ -13,7 +13,7 @@ public enum HealthKitAuthorization {
     /// activity has no pace chart; and workout routes (`HKSeriesType.workoutRoute()`, MAC-108), which
     /// give an activity its route and `GeographicBounds`; and step counts and cycling cadence, from
     /// which the cadence series comes; and running vertical oscillation, ground contact time and stride
-    /// length (IOS-129); and running and cycling power (IOS-128).
+    /// length (IOS-129); and running and cycling power (IOS-128); and body mass, for watts per kilogram (IOS-188).
     public static var readTypes: Set<HKObjectType> {
         [
             HKSeriesType.workoutRoute(),
@@ -32,6 +32,7 @@ public enum HealthKitAuthorization {
             HKQuantityType(.runningStrideLength),
             HKQuantityType(.runningPower),
             HKQuantityType(.cyclingPower),
+            HKQuantityType(.bodyMass),
             HKCharacteristicType(.dateOfBirth),
             HKCharacteristicType(.biologicalSex),
         ]

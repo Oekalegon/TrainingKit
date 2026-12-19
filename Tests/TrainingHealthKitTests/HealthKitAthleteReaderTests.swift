@@ -2,6 +2,7 @@
 import HealthKit
 import Foundation
 import Testing
+import TrainingCore
 @testable import TrainingHealthKit
 
 @Suite("HealthKitAthleteReader")
@@ -25,6 +26,25 @@ struct HealthKitAthleteReaderTests {
         #expect(snapshot.biologicalSex == nil)
         #expect(snapshot.estimatedMaxHeartRateBPM == nil)
         #expect(snapshot.dateOfBirth == nil)
+        #expect(snapshot.bodyMassReadings.isEmpty)
+    }
+
+    @Test("body mass readings are reduced to the last of each day, without the implausible ones (IOS-188)")
+    func bodyMassDaily() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = Date(timeIntervalSince1970: 1_700_006_400)  // 2023-11-15 00:00 UTC
+        let readings = [
+            BodyMassReading(date: midnight.addingTimeInterval(8 * 3_600), kilograms: 70.4),
+            BodyMassReading(date: midnight.addingTimeInterval(20 * 3_600), kilograms: 70.0),
+            BodyMassReading(date: midnight.addingTimeInterval(86_400 + 3_600), kilograms: 69.5),
+            BodyMassReading(date: midnight.addingTimeInterval(2 * 86_400), kilograms: 7),
+            BodyMassReading(date: midnight.addingTimeInterval(3 * 86_400), kilograms: .nan),
+        ]
+
+        let daily = HealthKitAthleteReader.dailyReadings(readings, calendar: calendar)
+
+        #expect(daily.map(\.kilograms) == [70.0, 69.5])
     }
 }
 #endif

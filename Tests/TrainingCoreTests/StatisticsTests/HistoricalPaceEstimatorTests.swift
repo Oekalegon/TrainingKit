@@ -88,6 +88,31 @@ struct HistoricalPaceEstimatorTests {
 
     // MARK: - Fallback
 
+    @Test("a hilly run counts the flat distance of the curve in effect on its day, and a later curve doesn't change it (IOS-189)")
+    func personalCurveByDay() throws {
+        func fit(_ date: Date) -> GradeCostFitRecord {
+            GradeCostFitRecord(
+                date: date, uphillScale: 1.2, downhillScale: 1, riseSeconds: 30, fallSeconds: 60, uphillSeconds: 3_000,
+                downhillSeconds: 3_000, runCount: 12, isBetter: true)
+        }
+        let run = climbingRun(start: day(0), seconds: 1200, metersPerSecond: 2.0, bpm: 140, grade: 0.06)
+        func flatMeters(_ athlete: AthleteProfile) throws -> Double {
+            let observation = try #require(
+                PaceHistory.observation(for: run, workout: nil, athlete: athlete, gapThresholdSeconds: gap))
+            return observation.zones.values.reduce(0) { $0 + $1.meters }
+        }
+        var standard = athlete
+        var before = athlete
+        before.gradeCostFits = [fit(day(-14)), fit(day(-7))]
+        var after = athlete
+        after.gradeCostFits = [fit(day(7)), fit(day(14))]
+        standard.gradeCostFits = []
+
+        let usual = try flatMeters(standard)
+        #expect(try flatMeters(before) > usual * 1.03, "a curve already in effect weighs the climb more")
+        #expect(try flatMeters(after) == usual, "a curve that took effect after the run leaves it as it was")
+    }
+
     @Test("without history the forecast is the pace model's")
     func emptyHistoryUsesPaceModel() {
         let projection = forecast(

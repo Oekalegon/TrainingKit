@@ -107,6 +107,16 @@ struct PaceBoutTests {
         #expect(detector.bouts(in: run(hill, altitude: false)).isEmpty)
     }
 
+    @Test("the bouts' speed follows the grade-cost curve given (IOS-189)")
+    func boutSpeedFollowsCurve() throws {
+        let hill = intervals(count: 6, repSeconds: 90, repSpeed: 3.0, repGrade: 0.07, repBPM: 170)
+        let activity = run(hill)
+        let standard = try #require(detector.bouts(in: activity).first)
+        let costly = try #require(detector.bouts(in: activity, gradeModel: PersonalGradeCostModel(uphillScale: 1.2)).first)
+        let cheap = try #require(detector.bouts(in: activity, gradeModel: PersonalGradeCostModel(uphillScale: 0.8)).first)
+        #expect(costly.speed > standard.speed && standard.speed > cheap.speed)
+    }
+
     @Test("other sports, runs without a speed stream and a standing-still run have no bouts")
     func nothingToFind() {
         let reps = intervals(count: 4, repSeconds: 120, repSpeed: 4.2, repBPM: 170)

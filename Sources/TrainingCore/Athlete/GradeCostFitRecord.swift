@@ -23,11 +23,25 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
     public var runCount: Int
     /// Whether it predicted held-back heart rate clearly better than the standard curve.
     public var isBetter: Bool
+    /// The error, in bpm, of the heart rate predicted for the held-back runs with the standard curve; `nil` on a record
+    /// made before the errors were kept.
+    public var standardError: Double?
+    /// The same with the fitted scales; `nil` on a record made before the errors were kept.
+    public var personalError: Double?
+
+    /// How much lower the fitted curve's error was than the standard curve's, as a fraction (0.05 is 5 % lower, negative
+    /// is worse); `nil` without both errors, or when the standard curve's is zero or not finite.
+    public var improvement: Double? {
+        guard let standardError, let personalError, standardError.isFinite, personalError.isFinite, standardError > 0
+        else { return nil }
+        return 1 - personalError / standardError
+    }
 
     /// Creates a record from its values.
     public init(
         date: Date, uphillScale: Double, downhillScale: Double, riseSeconds: Double, fallSeconds: Double,
-        uphillSeconds: TimeInterval, downhillSeconds: TimeInterval, runCount: Int, isBetter: Bool
+        uphillSeconds: TimeInterval, downhillSeconds: TimeInterval, runCount: Int, isBetter: Bool,
+        standardError: Double? = nil, personalError: Double? = nil
     ) {
         self.date = date
         self.uphillScale = uphillScale
@@ -38,6 +52,8 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
         self.downhillSeconds = downhillSeconds
         self.runCount = runCount
         self.isBetter = isBetter
+        self.standardError = standardError
+        self.personalError = personalError
     }
 
     /// Creates a record from the fit `fit` made on `date`.
@@ -51,5 +67,7 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
         downhillSeconds = fit.downhillSeconds
         runCount = fit.runCount
         isBetter = fit.isBetter
+        standardError = fit.standardError
+        personalError = fit.personalError
     }
 }

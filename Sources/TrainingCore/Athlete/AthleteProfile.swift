@@ -103,6 +103,9 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     /// The body mass readings read from Apple Health, in any order (IOS-188). Empty until a read finds some. Use
     /// ``bodyMassKilograms(asOf:)`` for the mass on a date. Local-only, like the rest of the health data.
     public var bodyMassHistory: [BodyMassReading]
+    /// The weekly fits of the personal grade-cost curve, in any order (IOS-189). Empty until a fit is made. Use
+    /// ``gradeCostModel(asOf:)`` for the curve in effect on a date. Local-only, being worked out from heart rate.
+    public var gradeCostFits: [GradeCostFitRecord]
 
     /// Creates an athlete profile.
     ///
@@ -128,6 +131,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     ///     replaces the single entry `paceModel` would make.
     ///   - powerThresholdHistory: Every ``PowerThresholdSettings`` this athlete has recorded; defaults to none.
     ///   - bodyMassHistory: The body mass readings read from Apple Health; defaults to none.
+    ///   - gradeCostFits: The weekly grade-cost fits; defaults to none.
     public init(
         id: UUID = UUID(),
         name: String = "",
@@ -145,7 +149,8 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         paceHistory: [PaceSettings]? = nil,
         heightCentimeters: Double? = nil,
         powerThresholdHistory: [PowerThresholdSettings] = [],
-        bodyMassHistory: [BodyMassReading] = []
+        bodyMassHistory: [BodyMassReading] = [],
+        gradeCostFits: [GradeCostFitRecord] = []
     ) {
         self.id = id
         self.name = name
@@ -165,6 +170,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         self.runAvailability = runAvailability
         self.powerThresholdHistory = powerThresholdHistory
         self.bodyMassHistory = bodyMassHistory
+        self.gradeCostFits = gradeCostFits
     }
 
     /// The shortest height, in centimetres (20 inches), that counts: below it a value is a slip, such as feet typed as
@@ -183,7 +189,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, name, sex, paceModel, paceHistory, timeZone, weekStartsOn, mainSport, mainVenue, heartRateZoneHistory
         case dateOfBirth, usesHealthKitRestingHeartRate, avatarImageData, runAvailability, heightCentimeters
-        case powerThresholdHistory, bodyMassHistory
+        case powerThresholdHistory, bodyMassHistory, gradeCostFits
     }
 
     /// Custom decoding so profiles persisted before `mainSport`, `dateOfBirth`, `paceHistory`,
@@ -219,6 +225,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         powerThresholdHistory = try container.decodeIfPresent([PowerThresholdSettings].self, forKey: .powerThresholdHistory)
             ?? []
         bodyMassHistory = try container.decodeIfPresent([BodyMassReading].self, forKey: .bodyMassHistory) ?? []
+        gradeCostFits = try container.decodeIfPresent([GradeCostFitRecord].self, forKey: .gradeCostFits) ?? []
     }
 
     /// Encodes the full ``paceHistory`` and also the current ``paceModel`` under its old key, so a
@@ -242,6 +249,7 @@ public struct AthleteProfile: Sendable, Codable, Equatable {
         try container.encode(runAvailability, forKey: .runAvailability)
         try container.encode(powerThresholdHistory, forKey: .powerThresholdHistory)
         try container.encode(bodyMassHistory, forKey: .bodyMassHistory)
+        try container.encode(gradeCostFits, forKey: .gradeCostFits)
     }
 
     /// The venue to preselect for a plan of `sport`: ``mainVenue`` when `sport` is ``mainSport``,

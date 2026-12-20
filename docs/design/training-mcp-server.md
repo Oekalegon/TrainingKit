@@ -1,0 +1,90 @@
+# Training MCP server (KIT-12, scoped in KIT-13)
+
+An MCP server that lets an assistant such as Claude read the athlete's training data and propose plan changes, for
+**analysing past training and planning the next block** (alongside the Run Elite / triphasic skill, `triphasic-design.md`).
+It exposes the `TrainingTools` registry of [`trainingKit-design.md` §11](trainingKit-design.md#11-llm-tool-layer-trainingtools-mvp-3)
+over MCP, so the AI Coach and the MCP server share one tool set. Decisions of 2026-12-20; the tickets are KIT-12 to KIT-25.
+
+## 1. Decisions
+
+| Question | Decision |
+|---|---|
+| Where it runs | Inside the Mac app, as a local server on `127.0.0.1`. A small stdio shim lets Claude Desktop and Claude Code launch a connection to it. It works only while the app runs. |
+| Switch | A preference in the Mac app turns it on and off. **Off by default.** Off stops the listener and drops connections. |
+| First uses | Analysing past training; planning the next block. |
+| Writes | Only into a sandbox (§5), never into the stores. The user reviews the diff and approves it in the app. `commit_sandbox` is not a tool. |
+| Who sees the data | Claude only, through the athlete's own clients. No local-model requirement. |
+| Numbers | Computed by deterministic tools in `TrainingCore`; the model never computes a metric (§4). |
+
+Why inside the app: the app already holds the synced and local stores behind `TrainingModel`, so there is no second process
+opening a SwiftData store that CloudKit is mirroring. The cost is that the server is only there while the app runs; a read-only
+command-line server on the same registry can follow if that hurts.
+
+## 2. What data the Mac has
+
+Activities and the profile live in the local-only store (`icloud-healthkit-compliance-architecture.md`). They reach the Mac from
+the iPhone through the link session (`LinkSender` and `LinkReceiver` in TrainingApp, MAC-103), which mirrors the iPhone's
+workouts, deletions included. It is not iCloud. So an analysis can be **as old as the last link**.
+
+Every read result therefore carries `dataAsOf`: the start of the newest activity and when the Mac was last linked. The model is
+told to say so when the data is stale (KIT-25).
+
+## 3. Transport and security
+
+- The listener binds to `127.0.0.1` only, on a fixed port the preference shows.
+- A bearer token, kept in the Keychain, is required on every request. The preference shows it, can copy it and can regenerate it,
+  which disconnects the clients.
+- The `Host` and `Origin` headers are checked: any web page the athlete visits can send requests to localhost, and this is health data.
+- The shim reads the token from the Keychain item or an environment variable, forwards over stdio, and answers with a plain message
+  when the app is not running or the server is switched off ("The Training server is off: switch it on in Preferences").
+- The transport details (Streamable HTTP and how Claude Desktop and Claude Code reach a local server) are checked against the
+  current MCP client documentation when the shim is built (KIT-22). The Messages API connector is for remote servers only and is
+  not used.
+
+## 4. Tools
+
+The tool set is §11.2 of the design doc, with these names; none of it is registered yet (only the framework exists:
+`ToolRegistry`, `ToolSchema`, `PlanSandbox`).
+
+- **Read** (KIT-15): `get_athlete_profile` (thresholds and zones per sport, the grade-cost curve in use and from when, body mass),
+  `list_activities(range, sport?)` (summaries only, never streams), `get_fitness_metrics(range, resolution)`,
+  `get_period_stats`, `get_cycle_stats`, `list_workouts`, `list_planned_activities(range)`, `list_cycles`, `list_races`,
+  `evaluate_plan(scope)`. Activity detail (zone time, splits) comes from a `get_activity` tool; samples only on request, downsampled.
+- **Metrics** (KIT-19): everything a model would otherwise have to calculate (load, CTL, ATL, TSB, ramp rate, monotony, zone
+  time, trends, comparing two periods) returns from code, with its **definition, unit and window** next to the number.
+- **Write, sandbox only** (KIT-20): `add_planned_activity`, `move_planned_activity`, `remove_planned_activity`, `create_workout`,
+  `layout_cycles`, `simulate` (KIT-21), `diff_sandbox`. Every mutating tool re-runs `PlanEvaluator` and returns the findings.
+- **Output policy** (KIT-23): row and byte caps, paging for long ranges, summaries by default, a local log of every call with
+  arguments redacted to IDs (§11.5).
+
+## 5. Writing: one draft, approved in the app
+
+A `TrainingPlan` is a first-class object with a status (draft, active, archived); workouts and cycles belong to it through
+`planID`, and only the active plan feeds the fitness series. `PlanSandbox` snapshots the committed stores; tools change a
+working copy; `diff()` summarises committed against sandbox; `commit(to:)` writes, and refuses to delete a planned workout that an
+activity has since completed.
+
+For the server: Claude works in **one sandbox per session**, and nothing reaches the stores until the athlete opens the diff in
+the app and approves it (or discards it). Open: whether committing can promote a draft `TrainingPlan` to the active plan, or
+only edits the active plan's workouts (KIT-20 checks the code and adds it if missing). WorkoutKit scheduling happens only after approval.
+
+## 6. Privacy
+
+- Off by default; the first time it is switched on the athlete sees what leaves the process: activity summaries, zones, load and
+  plans, to the client they connected.
+- Raw heart-rate and GPS streams are not returned unless asked for, and then downsampled. Routes and the athlete's date of
+  birth, sex and exact location are never returned (to confirm in KIT-23).
+- Every call is logged locally so the athlete can see what Claude asked for.
+
+## 7. Build order
+
+Tools first, then the transport, then the app: KIT-15 and KIT-19 (tools), KIT-16 and KIT-22 (adapter and shim, tried against a
+test store), KIT-17 (connect to Claude), KIT-14 and KIT-18 (the server and the switch in the Mac app), KIT-23 and KIT-25, then
+KIT-20 and KIT-21 (the draft plan and simulate), and KIT-24 (a first real analysis and planning session with the triphasic skill).
+
+## 8. Open questions
+
+- Promoting a draft plan to the active plan (§5).
+- Whether the sandbox survives the server being switched off or the app quitting (proposal: no; a draft is lost unless approved).
+- What inputs the Run Elite skill expects from the data (weekly volume per phase, race speed and the like), and which tool returns them.
+- Which Mac app hosts the server: the Mac planning app (MAC) that holds the linked activities.

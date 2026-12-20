@@ -1428,6 +1428,10 @@ The sandbox is also what a non-LLM UI uses for "try this change and see the curv
 
 Tests: schema round-trips for every tool input, a scripted fake provider that exercises the loop end to end, and a "runaway model" test that asserts the iteration bound stops a tool loop that never terminates.
 
+### 11.6 MCP server
+
+The same registry is served to Claude Desktop and Claude Code as a local MCP server inside the Mac app, switchable in its preferences: see [`training-mcp-server.md`](training-mcp-server.md) (KIT-12).
+
 ---
 
 ## 12. Roadmap seams

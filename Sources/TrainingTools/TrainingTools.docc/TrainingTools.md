@@ -11,3 +11,10 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 ### Overview
 
 - ``TrainingTools``
+
+### Read-only tools (KIT-15)
+
+- ``ToolRegistry/trainingReadTools()``
+- ``GetAthleteProfileTool``
+- ``ListActivitiesTool``
+- ``GetFitnessMetricsTool``

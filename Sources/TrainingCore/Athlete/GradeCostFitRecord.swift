@@ -29,6 +29,13 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
     /// The same with the fitted scales; `nil` on a record made before the errors were kept.
     public var personalError: Double?
 
+    /// The ``GradeCostFitter/version`` that made the fit; `nil` for a fit made before versions were kept.
+    public var method: Int?
+
+    /// Whether the fit was made by the current fitting method. An older one is dropped, and refitted, by
+    /// ``TrainingModel/updateGradeCostFit(asOf:)``.
+    public var isCurrent: Bool { (method ?? 0) >= GradeCostFitter.version }
+
     /// Whether a fitted scale ended at the edge of its range, which says the fit chased noise; such a fit is never ``isBetter``.
     public var reachesLimit: Bool {
         GradeCostFitter.isAtLimit(scale: uphillScale, seconds: uphillSeconds)
@@ -47,7 +54,7 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
     public init(
         date: Date, uphillScale: Double, downhillScale: Double, riseSeconds: Double, fallSeconds: Double,
         uphillSeconds: TimeInterval, downhillSeconds: TimeInterval, runCount: Int, isBetter: Bool,
-        standardError: Double? = nil, personalError: Double? = nil
+        standardError: Double? = nil, personalError: Double? = nil, method: Int? = GradeCostFitter.version
     ) {
         self.date = date
         self.uphillScale = uphillScale
@@ -60,6 +67,7 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
         self.isBetter = isBetter
         self.standardError = standardError
         self.personalError = personalError
+        self.method = method
     }
 
     /// Creates a record from the fit `fit` made on `date`.
@@ -75,5 +83,6 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
         isBetter = fit.isBetter
         standardError = fit.standardError
         personalError = fit.personalError
+        method = GradeCostFitter.version
     }
 }

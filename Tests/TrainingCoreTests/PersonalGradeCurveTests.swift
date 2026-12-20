@@ -274,6 +274,20 @@ struct GradeCostFitErrorTests {
         let record = try JSONDecoder().decode(GradeCostFitRecord.self, from: older)
         #expect(record.standardError == nil && record.personalError == nil && record.improvement == nil)
     }
+
+    @Test("a record knows the fitting method that made it; one stored without a version is not current")
+    func methodVersion() throws {
+        let record = fit(date, up: 1.1)
+        #expect(record.method == GradeCostFitter.version && record.isCurrent)
+        let data = try JSONEncoder().encode(record)
+        var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["method"] = nil
+        let older = try JSONDecoder().decode(GradeCostFitRecord.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(older.method == nil && !older.isCurrent)
+        object["method"] = GradeCostFitter.version + 1
+        let newer = try JSONDecoder().decode(GradeCostFitRecord.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(newer.isCurrent)
+    }
 }
 
 @Suite("Weekly grade-cost fit on the model (IOS-189)")
@@ -316,20 +330,22 @@ struct TrainingModelGradeCostTests {
         #expect(model.athlete.gradeCostFits.count == 2)
     }
 
-    @Test("fits stored without held-back errors come from the old noisy code: they are dropped and a new fit is made at once")
+    @Test("fits made by an older fitting method are dropped and a new fit is made at once, whether or not they kept errors")
     func staleFitsReplaced() async throws {
         let (store, model) = makeModel()
         try await store.upsert((1...5).map { rolling(daysAgo: Double($0) * 3) })
         var made = GradeCostFitRecord(
             date: today.addingTimeInterval(-86_400), uphillScale: 1.2, downhillScale: 1, riseSeconds: 30, fallSeconds: 60,
             uphillSeconds: 24_000, downhillSeconds: 20_000, runCount: 25, isBetter: true)
-        made.standardError = nil
+        made.standardError = 5
+        made.personalError = 4
+        made.method = nil
         let stale = made
         try await model.updateAthlete(asOf: today) { var copy = $0; copy.gradeCostFits = [stale]; return copy }
         #expect(try await model.updateGradeCostFit(asOf: today))
         #expect(model.athlete.gradeCostFits.count == 1)
-        #expect(model.athlete.gradeCostFits[0].date == today && model.athlete.gradeCostFits[0].standardError != nil)
-        // With errors kept, the week's wait applies again.
+        #expect(model.athlete.gradeCostFits[0].date == today && model.athlete.gradeCostFits[0].isCurrent)
+        // Once current, the week's wait applies again.
         #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(86_400)) == false)
     }
 

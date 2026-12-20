@@ -13,19 +13,20 @@ extension TrainingModel {
     /// reading anything. A fit that can't be made (too few runs with heart rate and altitude) is not recorded, but the
     /// attempt is remembered until the app is relaunched, so the runs aren't read again after every import. The curve in effect is then ``AthleteProfile/gradeCostModel(asOf:)``.
     ///
-    /// A stored fit without held-back errors was made before they were kept (TrainingKit#207), by a version that read grade
-    /// over 50 m and so counted a barometer wobble as steep ground (2026-12-20). Such fits are dropped first, and the
-    /// week's wait doesn't apply while there were any, so the athlete gets a fit from the fixed code at once.
+    /// A stored fit made by an older ``GradeCostFitter/version`` (one that read grade over 50 m and so counted a barometer
+    /// wobble as steep ground, 2026-12-20) is dropped first, and the week's wait doesn't apply while there were any, so
+    /// the athlete gets a fit from the current method at once. Once the fit is current this happens only when the version
+    /// is raised again.
     ///
     /// - Parameter today: The day to fit for.
     /// - Returns: Whether a fit was recorded.
     /// - Throws: Whatever the activity read or the profile save throws.
     @discardableResult
     public func updateGradeCostFit(asOf today: Date = .now) async throws -> Bool {
-        if athlete.gradeCostFits.contains(where: { $0.standardError == nil }) {
+        if athlete.gradeCostFits.contains(where: { !$0.isCurrent }) {
             try await updateAthlete(asOf: today) { athlete in
                 var result = athlete
-                result.gradeCostFits.removeAll { $0.standardError == nil }
+                result.gradeCostFits.removeAll { !$0.isCurrent }
                 return result
             }
         }

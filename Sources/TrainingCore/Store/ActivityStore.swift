@@ -39,6 +39,18 @@ public protocol ActivityStore: Sendable {
     /// - Throws: If any stored activity can't be read; no partial result is returned.
     func powerEffortActivities(in range: ClosedRange<Date>) async throws -> [Activity]
 
+    /// The activities ``activities(in:)`` shows for `range`, each carrying only what the best-effort progress reads
+    /// (IOS-189): its id, source, sport, start, duration and ``Activity/bestEfforts``. The samples are left empty.
+    ///
+    /// The default implementation filters ``activities(in:)``; a store that can skip the samples when reading overrides
+    /// it, since the progress graph reads about eight months of activities.
+    ///
+    /// - Parameter range: The closed range of start dates to read, with the same join semantics as
+    ///   ``activities(in:)``.
+    /// - Returns: The activities that have best efforts, in no particular order.
+    /// - Throws: If any stored activity can't be read; no partial result is returned.
+    func bestEffortActivities(in range: ClosedRange<Date>) async throws -> [Activity]
+
     /// Inserts new activities or replaces existing ones matched by `id`.
     ///
     /// Also matched by `source` (except sources with no natural key of their own — `.manual` and
@@ -264,6 +276,10 @@ extension ActivityStore {
 extension ActivityStore {
     public func powerEffortActivities(in range: ClosedRange<Date>) async throws -> [Activity] {
         try await activities(in: range).filter { $0.powerEfforts != nil }
+    }
+
+    public func bestEffortActivities(in range: ClosedRange<Date>) async throws -> [Activity] {
+        try await activities(in: range).filter { $0.bestEfforts != nil }
     }
 
     public func activityListItems(in range: ClosedRange<Date>) async throws -> [ActivityListItem] {

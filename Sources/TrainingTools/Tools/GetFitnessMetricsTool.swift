@@ -30,15 +30,18 @@ public struct GetFitnessMetricsTool: TrainingTool {
         public var day: String
         /// Training load in TRIMP units: the day's, or the week's total.
         public var load: Double
-        /// Chronic training load at the end of the day or week (fitness).
+        /// Chronic training load at the end of the day, or of the week's last day (fitness).
         public var ctl: Double
-        /// Acute training load at the end of the day or week (fatigue).
+        /// Acute training load at the end of the day, or of the week's last day (fatigue).
         public var atl: Double
-        /// Training stress balance at the end of the day or week (form).
+        /// Training stress balance (form) on the morning of the day, or of the week's last day: the previous day's CTL minus its ATL.
         public var tsb: Double
         /// Mean load over standard deviation of the last week; `nil` when it is undefined, for example in a week of rest.
         public var monotony: Double?
         public var strain: Double?
+        /// How many days of the range this row covers: 1 for a daily row, up to 7 for a weekly one. Fewer than 7 means a partial
+        /// week at the start or end of the range, or days the series doesn't reach, so `load` is a part of a week.
+        public var daysIncluded: Int
         /// Whether any part is projected from the plan rather than measured.
         public var isProjected: Bool
         /// Whether the averages are still warming up and should not be trusted.
@@ -53,6 +56,8 @@ public struct GetFitnessMetricsTool: TrainingTool {
         public var rows: [Row]
         /// The definitions behind the numbers.
         public var definitions: [String]
+        /// Things to know about this result, for example that the series ends before `to`.
+        public var notes: [String]
     }
 
     public static let name = "get_fitness_metrics"
@@ -83,25 +88,36 @@ public struct GetFitnessMetricsTool: TrainingTool {
 
         let history = range.lowerBound.addingTimeInterval(-365 * 86_400)
         async let activities = context.stores.activityStore.activities(in: history...range.upperBound)
-        async let plans = context.stores.activePlannedActivities(in: history...range.upperBound.addingTimeInterval(180 * 86_400))
+        let horizon = max(range.upperBound, context.today).addingTimeInterval(180 * 86_400)
+        async let plans = context.stores.activePlannedActivities(in: history...horizon)
         async let workouts = context.stores.workoutStore.workouts()
-        async let races = context.stores.raceStore.races(in: context.today...range.upperBound.addingTimeInterval(180 * 86_400))
+        // The lower bound can't be today when the range lies in the past: a closed range must not run backwards.
+        async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...horizon)
         let series = try await DefaultSeriesEngine().metrics(
             activities: activities, plans: plans, workouts: workouts, races: races, athlete: context.athlete, today: context.today)
         let inRange = series.filter { range.contains($0.day) }
 
         let rows = weekly ? Self.weekly(inRange, athlete: context.athlete) : inRange.map { Self.row($0, in: zone) }
+        var notes: [String] = []
+        if let last = inRange.last, last.day < range.upperBound.addingTimeInterval(-86_400) {
+            notes.append("The series ends on \(ToolDay.string(last.day, in: zone)): there is no activity or plan after it, so later days have no rows.")
+        } else if inRange.isEmpty {
+            notes.append("No rows: the series has no days in this range (it starts at the first activity and ends at the last activity or plan).")
+        }
         return Output(
             from: input.from, to: input.to, resolution: weekly ? "weekly" : "daily", rows: rows,
             definitions: [
                 "Load is TRIMP (heart-rate based training impulse); a week's load is the sum of its days.",
                 "CTL is a 42-day exponentially weighted average of daily load (fitness); ATL a 7-day one (fatigue).",
-                "TSB is the previous day's CTL minus ATL (form): negative when tired, positive when fresh.",
+                "TSB is form: negative when tired, positive when fresh.",
                 "Monotony is the mean over the standard deviation of the last 7 days' load, strain the week's load times it.",
-                "Weekly rows give the week's load and the CTL, ATL and TSB at its last day.",
+                "Weekly rows give the week's load and the CTL, ATL and TSB of its last day. The label is the week's first day, which can be before `from`.",
                 "The series starts on the day of the athlete's first activity, so earlier days have no row.",
                 "Days after today are projected from the plan (isProjected); the first 42 days of history are warm-up (isWarmingUp).",
-            ])
+                "TSB on a day is the previous day's CTL minus the previous day's ATL, so it is the form at the start of that day.",
+                "A weekly row's monotony and strain are those of the week's last day; a row with daysIncluded below 7 covers a partial week.",
+            ],
+            notes: notes)
     }
 
     private static func finite(_ value: Double) -> Double? { value.isFinite ? value : nil }
@@ -109,7 +125,7 @@ public struct GetFitnessMetricsTool: TrainingTool {
     private static func row(_ metrics: FitnessMetrics, in zone: TimeZone) -> Row {
         Row(
             day: ToolDay.string(metrics.day, in: zone), load: metrics.load, ctl: metrics.ctl, atl: metrics.atl, tsb: metrics.tsb,
-            monotony: finite(metrics.monotony), strain: finite(metrics.strain), isProjected: metrics.isProjected,
+            monotony: finite(metrics.monotony), strain: finite(metrics.strain), daysIncluded: 1, isProjected: metrics.isProjected,
             isWarmingUp: metrics.isWarmingUp)
     }
 
@@ -122,7 +138,7 @@ public struct GetFitnessMetricsTool: TrainingTool {
             guard let week = weeks[start]?.sorted(by: { $0.day < $1.day }), let last = week.last else { return nil }
             return Row(
                 day: ToolDay.string(start, in: athlete.timeZone), load: week.reduce(0) { $0 + $1.load }, ctl: last.ctl, atl: last.atl,
-                tsb: last.tsb, monotony: finite(last.monotony), strain: finite(last.strain), isProjected: week.contains { $0.isProjected },
+                tsb: last.tsb, monotony: finite(last.monotony), strain: finite(last.strain), daysIncluded: week.count, isProjected: week.contains { $0.isProjected },
                 isWarmingUp: week.contains { $0.isWarmingUp })
         }
     }

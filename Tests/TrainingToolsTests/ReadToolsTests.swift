@@ -5,7 +5,7 @@ import TrainingCore
 
 @Suite("Read-only Training tools (KIT-15)")
 struct ReadToolsTests {
-    /// Noon UTC on a Sunday, so weeks (Monday first) are easy to count.
+    /// Noon UTC on a Saturday, so weeks (Monday first) are easy to count.
     private let today = Date(timeIntervalSince1970: 1_766_232_000)  // 2025-12-20T12:00:00Z, a Saturday
 
     private func day(_ offset: Int, hour: Int = 8) -> Date {
@@ -131,5 +131,47 @@ struct ReadToolsTests {
             name: "list_activities", argumentsJSON: Data(#"{"from":"2025-12-01","to":"2025-12-20"}"#.utf8), context: context)
         let output = try JSONDecoder().decode(ListActivitiesTool.Output.self, from: data)
         #expect(output.matched == 1)
+    }
+
+    @Test("a range wholly in the past does not trap, and says when the series stops short of it")
+    func pastRange() async throws {
+        let (context, _) = try await makeContext(activities: [activity(-30)])
+        let past = try await GetFitnessMetricsTool().run(.init(from: "2020-01-01", to: "2020-02-01"), context: context)
+        #expect(past.rows.isEmpty && !past.notes.isEmpty)
+        let short = try await GetFitnessMetricsTool().run(.init(from: "2025-11-01", to: "2026-03-01", resolution: "daily"), context: context)
+        #expect(short.notes.contains { $0.contains("series ends") })
+    }
+
+    @Test("a weekly row says how many of its days are in the range, and the first week may start before from")
+    func partialWeek() async throws {
+        let (context, _) = try await makeContext(activities: (1...60).map { activity(-$0, load: 40) })
+        // 2025-12-10 is a Wednesday: the week of Monday 2025-12-08 is partial, as is the last one ending Saturday the 20th.
+        let output = try await GetFitnessMetricsTool().run(.init(from: "2025-12-10", to: "2025-12-20", resolution: "weekly"), context: context)
+        #expect(output.rows.first?.day == "2025-12-08" && output.rows.first?.daysIncluded == 5)
+        #expect(output.rows.last?.daysIncluded == 6)
+        #expect(output.rows.first.map { abs($0.load - 5 * 40) < 1e-9 } == true)
+    }
+
+    @Test("an athlete in another time zone sees days in their own zone")
+    func timeZone() async throws {
+        let store = InMemoryStore()
+        var athlete = AthleteProfile.fixture()
+        athlete.timeZone = TimeZone(identifier: "Pacific/Auckland")!  // UTC+13 in December
+        try await store.save(athlete)
+        // 20:00 UTC on the 19th is 09:00 on the 20th in Auckland.
+        let late = Activity(source: .manual, sport: .running, start: day(-1, hour: 20), duration: 3_000)
+        try await store.upsert([late])
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let context = ToolContext(stores: stores, sandbox: try await PlanSandbox(snapshotOf: stores), today: today, athlete: athlete)
+        let output = try await ListActivitiesTool().run(.init(from: "2025-12-20", to: "2025-12-20"), context: context)
+        #expect(output.activities.map(\.date) == ["2025-12-20"])
+        #expect(try await GetAthleteProfileTool().run(NoToolInput(), context: context).timeZone == "Pacific/Auckland")
+    }
+
+    @Test("zone methods and load methods have stable names")
+    func names() {
+        #expect(ToolNames.zoneMethod(.karvonen) == "heart_rate_reserve")
+        #expect(ToolNames.loadMethod(.exponentialTRIMP) == "trimp_from_heart_rate")
     }
 }

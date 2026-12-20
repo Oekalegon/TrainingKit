@@ -5,9 +5,9 @@ import TrainingCore
 public struct ListActivitiesTool: TrainingTool {
     /// The range and the filters.
     public struct Input: ToolInput {
-        /// The first day, `yyyy-MM-dd`.
+        /// The first day, `yyyy-MM-dd`, in the athlete's time zone.
         public var from: String
-        /// The last day, `yyyy-MM-dd`, included.
+        /// The last day, `yyyy-MM-dd`, included (a day ends at midnight in the athlete's time zone).
         public var to: String
         /// Only this sport, for example `running`; every sport when absent.
         public var sport: String?
@@ -85,7 +85,7 @@ public struct ListActivitiesTool: TrainingTool {
                 id: activity.id, date: ToolDay.string(activity.start, in: zone), sport: ToolSport.name(activity.sport),
                 title: activity.title, durationSeconds: summary.movingTime, distanceMeters: summary.distanceMeters,
                 averageHeartRateBPM: summary.averageHeartRateBPM, load: summary.load.value,
-                loadMethod: String(describing: summary.load.method), secondsInHeartRateZone: Self.zoneSeconds(summary.timeInZone))
+                loadMethod: ToolNames.loadMethod(summary.load.method), secondsInHeartRateZone: Self.zoneSeconds(summary.timeInZone))
         }
         return Output(from: input.from, to: input.to, activities: Array(items), matched: found.count, truncated: found.count > limit)
     }

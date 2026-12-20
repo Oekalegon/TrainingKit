@@ -76,6 +76,11 @@ only edits the active plan's workouts (KIT-20 checks the code and adds it if mis
   birth, sex and exact location are never returned (to confirm in KIT-23).
 - Every call is logged locally so the athlete can see what Claude asked for.
 
+**Shipped so far (KIT-15, first slice):** `get_athlete_profile`, `list_activities` and `get_fitness_metrics`, registered by
+`ToolRegistry.trainingReadTools()`. Dates are `yyyy-MM-dd` in the athlete's time zone and both ends are included. A day's TSB is the
+morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncluded` so a partial week is visible. TrainingApp needs
+no change.
+
 ## 7. Build order
 
 Tools first, then the transport, then the app: KIT-15 and KIT-19 (tools), KIT-16 and KIT-22 (adapter and shim, tried against a

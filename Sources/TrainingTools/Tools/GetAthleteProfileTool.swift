@@ -40,6 +40,7 @@ public struct GetAthleteProfileTool: TrainingTool {
         public var today: String
         public var timeZone: String
         public var mainSport: String
+        /// The lowercase weekday name a week starts on, for example `monday`.
         public var weekStartsOn: String
         public var heightCentimeters: Double?
         public var bodyMassKilograms: Double?
@@ -67,7 +68,7 @@ public struct GetAthleteProfileTool: TrainingTool {
         let heartRate = athlete.heartRateZoneSettings(asOf: context.today).map {
             Output.HeartRate(
                 restingBPM: $0.restingHeartRateBPM, maxBPM: $0.maxHeartRateBPM, lactateThresholdBPM: $0.lactateThresholdHeartRateBPM,
-                zoneMethod: String(describing: $0.zoneMethod), effectiveFrom: ToolDay.string($0.effectiveDate, in: zone))
+                zoneMethod: ToolNames.zoneMethod($0.zoneMethod), effectiveFrom: ToolDay.string($0.effectiveDate, in: zone))
         }
         // The latest threshold in effect for each sport and source.
         var latest: [String: PowerThresholdSettings] = [:]
@@ -87,7 +88,7 @@ public struct GetAthleteProfileTool: TrainingTool {
             thresholdPaceSecondsPerKilometer: athlete.paceModel(asOf: context.today).thresholdPaceSecondsPerKilometer,
             powerThresholds: power,
             gradeCurve: .init(
-                uphillScale: curve.uphillScale, downhillScale: curve.downhillScale, isPersonal: curve != PersonalGradeCostModel()),
+                uphillScale: curve.uphillScale, downhillScale: curve.downhillScale, isPersonal: athlete.gradeCostFits.count >= 2 && !athlete.gradeCostSettings.isEmpty),
             notes: [
                 "Heart rate is in beats per minute, pace in seconds per kilometre, power in watts, body mass in kilograms.",
                 "Settings change over time; every result about a past day is judged against the settings in effect on that day.",

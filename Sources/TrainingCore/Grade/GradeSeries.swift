@@ -40,11 +40,11 @@ public struct GradeSeries: Sendable, Equatable {
             return altitudes[low - 1] + (altitudes[low] - altitudes[low - 1]) * share
         }
 
-        /// The grade, as a fraction, over the ``GradeSeries/window`` around `distance`, cut off at the stretch's ends;
-        /// 0 for less than ``GradeSeries/step`` metres, too little to say.
-        public func grade(around distance: Double) -> Double {
+        /// The grade, as a fraction, over `window` metres (``GradeSeries/window`` unless given) around `distance`, cut off at
+        /// the stretch's ends; 0 for less than ``GradeSeries/step`` metres, too little to say.
+        public func grade(around distance: Double, window: Double = GradeSeries.window) -> Double {
             guard let start = distances.first, let end = distances.last else { return 0 }
-            let from = max(distance - GradeSeries.window / 2, start), to = min(distance + GradeSeries.window / 2, end)
+            let from = max(distance - window / 2, start), to = min(distance + window / 2, end)
             guard to - from >= GradeSeries.step else { return 0 }
             return (altitude(at: to) - altitude(at: from)) / (to - from)
         }
@@ -89,8 +89,10 @@ public struct GradeSeries: Sendable, Equatable {
 
     /// The grade, as a fraction, around the moment `seconds` into the activity, `distance` metres along; 0 where no
     /// stretch has altitude readings.
-    public func grade(atElapsed seconds: TimeInterval, distance: Double) -> Double {
+    ///
+    /// - Parameter window: The horizontal distance, in metres, to take it over; ``window`` by default.
+    public func grade(atElapsed seconds: TimeInterval, distance: Double, window: Double = GradeSeries.window) -> Double {
         guard let stretch = stretches.first(where: { $0.covers(elapsed: seconds) }) else { return 0 }
-        return stretch.grade(around: distance)
+        return stretch.grade(around: distance, window: window)
     }
 }

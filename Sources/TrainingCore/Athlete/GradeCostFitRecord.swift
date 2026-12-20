@@ -29,6 +29,12 @@ public struct GradeCostFitRecord: Sendable, Codable, Hashable {
     /// The same with the fitted scales; `nil` on a record made before the errors were kept.
     public var personalError: Double?
 
+    /// Whether a fitted scale ended at the edge of its range, which says the fit chased noise; such a fit is never ``isBetter``.
+    public var reachesLimit: Bool {
+        GradeCostFitter.isAtLimit(scale: uphillScale, seconds: uphillSeconds)
+            || GradeCostFitter.isAtLimit(scale: downhillScale, seconds: downhillSeconds)
+    }
+
     /// How much lower the fitted curve's error was than the standard curve's, as a fraction (0.05 is 5 % lower, negative
     /// is worse); `nil` without both errors, or when the standard curve's is zero or not finite.
     public var improvement: Double? {

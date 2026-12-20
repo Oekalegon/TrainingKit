@@ -87,6 +87,15 @@ struct PersonalGradeCurveTests {
         #expect(abs(fit.uphillScale - 1) < 0.06, "uphill \(fit.uphillScale)")
     }
 
+    @Test("a scale that runs to the edge of its range is not trusted: the fit is never better")
+    func atLimit() throws {
+        let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1.6, downhill: 1)))
+        #expect(fit.uphillScale >= 1.195)
+        #expect(fit.reachesLimit && !fit.isBetter)
+        #expect(GradeCostFitRecord(date: .now, fit: fit).reachesLimit)
+        #expect(!GradeCostFitter.isAtLimit(scale: 1.2, seconds: 100), "an unfitted scale is no finding")
+    }
+
     @Test("without time on steep ground a scale stays one")
     func noSteepGround() throws {
         let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1.15, downhill: 0.9, grades: [0, 0.01, -0.01, 0.02, 0])))
@@ -139,6 +148,19 @@ struct GradeCostRunStepsTests {
         #expect(abs(climb.grade - 0.06) < 0.005)
         #expect(abs(climb.heartRate - (140 + (climb.elapsed - 2.5) / 20)) < 0.5)
         #expect(result.steepUphillSeconds > 250 && result.steepDownhillSeconds == 0)
+    }
+
+    @Test("a barometer wobble on flat ground is not steep ground in the fit's steps")
+    func wobble() throws {
+        var random = Lcg(state: 3)
+        var activity = run()
+        activity.elevationSamples = activity.speed.map { ElevationSample(time: $0.time, meters: 10 + 1.5 * random.normal()) }
+        let result = try #require(GradeCostFitter.Run(activity: activity))
+        let track = ElapsedDistanceTrack(speed: activity.speed, start: activity.start)
+        let narrow = try #require(GradeSeries(elevation: activity.elevationSamples ?? [], start: activity.start, track: track))
+        let narrowSteep = result.steps.filter { abs(narrow.grade(atElapsed: $0.elapsed - 2.5, distance: $0.elapsed * 3)) > GradeCostFitter.steepGrade }
+        #expect(!narrowSteep.isEmpty, "the 50 m window reads the wobble as slope")
+        #expect(result.steepUphillSeconds + result.steepDownhillSeconds <= 30, "steep \(result.steepUphillSeconds + result.steepDownhillSeconds) s")
     }
 
     @Test("only runs with heart rate and altitude give steps")
@@ -292,6 +314,23 @@ struct TrainingModelGradeCostTests {
         #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(6 * 86_400)) == false)
         #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(8 * 86_400)))
         #expect(model.athlete.gradeCostFits.count == 2)
+    }
+
+    @Test("fits stored without held-back errors come from the old noisy code: they are dropped and a new fit is made at once")
+    func staleFitsReplaced() async throws {
+        let (store, model) = makeModel()
+        try await store.upsert((1...5).map { rolling(daysAgo: Double($0) * 3) })
+        var made = GradeCostFitRecord(
+            date: today.addingTimeInterval(-86_400), uphillScale: 1.2, downhillScale: 1, riseSeconds: 30, fallSeconds: 60,
+            uphillSeconds: 24_000, downhillSeconds: 20_000, runCount: 25, isBetter: true)
+        made.standardError = nil
+        let stale = made
+        try await model.updateAthlete(asOf: today) { var copy = $0; copy.gradeCostFits = [stale]; return copy }
+        #expect(try await model.updateGradeCostFit(asOf: today))
+        #expect(model.athlete.gradeCostFits.count == 1)
+        #expect(model.athlete.gradeCostFits[0].date == today && model.athlete.gradeCostFits[0].standardError != nil)
+        // With errors kept, the week's wait applies again.
+        #expect(try await model.updateGradeCostFit(asOf: today.addingTimeInterval(86_400)) == false)
     }
 
     @Test("with too few runs nothing is recorded, so a relaunch tries again")

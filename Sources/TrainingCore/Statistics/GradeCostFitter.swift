@@ -74,12 +74,29 @@ public struct GradeCostFitter: Sendable {
 
         /// Whether the fitted curve predicts the held-back heart rate clearly better than the standard one: its error
         /// at least ``GradeCostFitter/requiredImprovement`` lower. Only then should the curve be used.
-        public var isBetter: Bool { personalError <= standardError * (1 - GradeCostFitter.requiredImprovement) }
+        ///
+        /// Never when a fitted scale ended at the edge of its range (``reachesLimit``): that is a search chasing noise, not a
+        /// finding.
+        public var isBetter: Bool {
+            !reachesLimit && personalError <= standardError * (1 - GradeCostFitter.requiredImprovement)
+        }
+
+        /// Whether a scale that was fitted ended at the edge of the range scales are held to.
+        public var reachesLimit: Bool {
+            GradeCostFitter.isAtLimit(scale: uphillScale, seconds: uphillSeconds)
+                || GradeCostFitter.isAtLimit(scale: downhillScale, seconds: downhillSeconds)
+        }
 
         /// The model of the fitted scales.
         public var model: PersonalGradeCostModel {
             PersonalGradeCostModel(uphillScale: uphillScale, downhillScale: downhillScale)
         }
+    }
+
+    /// Whether `scale`, fitted from `seconds` on steep ground, sits at the edge of the range scales are held to.
+    static func isAtLimit(scale: Double, seconds: TimeInterval) -> Bool {
+        let range = PersonalGradeCostModel.scaleRange
+        return seconds >= minimumSteepSeconds && (scale <= range.lowerBound + 0.005 || scale >= range.upperBound - 0.005)
     }
 
     /// A grade steeper than this, as a fraction either way, counts as steep.

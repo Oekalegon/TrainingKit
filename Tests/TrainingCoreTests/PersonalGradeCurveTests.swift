@@ -87,6 +87,15 @@ struct PersonalGradeCurveTests {
         #expect(abs(fit.uphillScale - 1) < 0.06, "uphill \(fit.uphillScale)")
     }
 
+    @Test("a scale that runs to the edge of its range is not trusted: the fit is never better")
+    func atLimit() throws {
+        let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1.6, downhill: 1)))
+        #expect(fit.uphillScale >= 1.195)
+        #expect(fit.reachesLimit && !fit.isBetter)
+        #expect(GradeCostFitRecord(date: .now, fit: fit).reachesLimit)
+        #expect(!GradeCostFitter.isAtLimit(scale: 1.2, seconds: 100), "an unfitted scale is no finding")
+    }
+
     @Test("without time on steep ground a scale stays one")
     func noSteepGround() throws {
         let fit = try #require(GradeCostFitter().fit(runs: runs(uphill: 1.15, downhill: 0.9, grades: [0, 0.01, -0.01, 0.02, 0])))
@@ -139,6 +148,19 @@ struct GradeCostRunStepsTests {
         #expect(abs(climb.grade - 0.06) < 0.005)
         #expect(abs(climb.heartRate - (140 + (climb.elapsed - 2.5) / 20)) < 0.5)
         #expect(result.steepUphillSeconds > 250 && result.steepDownhillSeconds == 0)
+    }
+
+    @Test("a barometer wobble on flat ground is not steep ground in the fit's steps")
+    func wobble() throws {
+        var random = Lcg(state: 3)
+        var activity = run()
+        activity.elevationSamples = activity.speed.map { ElevationSample(time: $0.time, meters: 10 + 1.5 * random.normal()) }
+        let result = try #require(GradeCostFitter.Run(activity: activity))
+        let track = ElapsedDistanceTrack(speed: activity.speed, start: activity.start)
+        let narrow = try #require(GradeSeries(elevation: activity.elevationSamples ?? [], start: activity.start, track: track))
+        let narrowSteep = result.steps.filter { abs(narrow.grade(atElapsed: $0.elapsed - 2.5, distance: $0.elapsed * 3)) > GradeCostFitter.steepGrade }
+        #expect(!narrowSteep.isEmpty, "the 50 m window reads the wobble as slope")
+        #expect(result.steepUphillSeconds + result.steepDownhillSeconds <= 30, "steep \(result.steepUphillSeconds + result.steepDownhillSeconds) s")
     }
 
     @Test("only runs with heart rate and altitude give steps")

@@ -127,6 +127,25 @@ struct PowerThresholdEstimatorTests {
         #expect(run(ride, sport: .cycling, source: .powerMeter).wattsPerMeterPerSecond == nil)
     }
 
+    @Test("the aerobic speed is the speed-against-heart-rate line read at the top of zone 2, for running only (IOS-189)")
+    func aerobicSpeed() throws {
+        let beats: [Double] = [130, 140, 150, 160, 165]
+        let top = try #require(athlete().heartRateZoneModel(asOf: today)?.zoneBPMRange(2)?.upperBound)
+        let slow = run([activity(daysAgo: 3, efforts: efforts(beats.map { stretch(bpm: $0) }))])
+        #expect(abs(try #require(slow.aerobicSpeed) - (3 * top - 230) * 0.016) < 0.001)
+        // Faster at the same heart rates: a higher aerobic speed, with the same power-against-heart-rate line.
+        let fast = run([activity(daysAgo: 3, efforts: efforts(beats.map { stretch(bpm: $0, speedPerWatt: 0.017) }))])
+        #expect(try #require(fast.aerobicSpeed) > (try #require(slow.aerobicSpeed)))
+        #expect(abs(try #require(fast.aerobicWatts) - (try #require(slow.aerobicWatts))) < 0.001)
+        // Stretches without a speed, hilly ones, a ride and no stretches give none.
+        let noSpeed = beats.map { SteadyStretch(startOffset: 700, duration: 600, meanWatts: 3 * $0 - 230, meanHeartRate: $0, meanSpeed: nil, meanGrade: 0) }
+        #expect(run([activity(daysAgo: 3, efforts: efforts(noSpeed))]).aerobicSpeed == nil)
+        #expect(run([activity(daysAgo: 3, efforts: efforts(beats.map { stretch(bpm: $0, grade: 0.06) }))]).aerobicSpeed == nil)
+        let ride = [activity(.cycling, daysAgo: 3, source: .powerMeter, efforts: efforts(beats.map { stretch(bpm: $0) }))]
+        #expect(run(ride, sport: .cycling, source: .powerMeter).aerobicSpeed == nil)
+        #expect(run([]).aerobicSpeed == nil)
+    }
+
     @Test("critical power is fitted to maximal efforts and wins")
     func criticalPower() throws {
         let runs = [

@@ -74,12 +74,17 @@ public struct PowerThresholdEstimation: Sendable, Codable, Hashable {
     /// fairly flat, so a change points at a new watch, new shoes or a change in body weight rather than fitness.
     /// `nil` unless running with enough flat stretches.
     public let wattsPerMeterPerSecond: Double?
+    /// The speed, in metres per second, a line of speed against heart rate through the flat running stretches gives at
+    /// the top of heart-rate zone 2: how fast the athlete runs at a fixed, easy effort. It rises with aerobic fitness
+    /// whatever the body mass or the watch, unlike the watts, which Apple works out from the pace and the mass. `nil`
+    /// unless running with a line reaching near that heart rate.
+    public let aerobicSpeed: Double?
 
     /// Creates an estimation.
     public init(
         heartRate: PowerThresholdEstimate?, powerPerSpeed: PowerThresholdEstimate?,
         criticalPower: PowerThresholdEstimate?, chosen: PowerThresholdEstimate?, disagree: Bool,
-        aerobicWatts: Double? = nil, wattsPerMeterPerSecond: Double? = nil
+        aerobicWatts: Double? = nil, wattsPerMeterPerSecond: Double? = nil, aerobicSpeed: Double? = nil
     ) {
         self.heartRate = heartRate
         self.powerPerSpeed = powerPerSpeed
@@ -88,6 +93,7 @@ public struct PowerThresholdEstimation: Sendable, Codable, Hashable {
         self.disagree = disagree
         self.aerobicWatts = aerobicWatts
         self.wattsPerMeterPerSecond = wattsPerMeterPerSecond
+        self.aerobicSpeed = aerobicSpeed
     }
 }
 
@@ -147,7 +153,10 @@ public struct PowerThresholdEstimator: Sendable {
         let speed = sport == .running ? powerPerSpeed(usable, athlete: athlete, asOf: date) : nil
         let perSpeed = speed?.estimate
         let zone2Top = athlete.heartRateZoneModel(asOf: date)?.zoneBPMRange(2)?.upperBound
-        let aerobic = zone2Top.flatMap { fit?.watts(atAerobicTop: $0) }
+        let aerobic = zone2Top.flatMap { fit?.value(atAerobicTop: $0) }
+        let aerobicSpeed = sport == .running
+            ? zone2Top.flatMap { heartRateFit(usable, sport: sport, asOf: date, value: \.meanSpeed)?.value(atAerobicTop: $0) }
+            : nil
         let critical = criticalPowerEstimate(usable, lthr: lthr, asOf: date)
 
         let chosen: PowerThresholdEstimate?
@@ -166,7 +175,7 @@ public struct PowerThresholdEstimator: Sendable {
         }
         return PowerThresholdEstimation(
             heartRate: heartRate, powerPerSpeed: perSpeed, criticalPower: critical, chosen: chosen, disagree: disagree,
-            aerobicWatts: aerobic, wattsPerMeterPerSecond: speed?.ratio)
+            aerobicWatts: aerobic, wattsPerMeterPerSecond: speed?.ratio, aerobicSpeed: aerobicSpeed)
     }
 
     /// What an activity's power counts as while its source isn't read: a ride's is a power meter's and anything else's
@@ -203,22 +212,28 @@ public struct PowerThresholdEstimator: Sendable {
                 inputCount: inputCount, activityCount: activityCount, heartRateRange: low...high)
         }
 
-        /// The power at the top of heart-rate zone 2, or `nil` when the stretches don't reach near that heart rate (the
+        /// The line's value (watts, or metres per second for the speed line) at the top of heart-rate zone 2, or `nil` when the stretches don't reach near that heart rate (the
         /// line would be stretched past what was measured).
-        func watts(atAerobicTop bpm: Double) -> Double? {
+        func value(atAerobicTop bpm: Double) -> Double? {
             guard bpm >= low - PowerThresholdEstimator.reachBPM, bpm <= high else { return nil }
             let watts = intercept + slope * bpm
             return watts.isFinite && watts > 0 ? watts : nil
         }
     }
 
-    private func heartRateFit(_ activities: [Activity], sport: Sport, asOf date: Date) -> HeartRateFit? {
+    /// The line of `value` (the power by default; the speed for the aerobic speed) against heart rate through the recent
+    /// flat steady stretches; `watts` and `intercept` hold that value.
+    private func heartRateFit(
+        _ activities: [Activity], sport: Sport, asOf date: Date, value: KeyPath<SteadyStretch, Double?>? = nil
+    ) -> HeartRateFit? {
         var points: [(heartRate: Double, watts: Double, weight: Double)] = []
         var contributing = Set<UUID>()
         for activity in activities where Self.days(from: activity.start, to: date) <= Double(Self.steadyWindowDays) {
             for stretch in activity.powerEfforts?.steadyStretches ?? [] where Self.isFlat(stretch, sport: sport) {
                 guard let bpm = stretch.meanHeartRate, bpm > 0 else { continue }
-                points.append((bpm, stretch.meanWatts, stretch.duration))
+                let reading: Double? = value.map { stretch[keyPath: $0] } ?? .some(stretch.meanWatts)
+                guard let reading, reading > 0 else { continue }
+                points.append((bpm, reading, stretch.duration))
                 contributing.insert(activity.id)
             }
         }

@@ -99,6 +99,13 @@ public struct GradeCostFitter: Sendable {
         return seconds >= minimumSteepSeconds && (scale <= range.lowerBound + 0.005 || scale >= range.upperBound - 0.005)
     }
 
+    /// The version of the fitting method, raised whenever a change makes fits made before it untrustworthy. Stored on every
+    /// ``GradeCostFitRecord`` (see ``GradeCostFitRecord/isCurrent``).
+    ///
+    /// - 2: grade is read over 150 m, not 50 m, and a scale at the edge of its range is never better (2026-12-20). A fit
+    ///   without a version was made before this.
+    public static let version = 2
+
     /// A grade steeper than this, as a fraction either way, counts as steep.
     public static let steepGrade = 0.04
     /// The time on steep climbs, and on steep descents, a scale needs: 30 minutes.

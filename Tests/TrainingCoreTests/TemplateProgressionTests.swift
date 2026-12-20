@@ -145,3 +145,50 @@ struct TemplateProgressionTests {
         #expect(TemplateProgression.matches(made(["a": 660, "b": 1200]), reference, tolerance: 0.1), "exactly on the limit matches")
     }
 }
+
+@Suite("TrainingModel.templateProgression")
+@MainActor
+struct TemplateProgressionModelTests {
+    private let origin = Date(timeIntervalSince1970: 1_700_000_000)
+
+    @Test("it reads the activities of the matching plans from the store, the shown plan included")
+    func fromStore() async throws {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store)
+        let model = TrainingModel(stores: stores, athlete: .fixture())
+        let template = WorkoutTemplate(
+            name: "Tempo", sport: .running,
+            parameters: [WorkoutTemplateParameter(key: "duration", name: "Duration", unit: .minutes, defaultValue: 2400)],
+            blocks: [TemplateBlock(steps: [TemplateStep(kind: .work, goal: .time(.parameter("duration")), target: .heartRateZone(3))])])
+        var shown: PlannedActivity?
+        for (index, minutes) in [40.0, 42, 90].enumerated() {
+            let workout = try template.instantiate(values: ["duration": minutes * 60])
+            let start = origin.addingTimeInterval(Double(index) * 86_400)
+            var activity = Activity(source: .manual, sport: .running, start: start, duration: 2400)
+            activity.powerSamples = [PowerSample(time: start, watts: 200 + Double(index))]
+            try await store.upsert([activity])
+            try await model.add(workout)
+            let plan = PlannedActivity(workoutID: workout.id, date: start, completedActivityID: activity.id)
+            try await model.add(plan)
+            if index == 0 { shown = plan }
+        }
+        let result = try await model.templateProgression(for: try #require(shown))
+        #expect(result.entries.map(\.averageWatts) == [200, 201], "the 90-minute run is too different")
+    }
+
+    @Test("a workout without a template has no progression")
+    func noTemplate() async throws {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store)
+        let model = TrainingModel(stores: stores, athlete: .fixture())
+        let workout = StructuredWorkout(name: "Plain", sport: .running, blocks: [])
+        let plan = PlannedActivity(workoutID: workout.id, date: origin)
+        try await model.add(workout)
+        try await model.add(plan)
+        #expect(try await model.templateProgression(for: plan).entries.isEmpty)
+    }
+}

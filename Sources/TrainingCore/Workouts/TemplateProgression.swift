@@ -38,6 +38,14 @@ public struct TemplateProgression: Sendable, Equatable {
     /// The relative difference a parameter was allowed to have.
     public let tolerance: Double
 
+    /// A progression with no runs: a workout without a template, or one never done before.
+    public static let empty = TemplateProgression(entries: [], tolerance: defaultTolerance)
+
+    private init(entries: [Entry], tolerance: Double) {
+        self.entries = entries
+        self.tolerance = tolerance
+    }
+
     /// Whether any entry has a grade-adjusted pace.
     public var hasGradeAdjustedPace: Bool { entries.contains { $0.gradeAdjustedSecondsPerKilometer != nil } }
     /// Whether any entry has a power.

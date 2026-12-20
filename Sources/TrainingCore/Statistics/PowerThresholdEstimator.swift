@@ -153,9 +153,9 @@ public struct PowerThresholdEstimator: Sendable {
         let speed = sport == .running ? powerPerSpeed(usable, athlete: athlete, asOf: date) : nil
         let perSpeed = speed?.estimate
         let zone2Top = athlete.heartRateZoneModel(asOf: date)?.zoneBPMRange(2)?.upperBound
-        let aerobic = zone2Top.flatMap { fit?.watts(atAerobicTop: $0) }
+        let aerobic = zone2Top.flatMap { fit?.value(atAerobicTop: $0) }
         let aerobicSpeed = sport == .running
-            ? zone2Top.flatMap { heartRateFit(usable, sport: sport, asOf: date, value: \.meanSpeed)?.watts(atAerobicTop: $0) }
+            ? zone2Top.flatMap { heartRateFit(usable, sport: sport, asOf: date, value: \.meanSpeed)?.value(atAerobicTop: $0) }
             : nil
         let critical = criticalPowerEstimate(usable, lthr: lthr, asOf: date)
 
@@ -212,9 +212,9 @@ public struct PowerThresholdEstimator: Sendable {
                 inputCount: inputCount, activityCount: activityCount, heartRateRange: low...high)
         }
 
-        /// The power at the top of heart-rate zone 2, or `nil` when the stretches don't reach near that heart rate (the
+        /// The line's value (watts, or metres per second for the speed line) at the top of heart-rate zone 2, or `nil` when the stretches don't reach near that heart rate (the
         /// line would be stretched past what was measured).
-        func watts(atAerobicTop bpm: Double) -> Double? {
+        func value(atAerobicTop bpm: Double) -> Double? {
             guard bpm >= low - PowerThresholdEstimator.reachBPM, bpm <= high else { return nil }
             let watts = intercept + slope * bpm
             return watts.isFinite && watts > 0 ? watts : nil
@@ -222,7 +222,7 @@ public struct PowerThresholdEstimator: Sendable {
     }
 
     /// The line of `value` (the power by default; the speed for the aerobic speed) against heart rate through the recent
-    /// flat steady stretches. Its `watts`-named members read as that value.
+    /// flat steady stretches; `watts` and `intercept` hold that value.
     private func heartRateFit(
         _ activities: [Activity], sport: Sport, asOf date: Date, value: KeyPath<SteadyStretch, Double?>? = nil
     ) -> HeartRateFit? {

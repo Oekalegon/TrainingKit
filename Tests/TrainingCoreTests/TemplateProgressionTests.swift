@@ -132,6 +132,18 @@ struct TemplateProgressionTests {
         #expect(result.entries.count == 1)
     }
 
+    @Test("matching is symmetric: 36 against 40 minutes either way")
+    func symmetric() {
+        let id = UUID()
+        func made(_ minutes: Double) -> StructuredWorkout {
+            StructuredWorkout(name: "W", sport: .running, blocks: [], templateID: id, parameterValues: ["d": minutes * 60])
+        }
+        #expect(TemplateProgression.matches(made(36), made(40), tolerance: 0.1))
+        #expect(TemplateProgression.matches(made(40), made(36), tolerance: 0.1))
+        #expect(!TemplateProgression.matches(made(35), made(40), tolerance: 0.1))
+        #expect(!TemplateProgression.matches(made(40), made(35), tolerance: 0.1))
+    }
+
     @Test("parameters must be the same set, each within the tolerance")
     func parameterSets() {
         let id = UUID()
@@ -141,6 +153,7 @@ struct TemplateProgressionTests {
         let reference = made(["a": 600, "b": 1200])
         #expect(TemplateProgression.matches(made(["a": 630, "b": 1100]), reference, tolerance: 0.1))
         #expect(!TemplateProgression.matches(made(["a": 630, "b": 1000]), reference, tolerance: 0.1))
+        #expect(TemplateProgression.matches(reference, made(["a": 630, "b": 1100]), tolerance: 0.1), "the other way round")
         #expect(!TemplateProgression.matches(made(["a": 600]), reference, tolerance: 0.1))
         #expect(TemplateProgression.matches(made(["a": 660, "b": 1200]), reference, tolerance: 0.1), "exactly on the limit matches")
     }

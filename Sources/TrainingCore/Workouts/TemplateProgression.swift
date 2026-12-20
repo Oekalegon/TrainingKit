@@ -5,11 +5,12 @@ import Foundation
 /// so a progression can be drawn as points over time.
 ///
 /// **Matching.** A plan matches when its workout has the same ``StructuredWorkout/templateID`` and the same parameters, each
-/// within ``tolerance`` (10 % by default) of the value the reference workout has. A 40-minute tempo with a 10-minute warm-up
-/// is compared with other 36 to 44-minute ones with a 9 to 11-minute warm-up, not with a 60-minute one, so each point
-/// compares like with like. A workout without a template, or without stored parameter values, matches nothing.
+/// within ``tolerance`` (10 % by default) of the larger of the two values. A 40-minute tempo with a 10-minute warm-up is
+/// compared with other 36 to 44-minute ones with a 9 to 11-minute warm-up, not with a 60-minute one, so each point
+/// compares like with like. Measuring against the larger value makes matching symmetric: if the 36-minute run is listed
+/// on the 40-minute workout, the 40-minute run is listed on the 36-minute one. A workout without a template, or without stored parameter values, matches nothing.
 ///
-/// **Averages.** Both figures cover the whole activity, since the steps of one template are the same each time. The
+/// **Averages.** Both figures cover the whole activity (the power is the mean of its stored readings, which are equally long), since the steps of one template are the same each time. The
 /// grade-adjusted pace uses the cost curve in effect on the activity's own day (``AthleteProfile/gradeCostModel(asOf:)``), as
 /// everywhere else, so an older point does not move when a new curve arrives. A point has at least one of the two; an
 /// activity with neither altitude nor power is left out.
@@ -84,15 +85,17 @@ public struct TemplateProgression: Sendable, Equatable {
         entries = found.sorted { $0.date < $1.date }
     }
 
-    /// Whether `candidate` was made from the same template as `reference`, with every parameter within `tolerance` of it.
+    /// Whether `candidate` was made from the same template as `reference`, with every parameter within `tolerance` of the
+    /// larger of the two values.
     static func matches(_ candidate: StructuredWorkout, _ reference: StructuredWorkout, tolerance: Double) -> Bool {
         guard let template = reference.templateID, candidate.templateID == template,
               let wanted = reference.parameterValues, let values = candidate.parameterValues,
               Set(wanted.keys) == Set(values.keys) else { return false }
         return wanted.allSatisfy { key, target in
             guard let value = values[key] else { return false }
-            // A small slack keeps a value exactly on the limit (36 against 40 at 10 %) from falling out through rounding.
-            return abs(value - target) <= abs(target) * tolerance + 1e-9
+            // Against the larger value so that matching is symmetric; a small slack keeps a value exactly on the limit
+            // (36 against 40 at 10 %) from falling out through rounding.
+            return abs(value - target) <= max(abs(value), abs(target)) * tolerance + 1e-9
         }
     }
 

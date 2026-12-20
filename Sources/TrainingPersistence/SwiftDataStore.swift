@@ -43,6 +43,13 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         try activityRecords(in: range).compactMap { try $0.toPowerEffortActivity() }
     }
 
+    /// See `ActivityStore/bestEffortActivities(in:)`.
+    ///
+    /// Decodes only the identity, sport and best efforts of each record's payload, so no samples are built.
+    public func bestEffortActivities(in range: ClosedRange<Date>) async throws -> [Activity] {
+        try activityRecords(in: range).compactMap { try $0.toBestEffortActivity() }
+    }
+
     /// See `ActivityStore/activityListItems(in:)`.
     ///
     /// Decodes only the summary fields of each record's payload, so the heart-rate and speed

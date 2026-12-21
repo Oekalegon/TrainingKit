@@ -33,7 +33,7 @@ struct GetActivityToolTests {
     func detail() async throws {
         let activity = run()
         let output = try await GetActivityTool().run(.init(id: activity.id.uuidString), context: try await context(with: activity))
-        #expect(output.date == "2025-12-20" && output.title == "Steady" && output.loadMethod.isEmpty == false)
+        #expect(output.date == "2025-12-20" && output.title == "Steady" && output.loadMethod == "trimp_from_heart_rate" && output.load > 0)
         #expect(output.splits.count == 3)
         #expect(output.splits.allSatisfy { abs($0.paceSecondsPerKilometer - 250) < 0.001 && $0.distanceMeters == 1000 })
         #expect(output.heartRate.isEmpty && output.speed.isEmpty)
@@ -61,6 +61,7 @@ struct GetActivityToolTests {
         #expect(output.heartRate == output.heartRate.sorted { $0.seconds < $1.seconds })
         let mean = output.heartRate.map(\.value).reduce(0, +) / 10
         #expect(abs(mean - 157.5) < 3)  // the mean of 120...196
+        #expect(abs(output.heartRate[0].value - 123.5) < 1)  // the first bucket averages the first 8 samples
         let all = try await GetActivityTool().run(.init(id: activity.id.uuidString, streams: ["speed"]), context: ctx)
         #expect(all.speed.count == 76 && all.speed.allSatisfy { $0.value == 4 })
     }
@@ -78,5 +79,40 @@ struct GetActivityToolTests {
         await #expect(throws: GetActivityTool.UnknownStream.self) {
             _ = try await GetActivityTool().run(.init(id: activity.id.uuidString, streams: ["gps"]), context: ctx)
         }
+    }
+
+    @Test("a pause is not run: a long gap between samples adds neither distance nor time to a split")
+    func pause() {
+        var activity = run()
+        // 500 s at 4 m/s (2 km), a 10-minute dropout, then 500 s more.
+        let before = stride(from: 0, through: 500, by: 10).map { SpeedSample(time: start.addingTimeInterval(Double($0)), metersPerSecond: 4) }
+        let after = stride(from: 1_100, through: 1_600, by: 10).map {
+            SpeedSample(time: start.addingTimeInterval(Double($0)), metersPerSecond: 4)
+        }
+        activity.speed = before + after
+        let splits = GetActivityTool.splits(of: activity)
+        #expect(splits.count == 4)
+        #expect(splits.allSatisfy { abs($0.paceSecondsPerKilometer - 250) < 0.001 })
+    }
+
+    @Test("steps, best efforts, conditions and perceived exertion come through; a strength session has no splits")
+    func detailFields() async throws {
+        var activity = run()
+        activity.steps = [
+            ActivityStep(block: 0, repetition: 0, step: 1, start: start, end: start.addingTimeInterval(500), distanceMeters: 2_000,
+                averageHeartRateBPM: 150, wasGoalMet: true)]
+        activity.bestEfforts = [BestEffort(distanceMeters: 1_000, startOffset: 0, duration: 250)]
+        activity.perceivedExertion = 6
+        activity.elevation = ElevationStats(gainMeters: 40, lossMeters: 35, minMeters: 5, maxMeters: 30)
+        activity.weather = Weather(temperatureCelsius: 8)
+        let output = try await GetActivityTool().run(.init(id: activity.id.uuidString), context: try await context(with: activity))
+        #expect(output.steps == [.init(block: 0, repetition: 0, step: 1, durationSeconds: 500, distanceMeters: 2_000,
+            paceSecondsPerKilometer: 250, averageHeartRateBPM: 150, wasGoalMet: true)])
+        #expect(output.bestEfforts.contains(.init(distanceMeters: 1_000, durationSeconds: 250)))
+        #expect(output.perceivedExertion == 6 && output.elevationGainMeters == 40 && output.temperatureCelsius == 8)
+        var strength = Activity(source: .manual, sport: .strength, start: start, duration: 1_800)
+        strength.importedLoad = 20
+        let plain = try await GetActivityTool().run(.init(id: strength.id.uuidString), context: try await context(with: strength))
+        #expect(plain.splits.isEmpty && plain.steps.isEmpty && plain.heartRate.isEmpty && plain.distanceMeters == nil)
     }
 }

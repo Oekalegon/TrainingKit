@@ -36,8 +36,11 @@ public struct GetActivityTool: TrainingTool {
 
     /// One step of a structured workout, as it was done.
     public struct Step: Codable, Sendable, Equatable {
+        /// The 0-based block of the workout, for example the warm-up, the main set or the cool-down.
         public var block: Int
+        /// The 0-based repetition of the block, for interval sets.
         public var repetition: Int
+        /// The 0-based step within that repetition.
         public var step: Int
         public var durationSeconds: Double
         public var distanceMeters: Double?
@@ -87,7 +90,7 @@ public struct GetActivityTool: TrainingTool {
 
     public static let name = "get_activity"
     public static let description = """
-        One completed activity in detail: summary, load, time in heart-rate zones, kilometre splits, structured-workout steps and best \
+        One completed activity in detail: summary, load, time in heart-rate zones, kilometre splits (estimated from speed samples, pauses skipped), structured-workout steps and best \
         efforts. Heart-rate and speed streams are left out unless named in `streams`, and then downsampled to at most maxPoints. \
         Never includes the route, location or notes. Take the id from list_activities.
         """
@@ -157,15 +160,17 @@ public struct GetActivityTool: TrainingTool {
 
     /// Kilometre splits worked out from the speed samples (distance is speed times the time to the next sample).
     ///
-    /// The last split may be shorter than a kilometre. Empty without speed samples.
-    static func splits(of activity: Activity) -> [Split] {
+    /// Intervals between samples longer than `maximumGap` seconds are skipped, so pauses add neither distance nor time. The result is an
+    /// estimate and can differ a little from `distanceMeters`. The last split may be shorter than a kilometre. Empty without speed samples.
+    static func splits(of activity: Activity, maximumGap: TimeInterval = 30) -> [Split] {
         let samples = activity.speed.sorted { $0.time < $1.time }
         guard samples.count > 1 else { return [] }
         var result: [Split] = []
-        var distance = 0.0, splitDistance = 0.0, splitTime = 0.0
+        var splitDistance = 0.0, splitTime = 0.0
         for (sample, next) in zip(samples, samples.dropFirst()) {
             var remainingTime = next.time.timeIntervalSince(sample.time)
-            guard remainingTime > 0, sample.metersPerSecond > 0 else { continue }
+            // A long gap is a pause or a dropout, not running: holding the last speed across it would invent distance.
+            guard remainingTime > 0, remainingTime <= maximumGap, sample.metersPerSecond > 0 else { continue }
             while remainingTime > 0 {
                 let toGo = 1000 - splitDistance
                 let possible = sample.metersPerSecond * remainingTime
@@ -173,7 +178,6 @@ public struct GetActivityTool: TrainingTool {
                     let time = toGo / sample.metersPerSecond
                     splitTime += time
                     remainingTime -= time
-                    distance += toGo
                     result.append(Split(
                         kilometer: result.count + 1, distanceMeters: 1000, durationSeconds: splitTime, paceSecondsPerKilometer: splitTime))
                     splitDistance = 0
@@ -181,7 +185,6 @@ public struct GetActivityTool: TrainingTool {
                 } else {
                     splitDistance += possible
                     splitTime += remainingTime
-                    distance += possible
                     remainingTime = 0
                 }
             }

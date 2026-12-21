@@ -8,6 +8,7 @@ extension ToolRegistry {
         var registry = ToolRegistry()
         registry.register(GetAthleteProfileTool())
         registry.register(ListActivitiesTool())
+        registry.register(GetActivityTool())
         registry.register(GetFitnessMetricsTool())
         registry.register(ListPlannedActivitiesTool())
         registry.register(ListCyclesTool())

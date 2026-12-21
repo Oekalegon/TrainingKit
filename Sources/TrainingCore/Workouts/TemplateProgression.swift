@@ -5,8 +5,8 @@ import Foundation
 /// so a progression can be drawn as points over time.
 ///
 /// **Matching.** A plan matches when its workout has the same ``StructuredWorkout/templateID`` and the same parameters, each
-/// within ``tolerance`` (10 % by default) of the larger of the two values. A 40-minute tempo with a 10-minute warm-up is
-/// compared with other 36 to 44-minute ones with a 9 to 11-minute warm-up, not with a 60-minute one, so each point
+/// within ``tolerance`` (20 % by default) of the larger of the two values. A 40-minute tempo with a 10-minute warm-up is
+/// compared with other 32 to 50-minute ones with an 8 to 12-minute warm-up, not with a 60-minute one, so each point
 /// compares like with like. Measuring against the larger value makes matching symmetric: if the 36-minute run is listed
 /// on the 40-minute workout, the 40-minute run is listed on the 36-minute one. A workout without a template, or without stored parameter values, matches nothing.
 ///
@@ -32,7 +32,7 @@ public struct TemplateProgression: Sendable, Equatable {
     }
 
     /// The default relative difference a parameter may have from the reference workout's.
-    public static let defaultTolerance = 0.10
+    public static let defaultTolerance = 0.20
 
     /// The runs, oldest first.
     public let entries: [Entry]
@@ -94,7 +94,7 @@ public struct TemplateProgression: Sendable, Equatable {
         return wanted.allSatisfy { key, target in
             guard let value = values[key] else { return false }
             // Against the larger value so that matching is symmetric; a small slack keeps a value exactly on the limit
-            // (36 against 40 at 10 %) from falling out through rounding.
+            // (32 against 40 at 20 %) from falling out through rounding.
             return abs(value - target) <= max(abs(value), abs(target)) * tolerance + 1e-9
         }
     }

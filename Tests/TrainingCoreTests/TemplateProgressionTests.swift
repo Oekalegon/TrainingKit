@@ -33,7 +33,7 @@ struct TemplateProgressionTests {
     }
 
     private func progression(
-        reference: StructuredWorkout, runs: [(minutes: Double, activity: Activity)], tolerance: Double = 0.10
+        reference: StructuredWorkout, runs: [(minutes: Double, activity: Activity)], tolerance: Double = 0.10 // explicit: the default is tested apart
     ) throws -> TemplateProgression {
         var plans: [PlannedActivity] = []
         var workouts: [StructuredWorkout] = []
@@ -130,6 +130,19 @@ struct TemplateProgressionTests {
             ],
             workouts: [planned], activities: [run.id: run], athlete: athlete)
         #expect(result.entries.count == 1)
+    }
+
+    @Test("the default tolerance is 20 %: 32 to 50 minutes against 40, not 31 or 51")
+    func defaultTolerance() {
+        #expect(TemplateProgression.defaultTolerance == 0.20)
+        let id = UUID()
+        func made(_ minutes: Double) -> StructuredWorkout {
+            StructuredWorkout(name: "W", sport: .running, blocks: [], templateID: id, parameterValues: ["d": minutes * 60])
+        }
+        let tolerance = TemplateProgression.defaultTolerance
+        for minutes in [32.0, 40, 50] { #expect(TemplateProgression.matches(made(minutes), made(40), tolerance: tolerance), "\(minutes)") }
+        for minutes in [31.0, 51, 60] { #expect(!TemplateProgression.matches(made(minutes), made(40), tolerance: tolerance), "\(minutes)") }
+        #expect(TemplateProgression.matches(made(40), made(50), tolerance: tolerance), "40 against 50 is 20 % of the larger")
     }
 
     @Test("matching is symmetric: 36 against 40 minutes either way")

@@ -79,6 +79,8 @@ public struct GetActivityTool: TrainingTool {
         public var elevationLossMeters: Double?
         public var averageCadence: Double?
         public var temperatureCelsius: Double?
+        /// Power decoupling in percent (first against second half, power per heartbeat) for an activity of an hour or more with power and heart rate; `nil` otherwise.
+        public var powerDecouplingPercent: Double?
         public var splits: [Split]
         public var steps: [Step]
         public var bestEfforts: [Effort]
@@ -115,7 +117,8 @@ public struct GetActivityTool: TrainingTool {
             secondsInHeartRateZone: ListActivitiesTool.zoneSeconds(summary.timeInZone),
             perceivedExertion: activity.perceivedExertion, elevationGainMeters: activity.elevation?.gainMeters,
             elevationLossMeters: activity.elevation?.lossMeters, averageCadence: activity.cadence?.mean,
-            temperatureCelsius: activity.weather?.temperatureCelsius, splits: Self.splits(of: activity),
+            temperatureCelsius: activity.weather?.temperatureCelsius,
+            powerDecouplingPercent: PowerDecouplingCalculator().decoupling(of: activity)?.percent, splits: Self.splits(of: activity),
             steps: activity.steps.map {
                 Step(
                     block: $0.block, repetition: $0.repetition, step: $0.step, durationSeconds: $0.duration,

@@ -81,7 +81,7 @@ only edits the active plan's workouts (KIT-20 checks the code and adds it if mis
 morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncluded` so a partial week is visible. TrainingApp needs
 no change.
 
-**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are left to the sandbox `simulate` tool (KIT-21). Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. Still to come: `get_activity`.
+**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are left to the sandbox `simulate` tool (KIT-21). Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
 
 ## 7. Build order
 

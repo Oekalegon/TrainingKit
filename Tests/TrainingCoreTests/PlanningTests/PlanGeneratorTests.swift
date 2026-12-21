@@ -89,6 +89,23 @@ struct PlanGeneratorTests {
         #expect(steps.allSatisfy { $0.count == 3 })
     }
 
+    @Test("a planned workout is titled like one planned by hand, with its length, and a template's own title is what the workout keeps")
+    func plannedWorkoutsHaveTitlesWithLengths() async throws {
+        let proposal = try await PlanGenerator.generate(request(race: race(micros: 16)))
+        let templates = Dictionary(uniqueKeysWithValues: BuiltInWorkoutTemplates.all.map { ($0.id, $0) })
+        let planned = proposal.candidate.workouts.filter { $0.templateID != nil }
+        #expect(!planned.isEmpty)
+        for workout in planned {
+            let templateID = try #require(workout.templateID)
+            let template = try #require(templates[templateID])
+            let values = workout.parameterValues ?? [:]
+            #expect(workout.name == template.defaultTitle(values: values))
+        }
+        // The point of it: an easy run says how long it is.
+        let easy = planned.filter { $0.templateID == BuiltInWorkoutTemplates.easyRun.id }
+        #expect(easy.allSatisfy { $0.name.contains("min") })
+    }
+
     @Test("every planned workout is in the library of templates, has a cycle, and its zone steps carry a pace")
     func plannedWorkoutsResolve() async throws {
         let proposal = try await PlanGenerator.generate(request(race: race(micros: 16, target: .pace(secondsPerKilometer: 270))))

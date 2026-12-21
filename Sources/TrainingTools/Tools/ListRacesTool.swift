@@ -36,11 +36,16 @@ public struct ListRacesTool: TrainingTool {
         public var from: String
         public var to: String
         public var races: [Item]
+        /// Whether `races` leaves out some that matched (the earliest are kept).
+        public var truncated: Bool
     }
 
     public static let name = "list_races"
     public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary) and distance."
     public static let isMutating = false
+
+    /// The most races returned.
+    public static let maximumItems = 300
 
     public init() {}
 
@@ -48,11 +53,11 @@ public struct ListRacesTool: TrainingTool {
         let zone = context.athlete.timeZone
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let found = try await context.stores.raceStore.races(in: range).sorted { $0.date < $1.date }
-        let items = found.map {
+        let items = found.prefix(Self.maximumItems).map {
             Item(
                 id: $0.id, name: $0.name, date: ToolDay.string($0.date, in: zone), priority: ToolNames.snake($0.priority),
                 distanceMeters: $0.distanceMeters, expectedLoadOverride: $0.expectedLoadOverride)
         }
-        return Output(from: input.from, to: input.to, races: items)
+        return Output(from: input.from, to: input.to, races: Array(items), truncated: found.count > Self.maximumItems)
     }
 }

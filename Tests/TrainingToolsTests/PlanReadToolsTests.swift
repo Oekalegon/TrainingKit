@@ -132,8 +132,10 @@ struct PlanReadToolsTests {
         #expect(output.findings.allSatisfy { $0.day >= "2025-12-21" && $0.day <= "2026-01-20" })
         #expect(output.findings.map(\.day) == output.findings.map(\.day).sorted())
         #expect(Set(output.findings.map(\.severity)).isSubset(of: ["info", "warning", "risk"]))
+        #expect(output.daysProjected > 0 && !output.notes.contains { $0.contains("nothing was checked") })
         let past = try await EvaluatePlanTool().run(.init(from: "2020-01-01", to: "2020-02-01"), context: world.context)
         #expect(past.findings.isEmpty && past.isAcceptable)
+        #expect(past.daysProjected == 0 && past.notes.first?.contains("nothing was checked") == true)
         _ = try JSONEncoder().encode(output)
     }
 
@@ -158,5 +160,46 @@ struct PlanReadToolsTests {
             "list_planned_activities", "list_races", "list_workouts",
         ])
         #expect(schemas.allSatisfy { !$0.isMutating } && Set(schemas.map(\.name)).count == schemas.count)
+    }
+
+    @Test("a plan on a late UTC evening is the next day for an athlete in Auckland")
+    func planTimeZone() async throws {
+        let base = try await makeWorld()
+        var athlete = base.context.athlete
+        athlete.timeZone = TimeZone(identifier: "Pacific/Auckland")!
+        let context = ToolContext(stores: base.context.stores, sandbox: base.context.sandbox, today: today, athlete: athlete)
+        let world = World(context: context, store: base.store, easy: base.easy, long: base.long)
+        // 22:00 UTC on 21 December is 11:00 on the 22nd in Auckland (UTC+13).
+        try await world.store.upsert([PlannedActivity(workoutID: world.easy.id, date: day(1, hour: 22))])
+        let planned = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-22", to: "2025-12-22"), context: world.context)
+        #expect(planned.planned.map(\.date) == ["2025-12-22"])
+        let missing = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-21", to: "2025-12-21"), context: world.context)
+        #expect(missing.planned.isEmpty)
+    }
+
+    @Test("lists past their cap say so, and keep the earliest")
+    func caps() async throws {
+        let world = try await makeWorld()
+        let races = (0..<(ListRacesTool.maximumItems + 5)).map {
+            Race(name: "R\($0)", date: day($0 % 300 + 1), priority: .tertiary, distanceMeters: 5_000)
+        }
+        try await world.store.upsert(races)
+        let output = try await ListRacesTool().run(.init(from: "2025-12-21", to: "2027-01-01"), context: world.context)
+        #expect(output.races.count == ListRacesTool.maximumItems && output.truncated)
+        let plans = (0..<(ListPlannedActivitiesTool.maximumItems + 5)).map { PlannedActivity(workoutID: world.easy.id, date: day($0 % 200 + 1)) }
+        try await world.store.upsert(plans)
+        let planned = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-21", to: "2027-01-01"), context: world.context)
+        #expect(planned.planned.count == ListPlannedActivitiesTool.maximumItems && planned.truncated)
+        #expect(planned.planned.map(\.date) == planned.planned.map(\.date).sorted())
+    }
+
+    @Test("a race in the plan's range is checked on its day")
+    func raceDay() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert((1...120).map { activity(-$0, load: 120) })
+        try await world.store.upsert((1...12).map { PlannedActivity(workoutID: world.long.id, date: day($0), expectedLoadOverride: 300) })
+        try await world.store.upsert([Race(name: "10 km", date: day(12), priority: .primary, distanceMeters: 10_000)])
+        let output = try await EvaluatePlanTool().run(.init(from: "2025-12-21", to: "2026-01-05"), context: world.context)
+        #expect(output.findings.contains { $0.rule == "race_day_tsb" && $0.day == "2026-01-01" })
     }
 }

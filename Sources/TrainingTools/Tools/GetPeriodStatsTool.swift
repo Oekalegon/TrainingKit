@@ -23,10 +23,13 @@ public struct GetPeriodStatsTool: TrainingTool {
     /// Totals for one sport.
     public struct SportTotals: Codable, Sendable, Equatable {
         public var sport: String
+        /// The total distance in meters.
         public var distanceMeters: Double
+        /// The total duration in seconds.
         public var durationSeconds: Double
         /// Training load in TRIMP units.
         public var load: Double
+        /// How many activities, or planned workouts after today.
         public var activityCount: Int
         /// Seconds in each heart-rate zone, zone 1 first; empty without heart rate.
         public var secondsInHeartRateZone: [Double]
@@ -38,15 +41,23 @@ public struct GetPeriodStatsTool: TrainingTool {
         public var to: String
         /// Whether some of it is planned rather than done (the range reaches past today).
         public var includesPlanned: Bool
+        /// How many activities (and planned workouts, for days after today) the range holds.
         public var activityCount: Int
+        /// The total distance in meters; planned distance is estimated from the pace model.
         public var distanceMeters: Double
+        /// The total duration in seconds.
         public var durationSeconds: Double
+        /// The total training load in TRIMP units.
         public var load: Double
+        /// The longest single activity, in seconds.
         public var longestActivitySeconds: Double
+        /// The longest single activity, in meters; `nil` when none has a distance.
         public var longestActivityDistanceMeters: Double?
+        /// Seconds in each heart-rate zone, zone 1 first; empty without heart rate.
         public var secondsInHeartRateZone: [Double]
         /// The share of heart-rate time in zones 1 and 2 against zones 3 to 5, as fractions, when there is any heart-rate time.
         public var easyShare: Double?
+        /// The same totals for each sport, sorted by sport name.
         public var bySport: [SportTotals]
         public var notes: [String]
     }

@@ -40,8 +40,11 @@ public struct EvaluatePlanTool: TrainingTool {
     public struct Output: Codable, Sendable, Equatable {
         public var from: String
         public var to: String
-        /// Whether there is no finding of `risk` severity.
+        /// Whether there is no finding of `risk` severity. It says nothing when `daysProjected` is 0: with no plan there is
+        /// nothing to check.
         public var isAcceptable: Bool
+        /// How many days of the range are projected from the plan, the days the rules can say anything about.
+        public var daysProjected: Int
         public var findings: [Finding]
         public var notes: [String]
     }
@@ -61,18 +64,33 @@ public struct EvaluatePlanTool: TrainingTool {
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let series = try await ToolSeries.metrics(through: range, context: context)
         async let cycles = context.stores.activeCycles(in: range)
-        async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...max(range.upperBound, context.today).addingTimeInterval(180 * 86_400))
-        let evaluation = PlanEvaluator().evaluate(series, races: try await races, cycles: try await cycles)
+        let horizon = ToolSeries.horizon(after: range.upperBound, today: context.today)
+        async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...horizon)
+        // The race-day rule matches a race to a series day exactly, and series days are midnights: a race stored with a time of
+        // day would be skipped, so each race is moved to the start of its day in the athlete's time zone.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let dayRaces = try await races.map { race -> Race in
+            var moved = race
+            moved.date = calendar.startOfDay(for: race.date)
+            return moved
+        }
+        let evaluation = PlanEvaluator().evaluate(series, races: dayRaces, cycles: try await cycles)
         let findings = evaluation.findings.filter { range.contains($0.day) }.map {
             Finding(
                 day: ToolDay.string($0.day, in: zone), rule: ToolNames.snake($0.rule), severity: ToolNames.snake($0.severity),
                 value: $0.value, threshold: $0.threshold, subject: $0.subject)
         }
+        let projected = series.filter { range.contains($0.day) && $0.isProjected }.count
+        var notes = [
+            "The longest-run and paradigm rules need the planned sessions and a training paradigm; they are not run here.",
+            "Rules run on the projected series (get_fitness_metrics); the first 42 days of the athlete's history are skipped as warm-up.",
+        ]
+        if projected == 0 {
+            notes.insert("No day of this range is projected from a plan, so nothing was checked: no findings does not mean the plan is fine.", at: 0)
+        }
         return Output(
-            from: input.from, to: input.to, isAcceptable: !findings.contains { $0.severity == "risk" }, findings: findings,
-            notes: [
-                "Rules run on the projected series (get_fitness_metrics). Without a plan after today there is nothing to project and few findings.",
-                "The longest-run and paradigm rules need the planned sessions and a training paradigm; they are not run here.",
-            ])
+            from: input.from, to: input.to, isAcceptable: !findings.contains { $0.severity == "risk" }, daysProjected: projected,
+            findings: findings, notes: notes)
     }
 }

@@ -42,6 +42,8 @@ public struct ListCyclesTool: TrainingTool {
         public var from: String
         public var to: String
         public var cycles: [Item]
+        /// Whether `cycles` leaves out some that matched (the earliest are kept).
+        public var truncated: Bool
     }
 
     public static let name = "list_cycles"
@@ -51,6 +53,9 @@ public struct ListCyclesTool: TrainingTool {
         """
     public static let isMutating = false
 
+    /// The most cycles returned.
+    public static let maximumItems = 300
+
     public init() {}
 
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
@@ -58,12 +63,12 @@ public struct ListCyclesTool: TrainingTool {
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let found = try await context.stores.activeCycles(in: range)
             .sorted { ($0.dateRange.lowerBound, $0.dateRange.upperBound) < ($1.dateRange.lowerBound, $1.dateRange.upperBound) }
-        let items = found.map {
+        let items = found.prefix(Self.maximumItems).map {
             Item(
                 id: $0.id, level: ToolNames.snake($0.level), phase: $0.phase.id, loadRole: $0.loadRole.map { ToolNames.snake($0) },
                 name: $0.name, from: ToolDay.string($0.dateRange.lowerBound, in: zone), to: ToolDay.string($0.dateRange.upperBound, in: zone),
                 parentID: $0.parentID, targetRaceID: $0.targetRaceID, planID: $0.planID)
         }
-        return Output(from: input.from, to: input.to, cycles: items)
+        return Output(from: input.from, to: input.to, cycles: Array(items), truncated: found.count > Self.maximumItems)
     }
 }

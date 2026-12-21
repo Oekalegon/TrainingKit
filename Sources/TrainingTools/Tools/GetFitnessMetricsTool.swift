@@ -86,15 +86,7 @@ public struct GetFitnessMetricsTool: TrainingTool {
         case .some(let other): throw UnknownResolution(text: other)
         }
 
-        let history = range.lowerBound.addingTimeInterval(-365 * 86_400)
-        async let activities = context.stores.activityStore.activities(in: history...range.upperBound)
-        let horizon = max(range.upperBound, context.today).addingTimeInterval(180 * 86_400)
-        async let plans = context.stores.activePlannedActivities(in: history...horizon)
-        async let workouts = context.stores.workoutStore.workouts()
-        // The lower bound can't be today when the range lies in the past: a closed range must not run backwards.
-        async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...horizon)
-        let series = try await DefaultSeriesEngine().metrics(
-            activities: activities, plans: plans, workouts: workouts, races: races, athlete: context.athlete, today: context.today)
+        let series = try await ToolSeries.metrics(through: range, context: context)
         let inRange = series.filter { range.contains($0.day) }
 
         let rows = weekly ? Self.weekly(inRange, athlete: context.athlete) : inRange.map { Self.row($0, in: zone) }

@@ -51,4 +51,20 @@ enum ToolNames {
         case .manual: "entered_manually"
         }
     }
+
+    /// A payload-free case name as `snake_case`, for enums whose cases carry no values (a test checks each one).
+    static func snake(_ value: some Any) -> String {
+        let characters = Array(String(describing: value))
+        var result = ""
+        for (index, character) in characters.enumerated() {
+            if character.isUppercase, index > 0 {
+                let previous = characters[index - 1]
+                let next = index + 1 < characters.count ? characters[index + 1] : nil
+                // A word starts after a lowercase letter or digit, and where an acronym ends and a word begins (HR|Test).
+                if !previous.isUppercase || (next?.isLowercase ?? false) { result.append("_") }
+            }
+            result.append(contentsOf: character.lowercased())
+        }
+        return result
+    }
 }

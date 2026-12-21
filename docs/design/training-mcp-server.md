@@ -81,6 +81,8 @@ only edits the active plan's workouts (KIT-20 checks the code and adds it if mis
 morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncluded` so a partial week is visible. TrainingApp needs
 no change.
 
+**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are left to the sandbox `simulate` tool (KIT-21). Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. Still to come: `get_activity`.
+
 ## 7. Build order
 
 Tools first, then the transport, then the app: KIT-15 and KIT-19 (tools), KIT-16 and KIT-22 (adapter and shim, tried against a

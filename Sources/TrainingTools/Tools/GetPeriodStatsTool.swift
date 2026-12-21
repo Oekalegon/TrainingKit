@@ -1,0 +1,101 @@
+import Foundation
+import TrainingCore
+
+/// `get_period_stats`: totals over a date range (a week, a cycle, a season), by sport, from the same calculator the app shows.
+///
+/// Past days count what was done; days after today count what is planned, and the result says so. Missed plans never count.
+public struct GetPeriodStatsTool: TrainingTool {
+    /// The range.
+    public struct Input: ToolInput {
+        /// The first day, `yyyy-MM-dd`, in the athlete's time zone.
+        public var from: String
+        /// The last day, `yyyy-MM-dd`, included.
+        public var to: String
+
+        public init(from: String, to: String) {
+            self.from = from
+            self.to = to
+        }
+
+        public static let example = Input(from: "2026-12-14", to: "2026-12-20")
+    }
+
+    /// Totals for one sport.
+    public struct SportTotals: Codable, Sendable, Equatable {
+        public var sport: String
+        public var distanceMeters: Double
+        public var durationSeconds: Double
+        /// Training load in TRIMP units.
+        public var load: Double
+        public var activityCount: Int
+        /// Seconds in each heart-rate zone, zone 1 first; empty without heart rate.
+        public var secondsInHeartRateZone: [Double]
+    }
+
+    /// What the tool returns.
+    public struct Output: Codable, Sendable, Equatable {
+        public var from: String
+        public var to: String
+        /// Whether some of it is planned rather than done (the range reaches past today).
+        public var includesPlanned: Bool
+        public var activityCount: Int
+        public var distanceMeters: Double
+        public var durationSeconds: Double
+        public var load: Double
+        public var longestActivitySeconds: Double
+        public var longestActivityDistanceMeters: Double?
+        public var secondsInHeartRateZone: [Double]
+        /// The share of heart-rate time in zones 1 and 2 against zones 3 to 5, as fractions, when there is any heart-rate time.
+        public var easyShare: Double?
+        public var bySport: [SportTotals]
+        public var notes: [String]
+    }
+
+    public static let name = "get_period_stats"
+    public static let description = """
+        Totals over a date range, such as a week, a cycle or a season: distance, duration, training load, activity count, longest \
+        activity, time in heart-rate zones and the same by sport. Past days count what was done, days after today what is planned \
+        (includesPlanned says which). Use it, not your own sums.
+        """
+    public static let isMutating = false
+
+    /// The longest range, in days.
+    public static let maximumDays = 731
+
+    public init() {}
+
+    public func run(_ input: Input, context: ToolContext) async throws -> Output {
+        let zone = context.athlete.timeZone
+        let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
+        let days = Int(range.upperBound.timeIntervalSince(range.lowerBound) / 86_400) + 1
+        guard days <= Self.maximumDays else { throw GetFitnessMetricsTool.RangeTooLong(days: days, maximum: Self.maximumDays) }
+        async let activities = context.stores.activityStore.activities(in: range)
+        async let plans = context.stores.activePlannedActivities(in: range)
+        async let workouts = context.stores.workoutStore.workouts()
+        async let races = context.stores.raceStore.races(in: range)
+        let stats = try await StatisticsCalculator().periodStats(
+            activities: activities, plans: plans, workouts: workouts, races: races, athlete: context.athlete, range: range,
+            asOf: context.today, previous: nil)
+        let zones = Self.zoneSeconds(stats.timeInZone)
+        let easy = zones.count >= 5 && zones.reduce(0, +) > 0 ? (zones[0] + zones[1]) / zones.reduce(0, +) : nil
+        let sports = stats.bySport.values
+            .sorted { ToolSport.name($0.sport) < ToolSport.name($1.sport) }
+            .map {
+                SportTotals(
+                    sport: ToolSport.name($0.sport), distanceMeters: $0.distanceMeters, durationSeconds: $0.time, load: $0.load,
+                    activityCount: $0.activityCount, secondsInHeartRateZone: Self.zoneSeconds($0.timeInZone))
+            }
+        var notes = [
+            "Load is TRIMP. Plans before today that were not done are missed and never counted.",
+            "Planned distance and duration are estimated from the pace model, not from past runs.",
+        ]
+        if stats.isProjected { notes.append("The range reaches past today, so part of these totals is planned.") }
+        return Output(
+            from: input.from, to: input.to, includesPlanned: stats.isProjected, activityCount: stats.activityCount,
+            distanceMeters: stats.totalDistanceMeters, durationSeconds: stats.totalTime, load: stats.totalLoad,
+            longestActivitySeconds: stats.longestActivityTime, longestActivityDistanceMeters: stats.longestActivityDistanceMeters,
+            secondsInHeartRateZone: zones, easyShare: easy, bySport: sports, notes: notes)
+    }
+
+    static func zoneSeconds(_ time: TimeInZone) -> [Double] { ListActivitiesTool.zoneSeconds(time) }
+}

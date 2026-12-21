@@ -9,6 +9,12 @@ extension ToolRegistry {
         registry.register(GetAthleteProfileTool())
         registry.register(ListActivitiesTool())
         registry.register(GetFitnessMetricsTool())
+        registry.register(ListPlannedActivitiesTool())
+        registry.register(ListCyclesTool())
+        registry.register(ListRacesTool())
+        registry.register(ListWorkoutsTool())
+        registry.register(GetPeriodStatsTool())
+        registry.register(EvaluatePlanTool())
         return registry
     }
 }

@@ -90,7 +90,7 @@ public struct ListActivitiesTool: TrainingTool {
         return Output(from: input.from, to: input.to, activities: Array(items), matched: found.count, truncated: found.count > limit)
     }
 
-    private static func zoneSeconds(_ time: TimeInZone) -> [Double] {
+    static func zoneSeconds(_ time: TimeInZone) -> [Double] {
         guard time.total > 0 else { return [] }
         return (1...max(5, time.seconds.keys.max() ?? 0)).map { time.seconds[$0] ?? 0 }
     }

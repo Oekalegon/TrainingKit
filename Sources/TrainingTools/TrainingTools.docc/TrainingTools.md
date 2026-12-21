@@ -18,3 +18,9 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``GetAthleteProfileTool``
 - ``ListActivitiesTool``
 - ``GetFitnessMetricsTool``
+- ``ListPlannedActivitiesTool``
+- ``ListCyclesTool``
+- ``ListRacesTool``
+- ``ListWorkoutsTool``
+- ``GetPeriodStatsTool``
+- ``EvaluatePlanTool``

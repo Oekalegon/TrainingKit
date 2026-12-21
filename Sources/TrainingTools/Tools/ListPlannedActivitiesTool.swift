@@ -1,0 +1,78 @@
+import Foundation
+import TrainingCore
+
+/// `list_planned_activities`: the active plan's planned workouts in a range, with the workout each one is.
+public struct ListPlannedActivitiesTool: TrainingTool {
+    /// The range.
+    public struct Input: ToolInput {
+        /// The first day, `yyyy-MM-dd`, in the athlete's time zone.
+        public var from: String
+        /// The last day, `yyyy-MM-dd`, included.
+        public var to: String
+
+        public init(from: String, to: String) {
+            self.from = from
+            self.to = to
+        }
+
+        public static let example = Input(from: "2026-12-21", to: "2027-01-17")
+    }
+
+    /// One planned workout.
+    public struct Item: Codable, Sendable, Equatable {
+        public var id: UUID
+        /// The day it is planned for, `yyyy-MM-dd`.
+        public var date: String
+        public var workoutID: UUID
+        /// The workout's name, `nil` when the workout is no longer in the library.
+        public var workoutName: String?
+        public var sport: String?
+        /// Why the workout is done, for example `general`, `max_hr_test`; and the session type (`easy`, `long`, ...) when set.
+        public var purpose: String?
+        public var sessionType: String?
+        /// A load the athlete set by hand, in TRIMP units; otherwise the load is estimated by the series, not here.
+        public var expectedLoadOverride: Double?
+        /// Whether an activity has completed it.
+        public var isCompleted: Bool
+        public var cycleID: UUID?
+        public var planID: UUID?
+    }
+
+    /// What the tool returns.
+    public struct Output: Codable, Sendable, Equatable {
+        public var from: String
+        public var to: String
+        public var planned: [Item]
+        public var truncated: Bool
+    }
+
+    public static let name = "list_planned_activities"
+    public static let description = """
+        The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
+        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics.
+        """
+    public static let isMutating = false
+
+    /// The most items returned.
+    public static let maximumItems = 300
+
+    public init() {}
+
+    public func run(_ input: Input, context: ToolContext) async throws -> Output {
+        let zone = context.athlete.timeZone
+        let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
+        async let plans = context.stores.activePlannedActivities(in: range)
+        async let library = context.stores.workoutStore.workouts()
+        let workouts = Dictionary(try await library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let found = try await plans.sorted { $0.date < $1.date }
+        let items = found.prefix(Self.maximumItems).map { plan -> Item in
+            let workout = workouts[plan.workoutID]
+            return Item(
+                id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID, workoutName: workout?.name,
+                sport: workout.map { ToolSport.name($0.sport) }, purpose: workout.map { ToolNames.snake($0.purpose) },
+                sessionType: workout?.sessionType.map { ToolNames.snake($0) }, expectedLoadOverride: plan.expectedLoadOverride,
+                isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID)
+        }
+        return Output(from: input.from, to: input.to, planned: Array(items), truncated: found.count > Self.maximumItems)
+    }
+}

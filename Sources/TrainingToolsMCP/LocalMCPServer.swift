@@ -12,7 +12,7 @@ public actor LocalMCPServer {
 
     /// Why the listener could not start.
     public enum StartError: Error, LocalizedError {
-        /// ``start()`` was called on a server that is already listening.
+        /// ``LocalMCPServer/start(onFailure:)`` was called on a server that is already listening.
         case alreadyRunning
         /// The system would not open the port, for example because something else has it.
         case cannotListen(port: UInt16, reason: String)
@@ -37,7 +37,8 @@ public actor LocalMCPServer {
     private let headTimeout: Duration
     private let queue = DispatchQueue(label: "training.mcp.server")
     private var listener: NWListener?
-    /// Follows the listener's states once it is ready; it ends when the listener is cancelled.
+    /// Follows the listener's states once it is ready; it ends when the listener is cancelled. Kept after closing, so that
+    /// every ``stop()`` can wait for it.
     private var watcher: Task<Void, Never>?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
 
@@ -137,15 +138,14 @@ public actor LocalMCPServer {
 
     /// Stops listening and drops the open connections. Safe to call when not running.
     ///
-    /// Returns once the port is free, so that a server can be started on it straight away.
+    /// For a server that was listening, returns once the port is free, so that one can be started on it straight away. A
+    /// start that failed or was cancelled is not waited for.
     public func stop() async {
-        let watcher = watcher
         close()
         await watcher?.value
     }
 
     private func close() {
-        watcher = nil
         listener?.cancel()
         listener = nil
         for connection in connections.values { connection.cancel() }

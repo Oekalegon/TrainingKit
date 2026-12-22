@@ -102,6 +102,19 @@ struct SwiftDataStoreJoinTests {
         #expect(try await store.components(ofJoinedActivity: second.id).map(\.id) == [a.id, b.id, c.id])
     }
 
+    @Test("joinedActivityComponentIDs lists each join with its pieces, and nothing after an unjoin")
+    func listsJoins() async throws {
+        let store = try makeStore()
+        let a = piece(0, 600), b = piece(900, 600)
+        try await store.upsert([a, b])
+        #expect(try await store.joinedActivityComponentIDs().isEmpty)
+        let joined = try #require(Activity.joined(a, b))
+        try await store.saveJoin(joined, components: [a.id, b.id], replacing: [])
+        #expect(try await store.joinedActivityComponentIDs() == [joined.id: [a.id, b.id]])
+        try await store.unjoinActivity(id: joined.id)
+        #expect(try await store.joinedActivityComponentIDs().isEmpty)
+    }
+
     @Test("deleteActivity(id:) on a joined activity deletes and tombstones its components")
     func deleteJoined() async throws {
         let store = try makeStore()

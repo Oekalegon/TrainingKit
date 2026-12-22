@@ -143,7 +143,7 @@ struct ForwardingServerTests {
         let call = try #require(try await reply(shim, #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"x"}}"#))
         let result = try #require(call["result"] as? [String: Any])
         let text = try #require(((result["content"] as? [[String: Any]])?.first)?["text"] as? String)
-        #expect(call["id"] as? Int == 7 && result["isError"] as? Bool == true && text.contains("switch the server on in Preferences"))
+        #expect(call["id"] as? Int == 7 && result["isError"] as? Bool == true && text.contains("switch the server on in Settings"))
         let list = try #require(try await reply(shim, #"{"jsonrpc":"2.0","id":8,"method":"tools/list"}"#))
         #expect((list["error"] as? [String: Any])?["code"] as? Int == -32000)
         #expect(try await reply(shim, #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
@@ -154,7 +154,7 @@ struct ForwardingServerTests {
         let shim = ForwardingServer { _ in throw ForwardingServer.Refused(reason: "the token was not accepted") }
         let reply = try #require(try await reply(shim, #"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#))
         let message = try #require((reply["error"] as? [String: Any])?["message"] as? String)
-        #expect(message.contains("token was not accepted") && message.contains("Preferences"))
+        #expect(message.contains("token was not accepted") && message.contains("Settings"))
     }
 }
 

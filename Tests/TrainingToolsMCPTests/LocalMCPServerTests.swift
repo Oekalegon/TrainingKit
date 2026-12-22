@@ -138,9 +138,13 @@ struct LocalMCPServerTests {
         let second = LocalMCPServer(handler: try await makeHandler(), port: port)
         await #expect(throws: LocalMCPServer.StartError.self) { try await second.start() }
         await first.stop()
-        try await Task.sleep(for: .milliseconds(200))
         #expect(try await second.start() == port)
         await second.stop()
+        // The port is free as soon as stop returns, over and over.
+        for _ in 0..<10 {
+            #expect(try await second.start() == port)
+            await second.stop()
+        }
     }
 
     @Test("a client that never finishes its request is cut off")

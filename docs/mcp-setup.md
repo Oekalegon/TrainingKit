@@ -64,6 +64,8 @@ Ask, for example:
 The demo athlete runs four times a week, with a long run on Sundays, for the eight weeks up to yesterday. It has no planned
 workouts, cycles or races, so those tools return empty lists. Every figure should come from a tool call.
 
+Load figures are flagged as warming up (`isWarmingUp`): eight weeks is short for a fitness average over 42 days.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -79,7 +81,15 @@ forwards to the app on `127.0.0.1`. **This does not work yet: nothing is listeni
 
 1. Build and install it as above, with `training-mcp-shim` as the product.
 2. Switch the server on in the app and copy the token.
-3. Register it in Claude Desktop (Claude Code takes the same through `claude mcp add --env`):
+3. Register it, in Claude Code:
+
+```bash
+claude mcp add --scope user --transport stdio training --env TRAINING_MCP_TOKEN=YOUR_TOKEN -- "$HOME/.local/bin/training-mcp-shim"
+```
+
+Keep the server name before `--env`, which takes several values. The command, token included, stays in your shell history.
+
+Or in Claude Desktop:
 
 ```json
 {

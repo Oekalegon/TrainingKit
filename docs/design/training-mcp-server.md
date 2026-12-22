@@ -35,7 +35,7 @@ told to say so when the data is stale (KIT-25).
 - A bearer token, kept in the Keychain, is required on every request. The preference shows it, can copy it and can regenerate it,
   which disconnects the clients.
 - The `Host` and `Origin` headers are checked: any web page the athlete visits can send requests to localhost, and this is health data.
-- The shim reads the token from the Keychain item or an environment variable, forwards over stdio, and answers with a plain message
+- The shim reads the token from the `TRAINING_MCP_TOKEN` environment variable (reading the Keychain item is not built), forwards over stdio, and answers with a plain message
   when the app is not running or the server is switched off ("The Training server is off: switch it on in Preferences").
 - The transport details (Streamable HTTP and how Claude Desktop and Claude Code reach a local server) are checked against the
   current MCP client documentation when the shim is built (KIT-22). The Messages API connector is for remote servers only and is

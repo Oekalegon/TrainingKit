@@ -24,6 +24,10 @@ package as a remote Swift Package dependency.
 See `docs/design/trainingKit-design.md` for the full MVP 1 design, including the fitness series
 engine, plan evaluation guardrails, and periodisation model.
 
+## Using it from Claude
+
+[docs/mcp-setup.md](docs/mcp-setup.md) connects the MCP server to Claude Code and Claude Desktop.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the branching strategy and CI requirements.

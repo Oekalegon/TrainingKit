@@ -49,6 +49,11 @@ extension SwiftDataStore {
         try modelContext.save()
     }
 
+    /// See `ActivityStore/joinedActivityComponentIDs()`.
+    public func joinedActivityComponentIDs() async throws -> [UUID: [UUID]] {
+        try joinComponentIDs()
+    }
+
     /// Join id → component ids, for every stored join.
     func joinComponentIDs() throws -> [UUID: [UUID]] {
         var result: [UUID: [UUID]] = [:]

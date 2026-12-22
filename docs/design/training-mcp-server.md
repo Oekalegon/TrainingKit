@@ -41,6 +41,20 @@ told to say so when the data is stale (KIT-25).
   current MCP client documentation when the shim is built (KIT-22). The Messages API connector is for remote servers only and is
   not used.
 
+**The listener (KIT-14).** `LocalMCPServer` (TrainingToolsMCP) binds `127.0.0.1:8765`; `MCPHTTPHandler` judges each request on its
+head, before reading a body: the `Host` must be `127.0.0.1` or `localhost` with that port (else 403), there must be **no**
+`Origin` at all (403; no client served here is a browser), the bearer token must match (401), and only `POST /mcp` with a JSON body
+of at most 1 MiB is read. It is a small part of Streamable HTTP, enough for the shim: one request per connection, one JSON body
+back, `202` for a notification, `405` for `GET`, no event stream and no session. A client that does not send its whole request
+within 2 seconds for the headers, which carry the token, and 10 for the body is cut off, and at most 16 connections are open. If
+the system ends the listener, the server stops and tells the app.
+
+The Mac app (`TrainingServer` in TrainingAppKit) serves the read tools on the model it shows, with the athlete profile the iPhone
+sent; without one, a call says to link the iPhone. It needs the `com.apple.security.network.server` entitlement. The token is made
+on first use and kept in the data protection Keychain. The server starts only when the default `trainingServerEnabled` is set;
+the preference that sets it and shows the token is KIT-18. Because the app is sandboxed and owns the Keychain item, the shim
+cannot read the token from there: it takes it from `TRAINING_MCP_TOKEN`.
+
 ## 4. Tools
 
 The tool set is §11.2 of the design doc, with these names; none of it is registered yet (only the framework exists:

@@ -4,7 +4,7 @@ Serves TrainingKit's tool registry over the Model Context Protocol, so Claude De
 
 ## Overview
 
-``MCPServer`` answers JSON-RPC messages from a `ToolRegistry` and knows nothing about how they travel. ``StdioTransport`` carries them over standard input and output, one message per line. ``ForwardingServer`` is the logic of the small command Claude launches: it forwards each message to the server in the Mac app over HTTP, with the bearer token, and turns "the app is off" or "wrong token" into a message the model can relay.
+``MCPServer`` answers JSON-RPC messages from a `ToolRegistry` and knows nothing about how they travel. ``StdioTransport`` carries them over standard input and output, one message per line. ``LocalMCPServer`` is the HTTP listener the Mac app runs, on `127.0.0.1` only, and ``MCPHTTPHandler`` holds its rules on who may call. ``ForwardingServer`` is the logic of the small command Claude launches: it forwards each message to the server in the Mac app over HTTP, with the bearer token, and turns "the app is off" or "wrong token" into a message the model can relay.
 
 The `training-mcp-demo` executable serves the read tools over a small made-up store, so the tools can be tried in Claude before the app hosts the real server. `docs/mcp-setup.md` in the repository says how to install it and connect Claude Code and Claude Desktop.
 
@@ -20,6 +20,13 @@ The protocol version is 2025-06-18 and only the `tools` capability is offered. A
 
 - ``MCPServer``
 - ``StdioTransport``
+
+### The server in the Mac app
+
+- ``LocalMCPServer``
+- ``MCPHTTPHandler``
+- ``HTTPRequestHead``
+- ``HTTPResponse``
 
 ### Forwarding to the app
 

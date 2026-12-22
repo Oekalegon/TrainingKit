@@ -3,7 +3,7 @@ import TrainingTools
 
 /// A Model Context Protocol server over a ``ToolRegistry``: it answers JSON-RPC messages and knows nothing about how they travel.
 ///
-/// Transports (``StdioTransport`` today, the in-app HTTP listener later, KIT-14) feed it one message at a time through
+/// Transports (``StdioTransport``, and ``LocalMCPServer`` in the Mac app) feed it one message at a time through
 /// ``handle(_:)``. It speaks protocol version `2025-06-18` and the `tools` capability only, with no resources, prompts or
 /// notifications, so the list never changes while it runs.
 ///

@@ -4,7 +4,7 @@ How to use the training tools from Claude Code and Claude Desktop. The design is
 [`design/training-mcp-server.md`](design/training-mcp-server.md).
 
 **What works today:** the demo server, `training-mcp-demo`, which serves the read tools over made-up data. It reads none of your
-own training data. The real server lives in the Mac app and is not built yet (KIT-14, KIT-18); see
+own training data. The real server is in the Mac app, but it cannot be switched on from the app yet (KIT-18); see
 [Later: the real server](#later-the-real-server).
 
 ## 1. Build and install
@@ -76,8 +76,8 @@ Load figures are flagged as warming up (`isWarmingUp`): eight weeks is short for
 
 ## Later: the real server
 
-Once the Mac app hosts the server (KIT-14) with its switch in Preferences (KIT-18), Claude starts `training-mcp-shim`, which
-forwards to the app on `127.0.0.1`. **This does not work yet: nothing is listening.**
+The Mac app hosts the server (KIT-14); its switch in Preferences and the token are KIT-18. Claude starts `training-mcp-shim`,
+which forwards to the app on `127.0.0.1`. **This cannot be used until KIT-18: the app does not show the token yet.**
 
 1. Build and install it as above, with `training-mcp-shim` as the product.
 2. Switch the server on in the app and copy the token.

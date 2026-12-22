@@ -698,7 +698,10 @@ public struct PlanGenerator: PlanCandidateProvider {
         guard case .fit(let choice) = fit else { return .missing(profile) }
         let workout: StructuredWorkout
         do {
-            workout = try choice.template.instantiate(values: choice.values)
+            // Titled like a workout planned by hand ("45min Easy Run"), so the plan shows how long each session is.
+            workout = try choice.template.instantiate(
+                name: choice.template.defaultTitle(values: choice.values, distanceSystem: request.distanceSystem),
+                values: choice.values)
         } catch {
             throw PlanGeneratorError.workoutTemplate(error)
         }

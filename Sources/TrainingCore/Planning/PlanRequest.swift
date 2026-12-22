@@ -62,6 +62,8 @@ public struct PlanRequest: Sendable {
     public var leadTimeCompromiser: LeadTimeCompromiser
     /// Turns the starting and peak volume into a volume per micro.
     public var volumeCurve: VolumeCurveBuilder
+    /// How distances are written in the titles of the workouts the plan makes ("23 km Long Run" or "14.3 mi Long Run").
+    public var distanceSystem: DistanceSystem
 
     /// The hard sessions a micro of `microLengthDays` days asks for by default: 2 for 7 days, 3 for 10
     /// and 4 for 14, which is 2 per 7 days rounded to a whole number.
@@ -96,6 +98,7 @@ public struct PlanRequest: Sendable {
     ///   - keyRaceLayout: The secondary-race taper and recovery; defaults to 1 and 1 micros.
     ///   - leadTimeCompromiser: The lead-time step; defaults to its defaults.
     ///   - volumeCurve: The volume curve; defaults to its defaults.
+    ///   - distanceSystem: How distances are written in workout titles; defaults to metric.
     public init(
         targetRace: Race,
         otherRaces: [Race] = [],
@@ -117,8 +120,10 @@ public struct PlanRequest: Sendable {
         guardrails: PlanGuardrails = PlanGuardrails(),
         keyRaceLayout: KeyRaceLayout = KeyRaceLayout(),
         leadTimeCompromiser: LeadTimeCompromiser = LeadTimeCompromiser(),
-        volumeCurve: VolumeCurveBuilder = VolumeCurveBuilder()
+        volumeCurve: VolumeCurveBuilder = VolumeCurveBuilder(),
+        distanceSystem: DistanceSystem = .metric
     ) {
+        self.distanceSystem = distanceSystem
         self.targetRace = targetRace
         self.otherRaces = otherRaces
         self.paradigm = paradigm

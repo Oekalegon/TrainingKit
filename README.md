@@ -4,7 +4,7 @@ A Swift package for iOS 17+, watchOS 10+, and macOS 14+: import completed traini
 compute training load, plan structured workouts and training cycles, and project a continuous
 fitness series (CTL/ATL/TSB/monotony/strain) with injury-risk and progress guardrails.
 
-Library only, no UI — companion iOS and Mac apps live in their own repositories and consume this
+Libraries and two small command-line tools for Claude, no UI — companion iOS and Mac apps live in their own repositories and consume this
 package as a remote Swift Package dependency.
 
 ## Package layout
@@ -18,11 +18,18 @@ package as a remote Swift Package dependency.
 | `TrainingTools` | Core | all | Provider-neutral tool registry, JSON schemas, `PlanSandbox` |
 | `TrainingToolsAnthropic` | Tools | all | Messages API tool-use loop |
 | `TrainingToolsFoundationModels` | Tools, FoundationModels | iOS/macOS 26+ | On-device model adapter |
+| `TrainingToolsMCP` | Tools | all | Model Context Protocol server, stdio transport and forwarding |
+| `training-mcp-demo` (executable) | ToolsMCP, Tools, Core | macOS | The read tools over made-up data, to try in Claude |
+| `training-mcp-shim` (executable) | ToolsMCP | macOS | Forwards Claude's messages to the server in the Mac app (not built yet) |
 
 `TrainingFIT` (FIT/TCX import and export for Garmin/COROS) is planned for a later milestone.
 
 See `docs/design/trainingKit-design.md` for the full MVP 1 design, including the fitness series
 engine, plan evaluation guardrails, and periodisation model.
+
+## Using it from Claude
+
+[docs/mcp-setup.md](docs/mcp-setup.md) connects the MCP server to Claude Code and Claude Desktop.
 
 ## Contributing
 

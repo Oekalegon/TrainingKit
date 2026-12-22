@@ -35,7 +35,7 @@ told to say so when the data is stale (KIT-25).
 - A bearer token, kept in the Keychain, is required on every request. The preference shows it, can copy it and can regenerate it,
   which disconnects the clients.
 - The `Host` and `Origin` headers are checked: any web page the athlete visits can send requests to localhost, and this is health data.
-- The shim reads the token from the Keychain item or an environment variable, forwards over stdio, and answers with a plain message
+- The shim reads the token from the `TRAINING_MCP_TOKEN` environment variable (reading the Keychain item is not built), forwards over stdio, and answers with a plain message
   when the app is not running or the server is switched off ("The Training server is off: switch it on in Preferences").
 - The transport details (Streamable HTTP and how Claude Desktop and Claude Code reach a local server) are checked against the
   current MCP client documentation when the shim is built (KIT-22). The Messages API connector is for remote servers only and is
@@ -106,4 +106,4 @@ KIT-20 and KIT-21 (the draft plan and simulate), and KIT-24 (a first real analys
 - `training-mcp-demo` (executable): the read tools over a small made-up in-memory store, to try the tools in Claude before the app hosts the real server (KIT-14).
 - `training-mcp-shim` (executable): reads `TRAINING_MCP_TOKEN` and `TRAINING_MCP_URL` (default `http://127.0.0.1:8765/mcp`, loopback only). The HTTP listener it talks to is KIT-14, and it must answer every POST with a single JSON body: no event stream and no session id, because the shim sends `Accept: application/json` and keeps no session. It maps 401 and 403 to "token refused", 404 and 503 to "server off", 202 and 204 to "no answer", and a timeout to "did not answer in time".
 
-Trying the demo in Claude Code: `claude mcp add --transport stdio training-demo -- /path/to/training-mcp-demo`. In Claude Desktop, add `"training-demo": {"command": "/path/to/training-mcp-demo"}` under `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` and restart it. The real server later uses the shim, with the token in `env`.
+Setting up Claude Code and Claude Desktop (KIT-17): [`../mcp-setup.md`](../mcp-setup.md).

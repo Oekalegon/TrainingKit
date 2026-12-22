@@ -215,9 +215,16 @@ public protocol ActivityStore: Sendable {
     /// Undoes a join: removes the joined activity `id` and its link, so its components show up
     /// individually again. A no-op if `id` isn't a joined activity.
     func unjoinActivity(id: UUID) async throws
+
+    /// Every join: the joined activity's id and the ids of its pieces, without reading any activity. A conformer that
+    /// doesn't persist joins can keep the default, which has none.
+    func joinedActivityComponentIDs() async throws -> [UUID: [UUID]]
 }
 
 extension ActivityStore {
+    /// None; see ``joinedActivityComponentIDs()``.
+    public func joinedActivityComponentIDs() async throws -> [UUID: [UUID]] { [:] }
+
     /// Does nothing; see ``backfillBestEfforts()``.
     public func backfillBestEfforts() async throws -> Int { 0 }
 

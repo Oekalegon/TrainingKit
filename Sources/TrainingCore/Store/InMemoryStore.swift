@@ -150,6 +150,9 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
         (componentIDsByJoinID[id] ?? []).compactMap { activitiesByID[$0] }.sorted { $0.start < $1.start }
     }
 
+    /// See ``ActivityStore/joinedActivityComponentIDs()``.
+    public func joinedActivityComponentIDs() async throws -> [UUID: [UUID]] { componentIDsByJoinID }
+
     /// See ``ActivityStore/unjoinActivity(id:)``.
     public func unjoinActivity(id: UUID) async throws {
         guard componentIDsByJoinID.removeValue(forKey: id) != nil else { return }

@@ -158,4 +158,119 @@ struct LocalMCPServerTests {
         connection.cancel()
         await server.stop()
     }
+
+    @Test("what is not HTTP gets 400, and headers over the limit 431")
+    func badHeads() async throws {
+        let server = LocalMCPServer(handler: try await makeHandler(), port: 0)
+        let port = try await server.start()
+        let client = RawClient(port: port)
+        client.send("hello\r\n\r\n")
+        #expect(await client.readToEnd().hasPrefix("HTTP/1.1 400 "))
+        let large = RawClient(port: port)
+        large.send("POST /mcp HTTP/1.1\r\nX-Padding: \(String(repeating: "a", count: 20_000))\r\n\r\n")
+        #expect(await large.readToEnd().hasPrefix("HTTP/1.1 431 "))
+        await server.stop()
+    }
+
+    @Test("a client that asks before sending its body is told to go on")
+    func expectContinue() async throws {
+        let server = LocalMCPServer(handler: try await makeHandler(), port: 0)
+        let port = try await server.start()
+        let client = RawClient(port: port)
+        let message = #"{"jsonrpc":"2.0","id":3,"method":"ping"}"#
+        client.send(
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nAuthorization: Bearer \(token)\r\nContent-Type: application/json\r\n"
+                + "Content-Length: \(message.utf8.count)\r\nExpect: 100-continue\r\n\r\n")
+        #expect(await client.read()?.hasPrefix("HTTP/1.1 100 ") == true)
+        client.send(message)
+        let answer = await client.readToEnd()
+        #expect(answer.hasPrefix("HTTP/1.1 200 ") && answer.contains(#""id":3"#))
+        await server.stop()
+    }
+
+    @Test("a connection over the limit is closed at once, and stopping closes the others")
+    func limitAndStop() async throws {
+        let server = LocalMCPServer(
+            handler: try await makeHandler(), port: 0, requestTimeout: .seconds(30), headTimeout: .seconds(30))
+        let port = try await server.start()
+        let idle = (0..<LocalMCPServer.maximumConnections).map { _ in RawClient(port: port) }
+        try await Task.sleep(for: .milliseconds(500))
+        let started = Date()
+        #expect(await RawClient(port: port).readToEnd() == "")
+        await server.stop()
+        for client in idle { #expect(await client.readToEnd() == "") }
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    @Test("a silent client is cut off at the head deadline, well before the request's")
+    func headDeadline() async throws {
+        let server = LocalMCPServer(
+            handler: try await makeHandler(), port: 0, requestTimeout: .seconds(30), headTimeout: .milliseconds(200))
+        let port = try await server.start()
+        let started = Date()
+        #expect(await RawClient(port: port).readToEnd() == "")
+        #expect(Date().timeIntervalSince(started) < 5)
+        await server.stop()
+    }
+
+    @Test("cancelling a start leaves no listener behind")
+    func cancelledStart() async throws {
+        let server = LocalMCPServer(handler: try await makeHandler(), port: 0)
+        let start = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await server.start()
+        }
+        await #expect(throws: LocalMCPServer.StartError.self) { try await start.value }
+        #expect(await server.currentListener == nil)
+        try await server.start()
+        await server.stop()
+    }
+
+    @Test("a listener the system ends stops the server and says so once")
+    func failedListener() async throws {
+        let server = LocalMCPServer(handler: try await makeHandler(), port: 0)
+        let port = try await server.start()
+        let listener = try #require(await server.currentListener)
+        let (failures, continuation) = AsyncStream.makeStream(of: String.self)
+        let report: @Sendable (LocalMCPServer.StartError) -> Void = { continuation.yield($0.localizedDescription) }
+        await server.listenerFailed(listener, port: port, reason: "gone", onFailure: report)
+        await server.listenerFailed(listener, port: port, reason: "again", onFailure: report)
+        continuation.finish()
+        var said: [String] = []
+        for await failure in failures { said.append(failure) }
+        #expect(said == ["The server on port \(port) stopped: gone"])
+        #expect(await server.currentListener == nil)
+        try await server.start()
+        await server.stop()
+    }
+}
+
+/// A bare TCP client, for requests `URLSession` would not send.
+private struct RawClient: Sendable {
+    private let connection: NWConnection
+
+    init(port: UInt16) {
+        connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        connection.start(queue: .global())
+    }
+
+    func send(_ text: String) {
+        connection.send(content: Data(text.utf8), completion: .idempotent)
+    }
+
+    /// The next bytes as text, or `nil` when the server closed.
+    func read() async -> String? {
+        await withCheckedContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
+                continuation.resume(returning: data.flatMap { $0.isEmpty ? nil : String(decoding: $0, as: UTF8.self) })
+            }
+        }
+    }
+
+    /// Everything until the server closes.
+    func readToEnd() async -> String {
+        var text = ""
+        while let more = await read() { text += more }
+        return text
+    }
 }

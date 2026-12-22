@@ -46,7 +46,8 @@ head, before reading a body: the `Host` must be `127.0.0.1` or `localhost` with 
 `Origin` at all (403; no client served here is a browser), the bearer token must match (401), and only `POST /mcp` with a JSON body
 of at most 1 MiB is read. It is a small part of Streamable HTTP, enough for the shim: one request per connection, one JSON body
 back, `202` for a notification, `405` for `GET`, no event stream and no session. A client that does not send its whole request
-within 10 seconds is cut off, and at most 16 connections are open.
+within 2 seconds for the headers, which carry the token, and 10 for the body is cut off, and at most 16 connections are open. If
+the system ends the listener, the server stops and tells the app.
 
 The Mac app (`TrainingServer` in TrainingAppKit) serves the read tools on the model it shows, with the athlete profile the iPhone
 sent; without one, a call says to link the iPhone. It needs the `com.apple.security.network.server` entitlement. The token is made

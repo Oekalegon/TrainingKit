@@ -16,6 +16,9 @@ let package = Package(
         .library(name: "TrainingTools", targets: ["TrainingTools"]),
         .library(name: "TrainingToolsAnthropic", targets: ["TrainingToolsAnthropic"]),
         .library(name: "TrainingToolsFoundationModels", targets: ["TrainingToolsFoundationModels"]),
+        .library(name: "TrainingToolsMCP", targets: ["TrainingToolsMCP"]),
+        .executable(name: "training-mcp-demo", targets: ["training-mcp-demo"]),
+        .executable(name: "training-mcp-shim", targets: ["training-mcp-shim"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.4.0"),
@@ -28,10 +31,14 @@ let package = Package(
         .target(name: "TrainingTools", dependencies: ["TrainingCore"]),
         .target(name: "TrainingToolsAnthropic", dependencies: ["TrainingTools"]),
         .target(name: "TrainingToolsFoundationModels", dependencies: ["TrainingTools"]),
+        .target(name: "TrainingToolsMCP", dependencies: ["TrainingTools"]),
+        .executableTarget(name: "training-mcp-demo", dependencies: ["TrainingToolsMCP", "TrainingTools", "TrainingCore"]),
+        .executableTarget(name: "training-mcp-shim", dependencies: ["TrainingToolsMCP"]),
         .testTarget(name: "TrainingCoreTests", dependencies: ["TrainingCore"]),
         .testTarget(name: "TrainingHealthKitTests", dependencies: ["TrainingHealthKit"]),
         .testTarget(name: "TrainingWorkoutKitTests", dependencies: ["TrainingWorkoutKit"]),
         .testTarget(name: "TrainingPersistenceTests", dependencies: ["TrainingPersistence"]),
         .testTarget(name: "TrainingToolsTests", dependencies: ["TrainingTools"]),
+        .testTarget(name: "TrainingToolsMCPTests", dependencies: ["TrainingToolsMCP"]),
     ]
 )

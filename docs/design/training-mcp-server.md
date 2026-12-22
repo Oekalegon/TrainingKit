@@ -97,3 +97,13 @@ KIT-20 and KIT-21 (the draft plan and simulate), and KIT-24 (a first real analys
 - Whether the sandbox survives the server being switched off or the app quitting (proposal: no; a draft is lost unless approved).
 - What inputs the Run Elite skill expects from the data (weekly volume per phase, race speed and the like), and which tool returns them.
 - Which Mac app hosts the server: the Mac planning app (MAC) that holds the linked activities.
+
+## 7. The adapter and the stdio shim (KIT-16, KIT-22)
+
+**Verified against the MCP specification (2025-06-18) and the Claude Code and Claude Desktop documentation, 2026-12-22.** Both clients start a local server as a subprocess and speak JSON-RPC over its standard input and output, one message per line with no embedded newline. The server writes only messages to standard output and logs to standard error (Claude Desktop keeps them in `~/Library/Logs/Claude/mcp-server-NAME.log`). A server that offers tools declares the `tools` capability and answers `initialize`, then `tools/list` and `tools/call`. A tool that fails returns `isError: true`, and protocol faults are JSON-RPC errors. A server that must run inside the app therefore needs a shim, as decided.
+
+- `TrainingToolsMCP` (library): `MCPServer` answers one JSON-RPC message at a time from a `ToolRegistry` and knows nothing about transport. `StdioTransport` reads and writes lines. `ForwardingServer` is the shim's logic: it forwards each message to the app over HTTP with the bearer token, and turns "nothing is listening" or "wrong token" into a message the model can relay.
+- `training-mcp-demo` (executable): the read tools over a small made-up in-memory store, to try the tools in Claude before the app hosts the real server (KIT-14).
+- `training-mcp-shim` (executable): reads `TRAINING_MCP_TOKEN` and `TRAINING_MCP_URL` (default `http://127.0.0.1:8765/mcp`, loopback only). The HTTP listener it talks to is KIT-14, and it must answer every POST with a single JSON body: no event stream and no session id, because the shim sends `Accept: application/json` and keeps no session. It maps 401 and 403 to "token refused", 404 and 503 to "server off", 202 and 204 to "no answer", and a timeout to "did not answer in time".
+
+Trying the demo in Claude Code: `claude mcp add --transport stdio training-demo -- /path/to/training-mcp-demo`. In Claude Desktop, add `"training-demo": {"command": "/path/to/training-mcp-demo"}` under `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` and restart it. The real server later uses the shim, with the token in `env`.

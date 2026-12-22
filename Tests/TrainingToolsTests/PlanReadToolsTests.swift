@@ -156,8 +156,8 @@ struct PlanReadToolsTests {
     func registry() {
         let schemas = ToolRegistry.trainingReadTools().schemas()
         #expect(schemas.map(\.name) == [
-            "evaluate_plan", "get_activity", "get_athlete_profile", "get_fitness_metrics", "get_period_stats", "list_activities", "list_cycles",
-            "list_planned_activities", "list_races", "list_workouts",
+            "compare_periods", "evaluate_plan", "explain_metric", "get_activity", "get_athlete_profile", "get_fitness_metrics",
+            "get_load_status", "get_period_stats", "list_activities", "list_cycles", "list_planned_activities", "list_races", "list_workouts",
         ])
         #expect(schemas.allSatisfy { !$0.isMutating } && Set(schemas.map(\.name)).count == schemas.count)
     }

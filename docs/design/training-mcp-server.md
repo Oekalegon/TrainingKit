@@ -83,6 +83,8 @@ no change.
 
 **Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are left to the sandbox `simulate` tool (KIT-21). Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
 
+**Metrics (KIT-19):** `get_load_status` (CTL, ATL, TSB, acute:chronic ratio, CTL ramp per week over 7 and 28 days, load over 7 and 28 days, monotony, strain), `compare_periods` (two ranges, differences, fractions and per-day figures) and `explain_metric` (the definition, unit and tool of each metric). `get_activity` also returns power decoupling when an activity has power and heart rate. Load windows follow calendar days, and the result says how many days each covers and whether any day in it is projected or warming up. Definitions are built from the engine's own constants. Every figure is computed by TrainingCore, so the model interprets and never calculates. GAP is not yet a tool (it needs the grade-cost fit per run).
+
 ## 7. Build order
 
 Tools first, then the transport, then the app: KIT-15 and KIT-19 (tools), KIT-16 and KIT-22 (adapter and shim, tried against a

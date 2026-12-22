@@ -16,6 +16,9 @@ extension ToolRegistry {
         registry.register(ListWorkoutsTool())
         registry.register(GetPeriodStatsTool())
         registry.register(EvaluatePlanTool())
+        registry.register(GetLoadStatusTool())
+        registry.register(ComparePeriodsTool())
+        registry.register(ExplainMetricTool())
         return registry
     }
 }

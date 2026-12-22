@@ -45,6 +45,17 @@ enum ToolDay {
         return first...end
     }
 
+    /// How many calendar days a range from ``range(from:to:in:)`` covers (23- and 25-hour days count as one).
+    static func dayCount(_ range: ClosedRange<Date>, in timeZone: TimeZone) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: range.lowerBound), to: calendar.startOfDay(for: range.upperBound)).day ?? 0
+        return days + 1
+    }
+
+    /// Whether two ranges share any moment.
+    static func overlaps(_ a: ClosedRange<Date>, _ b: ClosedRange<Date>) -> Bool { a.overlaps(b) }
+
     /// The tool-facing error for a range that ends before it starts.
     struct RangeError: Error, LocalizedError, Equatable {
         let from: String

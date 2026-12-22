@@ -22,6 +22,12 @@ public struct ForwardingServer: Sendable {
         public init() {}
     }
 
+    /// The server did not answer in time. The call may still have run.
+    public struct TimedOut: Error, Sendable {
+        public let seconds: Int
+        public init(seconds: Int) { self.seconds = seconds }
+    }
+
     /// The server answered but would not take the message, for example with a wrong token.
     public struct Refused: Error, Sendable {
         public let reason: String
@@ -45,6 +51,8 @@ public struct ForwardingServer: Sendable {
         switch error {
         case is Unreachable:
             text = "The Training server is not running. Open the Training app on the Mac and switch the server on in Preferences."
+        case let timeout as TimedOut:
+            text = "The Training server did not answer within \(timeout.seconds) seconds. The call may still have run; try a smaller range."
         case let refused as Refused:
             text = "The Training server refused the request: \(refused.reason). Copy the token again from Preferences."
         default:
@@ -60,10 +68,16 @@ public struct ForwardingServer: Sendable {
 
     /// Delivery over HTTP: POST each message to `url` with the bearer token, as the Streamable HTTP transport does.
     ///
+    /// This is narrower than the whole Streamable HTTP transport, on purpose: it sends `Accept: application/json`, keeps no session
+    /// and reads one JSON response per message. That works because the app's server (KIT-14) is ours and always answers a single JSON
+    /// body with no event stream and no session id. A third-party server that streams would not work through it.
+    ///
     /// - Parameters:
     ///   - url: The server's MCP endpoint on `127.0.0.1`.
     ///   - token: The bearer token from the app's Preferences.
-    public static func http(url: URL, token: String) -> Delivery {
+    ///   - session: The URL session to use; the tests pass one with a stubbed protocol.
+    ///   - timeout: Seconds to wait for an answer.
+    public static func http(url: URL, token: String, session: URLSession = .shared, timeout: Int = 120) -> Delivery {
         { message in
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
@@ -71,11 +85,13 @@ public struct ForwardingServer: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.timeoutInterval = 120
+            request.timeoutInterval = TimeInterval(timeout)
             let data: Data, response: URLResponse
             do {
-                (data, response) = try await URLSession.shared.data(for: request)
-            } catch let error as URLError where [.cannotConnectToHost, .networkConnectionLost, .timedOut, .cannotFindHost].contains(error.code) {
+                (data, response) = try await session.data(for: request)
+            } catch let error as URLError where error.code == .timedOut {
+                throw TimedOut(seconds: timeout)
+            } catch let error as URLError where [.cannotConnectToHost, .networkConnectionLost, .cannotFindHost].contains(error.code) {
                 throw Unreachable()
             }
             guard let status = (response as? HTTPURLResponse)?.statusCode else { throw Unreachable() }

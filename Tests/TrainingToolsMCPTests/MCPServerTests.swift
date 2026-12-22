@@ -157,3 +157,109 @@ struct ForwardingServerTests {
         #expect(message.contains("token was not accepted") && message.contains("Preferences"))
     }
 }
+
+/// Answers every request from a closure instead of the network.
+final class StubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) throws -> (Int, Data))?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            let (status, body) = try Self.handler!(request)
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}
+
+@Suite("HTTP delivery and malformed input (KIT-16, KIT-22)", .serialized)
+struct HTTPDeliveryTests {
+    private let url = URL(string: "http://127.0.0.1:8765/mcp")!
+
+    private func deliver(_ handler: @escaping @Sendable (URLRequest) throws -> (Int, Data)) -> ForwardingServer.Delivery {
+        StubProtocol.handler = handler
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return ForwardingServer.http(url: url, token: "secret", session: URLSession(configuration: configuration), timeout: 5)
+    }
+
+    private func text(of data: Data?) throws -> String {
+        let reply = try #require(data)
+        let object = try #require(try JSONSerialization.jsonObject(with: reply) as? [String: Any])
+        return (object["error"] as? [String: Any])?["message"] as? String
+            ?? ((((object["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first)?["text"] as? String) ?? ""
+    }
+
+    @Test("a message is posted with the bearer token and the answer comes back as sent")
+    func success() async throws {
+        let seen = LockedBox<String?>(nil)
+        let shim = ForwardingServer(deliver: deliver { request in
+            seen.value = request.value(forHTTPHeaderField: "Authorization")
+            return (200, Data(#"{"jsonrpc":"2.0","id":1,"result":{}}"#.utf8))
+        })
+        let reply = await shim.handle(Data(#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#.utf8))
+        #expect(seen.value == "Bearer secret" && reply != nil)
+    }
+
+    @Test("statuses map to the right message, and 202 means no answer")
+    func statuses() async throws {
+        let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}"#
+        for (status, expected) in [(401, "token was not accepted"), (403, "token was not accepted"), (404, "not running"), (503, "not running"), (500, "HTTP 500")] {
+            let shim = ForwardingServer(deliver: deliver { _ in (status, Data()) })
+            #expect(try text(of: await shim.handle(Data(call.utf8))).contains(expected), "status \(status)")
+        }
+        let accepted = ForwardingServer(deliver: deliver { _ in (202, Data()) })
+        #expect(await accepted.handle(Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)) == nil)
+    }
+
+    @Test("a refused connection says the app is off, and a timeout says it did not answer")
+    func connection() async throws {
+        let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}"#
+        let off = ForwardingServer(deliver: deliver { _ in throw URLError(.cannotConnectToHost) })
+        #expect(try text(of: await off.handle(Data(call.utf8))).contains("not running"))
+        let slow = ForwardingServer(deliver: deliver { _ in throw URLError(.timedOut) })
+        let message = try text(of: await slow.handle(Data(call.utf8)))
+        #expect(message.contains("did not answer within 5 seconds") && !message.contains("not running"))
+    }
+
+    @Test("arguments that are not an object are a tool error, null means none, and the server survives")
+    func malformedArguments() async throws {
+        let store = InMemoryStore()
+        let athlete = AthleteProfile(
+            name: "Test", sex: .male, paceModel: PaceModel(thresholdPaceSecondsPerKilometer: 240), timeZone: TimeZone(identifier: "UTC")!,
+            heartRateZoneHistory: [
+                HeartRateZoneSettings(
+                    effectiveDate: .distantPast, restingHeartRateBPM: 50, maxHeartRateBPM: 190, lactateThresholdHeartRateBPM: nil,
+                    zoneMethod: .karvonen)
+            ])
+        try await store.save(athlete)
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let sandbox = try await PlanSandbox(snapshotOf: stores)
+        let server = MCPServer(registry: .trainingReadTools()) {
+            ToolContext(stores: stores, sandbox: sandbox, today: Date(timeIntervalSince1970: 1_766_232_000), athlete: athlete)
+        }
+        for bad in [#""oops""#, "[1,2]", "7", "true"] {
+            let reply = try #require(await server.handle(Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_athlete_profile","arguments":\#(bad)}}"#.utf8)))
+            let result = try #require((try JSONSerialization.jsonObject(with: reply) as? [String: Any])?["result"] as? [String: Any])
+            #expect(result["isError"] as? Bool == true, "arguments \(bad)")
+        }
+        let none = try #require(await server.handle(Data(#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_athlete_profile","arguments":null}}"#.utf8)))
+        let ok = try #require((try JSONSerialization.jsonObject(with: none) as? [String: Any])?["result"] as? [String: Any])
+        #expect(ok["isError"] as? Bool == false)
+        #expect(await server.handle(Data(#"{"jsonrpc":"2.0","method":"initialize"}"#.utf8)) == nil)
+    }
+}
+
+/// A box a `@Sendable` closure can write to.
+final class LockedBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}

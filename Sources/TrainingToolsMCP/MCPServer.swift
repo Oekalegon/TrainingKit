@@ -62,6 +62,7 @@ public struct MCPServer: Sendable {
         }
         // A request without an id is a notification: never answered, even when it is unknown.
         let isNotification = id == nil
+        if method == "initialize", isNotification { return nil }
         let params = request["params"] as? [String: Any] ?? [:]
         switch method {
         case "initialize": return Self.result(id: id, initialize(params))
@@ -106,7 +107,17 @@ public struct MCPServer: Sendable {
         guard registry.schemas().contains(where: { $0.name == name }) else {
             return Self.error(id: id, code: -32602, message: "Unknown tool: \(name).")
         }
-        let arguments = params["arguments"] ?? [String: Any]()
+        // `JSONSerialization` raises an Objective-C exception, which Swift cannot catch, for a top-level value that is not an object,
+        // so anything else than an object (or none) is turned away here.
+        let raw = params["arguments"]
+        let arguments: [String: Any]
+        if raw == nil || raw is NSNull {
+            arguments = [:]
+        } else if let object = raw as? [String: Any] {
+            arguments = object
+        } else {
+            return Self.toolError("The arguments of \(name) must be a JSON object.", id: id)
+        }
         do {
             let argumentsJSON = try JSONSerialization.data(withJSONObject: arguments)
             let output = try await registry.dispatch(name: name, argumentsJSON: argumentsJSON, context: try await context())
@@ -157,6 +168,9 @@ public struct MCPServer: Sendable {
 
     /// Compact JSON with no embedded newline, as the stdio framing requires.
     private static func encode(_ object: [String: Any]) -> Data {
-        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+        guard JSONSerialization.isValidJSONObject(object) else {
+            return Data(#"{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"Internal error: the response could not be written."}}"#.utf8)
+        }
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
     }
 }

@@ -25,18 +25,25 @@ public struct ExplainMetricTool: TrainingTool {
     }
 
     /// The known metrics: name, unit, definition and the tools that return them.
-    static let metrics: [String: (unit: String, definition: String, tools: [String])] = [
+    ///
+    /// Built on each call from the engine's and the calculators' own constants, so a definition cannot drift from the code.
+    static var metrics: [String: (unit: String, definition: String, tools: [String])] {
+        let model = LoadModelParameters()
+        let ctl = Int(model.ctlTimeConstantDays), atl = Int(model.atlTimeConstantDays), window = model.monotonyWindowDays
+        let warmUp = Int(PowerDecouplingCalculator.warmUpSeconds / 60), hours = PowerDecouplingCalculator.minimumDuration / 3_600
+        return [
         "trimp": ("TRIMP", "Training impulse: the load of one activity from its heart rate (exponential weighting by intensity), or duration times perceived exertion when there is no heart rate, or a manual or planned estimate. `load_method` says which.", ["list_activities", "get_activity"]),
-        "ctl": ("TRIMP/day", "Chronic training load (fitness): an exponentially weighted average of daily TRIMP with a 42-day time constant.", ["get_fitness_metrics", "get_load_status"]),
-        "atl": ("TRIMP/day", "Acute training load (fatigue): the same average with a 7-day time constant.", ["get_fitness_metrics", "get_load_status"]),
+        "ctl": ("TRIMP/day", "Chronic training load (fitness): an exponentially weighted average of daily TRIMP with a \(ctl)-day time constant.", ["get_fitness_metrics", "get_load_status"]),
+        "atl": ("TRIMP/day", "Acute training load (fatigue): the same average with a \(atl)-day time constant.", ["get_fitness_metrics", "get_load_status"]),
         "tsb": ("TRIMP/day", "Training stress balance (form): the previous day's CTL minus its ATL, so the form at the start of the day. Negative is tired, positive is fresh.", ["get_fitness_metrics", "get_load_status"]),
         "ramp": ("CTL/week", "How fast fitness rises: (CTL on the day minus CTL N days earlier) over N days, times 7. Reported over 7 and 28 days.", ["get_load_status"]),
-        "acute_chronic_ratio": ("ratio", "ATL divided by CTL. Above about 1.3 means a recent load far above what fitness is built for.", ["get_load_status"]),
-        "monotony": ("ratio", "Mean daily load over its standard deviation across the last 7 days. High when every day is similar. Undefined in a week of rest.", ["get_fitness_metrics", "get_load_status"]),
-        "strain": ("TRIMP", "The last 7 days' load times monotony.", ["get_fitness_metrics", "get_load_status"]),
+        "acute_chronic_ratio": ("ratio", "ATL divided by CTL.", ["get_load_status"]),
+        "monotony": ("ratio", "Mean daily load over its standard deviation across the last \(window) days. High when every day is similar. Undefined in a week of rest.", ["get_fitness_metrics", "get_load_status"]),
+        "strain": ("TRIMP", "The last \(window) days' load times monotony.", ["get_fitness_metrics", "get_load_status"]),
         "easy_share": ("fraction", "Heart-rate time in zones 1 and 2 over all heart-rate time.", ["get_period_stats", "compare_periods"]),
-        "power_decoupling": ("percent", "Drop in power per heartbeat from the first to the second half of an activity of an hour or more, after a 10-minute warm-up. Under about 5 percent suggests a good aerobic base.", ["get_activity"]),
-    ]
+        "power_decoupling": ("percent", "Drop in power per heartbeat from the first to the second half of an activity of \(hours.formatted()) hour or more, after a \(warmUp)-minute warm-up.", ["get_activity"]),
+        ]
+    }
 
     public static let name = "explain_metric"
     public static let description = """

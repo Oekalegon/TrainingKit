@@ -73,6 +73,7 @@ public struct ComparePeriodsTool: TrainingTool {
             change("distance_meters", a.distanceMeters, b.distanceMeters), change("duration_seconds", a.durationSeconds, b.durationSeconds),
             change("load", a.load, b.load), change("activity_count", Double(a.activityCount), Double(b.activityCount)),
         ]
+        if let x = a.easyShare, let y = b.easyShare { changes.append(change("easy_share", x, y)) }
         changes += [
             change("distance_meters_per_day", a.distanceMeters / Double(a.days), b.distanceMeters / Double(b.days)),
             change("duration_seconds_per_day", a.durationSeconds / Double(a.days), b.durationSeconds / Double(b.days)),
@@ -80,6 +81,9 @@ public struct ComparePeriodsTool: TrainingTool {
         ]
         var notes = ["Load is TRIMP. Fractions are the difference over b."]
         if a.days != b.days { notes.append("The periods differ in length (\(a.days) and \(b.days) days): compare the per-day figures.") }
+        if ToolDay.overlaps(try ToolDay.range(from: input.aFrom, to: input.aTo, in: context.athlete.timeZone), try ToolDay.range(from: input.bFrom, to: input.bTo, in: context.athlete.timeZone)) {
+            notes.append("The periods overlap, so days in both are counted in each.")
+        }
         if a.includesPlanned || b.includesPlanned { notes.append("A period reaches past today, so part of it is planned, not done.") }
         return Output(a: a, b: b, changes: changes, notes: notes)
     }
@@ -87,7 +91,7 @@ public struct ComparePeriodsTool: TrainingTool {
     private func totals(_ from: String, _ to: String, context: ToolContext) async throws -> Totals {
         let stats = try await GetPeriodStatsTool().run(.init(from: from, to: to), context: context)
         let range = try ToolDay.range(from: from, to: to, in: context.athlete.timeZone)
-        let days = Int(range.upperBound.timeIntervalSince(range.lowerBound) / 86_400) + 1
+        let days = ToolDay.dayCount(range, in: context.athlete.timeZone)
         return Totals(
             from: from, to: to, days: days, activityCount: stats.activityCount, distanceMeters: stats.distanceMeters,
             durationSeconds: stats.durationSeconds, load: stats.load, easyShare: stats.easyShare, includesPlanned: stats.includesPlanned)

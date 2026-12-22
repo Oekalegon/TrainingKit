@@ -33,9 +33,14 @@ public struct GetLoadStatusTool: TrainingTool {
         public var load7Day: Double
         /// Training load of the 28 days up to and including the day.
         public var load28Day: Double
+        /// How many days the 7- and 28-day totals cover; fewer than the window means the series starts inside it.
+        public var daysIn7DayWindow: Int
+        public var daysIn28DayWindow: Int
         public var monotony: Double?
         public var strain: Double?
+        /// Whether the day or any day of the 28-day window is projected from the plan.
         public var isProjected: Bool
+        /// Whether the day or any day of the 28-day window is still warming up.
         public var isWarmingUp: Bool
         public var definitions: [String]
         public var notes: [String]
@@ -54,7 +59,7 @@ public struct GetLoadStatusTool: TrainingTool {
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let zone = context.athlete.timeZone
         let label = input.day ?? ToolDay.string(context.today, in: zone)
-        let day = try ToolDay.range(from: label, to: label, in: zone)
+        let day = try ToolDay.range(from: label, to: label, in: zone)  // one day: `lowerBound` is its start
         let series = try await ToolSeries.metrics(through: day, context: context)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -64,18 +69,25 @@ public struct GetLoadStatusTool: TrainingTool {
         }
         guard let today = row(0) else { throw NoData(day: label) }
         func ramp(_ days: Int) -> Double? { row(-days).map { (today.ctl - $0.ctl) / Double(days) * 7 } }
-        func load(_ days: Int) -> Double {
-            series.filter { $0.day <= today.day && $0.day > today.day.addingTimeInterval(-Double(days) * 86_400 + 3_600) }
-                .reduce(0) { $0 + $1.load }
-        }
+        func window(_ days: Int) -> [FitnessMetrics] { (-(days - 1)...0).compactMap(row) }
+        let week = window(7), month = window(28)
         var notes: [String] = []
         if today.isProjected { notes.append("This day is after today, so every figure is a projection from the active plan.") }
-        if today.isWarmingUp { notes.append("The averages are still warming up (the first 42 days of history); do not trust them.") }
+        let all = month
+        if all.contains(where: \.isProjected) && !today.isProjected {
+            notes.append("Part of the 28-day window is projected from the plan, not measured.")
+        }
+        if week.count < 7 || month.count < 28 {
+            notes.append("The series starts after the window does, so the load totals cover \(week.count) of 7 and \(month.count) of 28 days.")
+        }
+        if today.isWarmingUp || all.contains(where: \.isWarmingUp) { notes.append("The averages are still warming up (the first 42 days of history) within the window; do not trust them.") }
         return Output(
             day: label, ctl: today.ctl, atl: today.atl, tsb: today.tsb, acuteChronicRatio: today.ctl > 0 ? today.atl / today.ctl : nil,
-            rampPerWeek7Day: ramp(7), rampPerWeek28Day: ramp(28), load7Day: load(7), load28Day: load(28),
+            rampPerWeek7Day: ramp(7), rampPerWeek28Day: ramp(28), load7Day: week.reduce(0) { $0 + $1.load }, load28Day: month.reduce(0) { $0 + $1.load },
+            daysIn7DayWindow: week.count, daysIn28DayWindow: month.count,
             monotony: today.monotony.isFinite ? today.monotony : nil, strain: today.strain.isFinite ? today.strain : nil,
-            isProjected: today.isProjected, isWarmingUp: today.isWarmingUp,
+            isProjected: today.isProjected || all.contains(where: \.isProjected),
+            isWarmingUp: today.isWarmingUp || all.contains(where: \.isWarmingUp),
             definitions: [
                 "CTL (fitness) is a 42-day exponentially weighted average of daily TRIMP; ATL (fatigue) a 7-day one.",
                 "TSB (form) is the previous day's CTL minus its ATL; negative means tired.",

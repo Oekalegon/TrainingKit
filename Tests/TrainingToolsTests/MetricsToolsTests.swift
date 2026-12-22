@@ -48,6 +48,10 @@ struct MetricsToolsTests {
         let rising = try await GetLoadStatusTool().run(
             .init(day: "2025-12-19"), context: try await context(days: 60, load: { $0 > -14 ? 120 : 40 }))
         #expect((rising.rampPerWeek7Day ?? 0) > 3)
+        let ctx = try await context(days: 60, load: { $0 > -14 ? 120 : 40 })
+        let series = try await GetFitnessMetricsTool().run(.init(from: "2025-12-12", to: "2025-12-19"), context: ctx)
+        let expected = (series.rows[7].ctl - series.rows[0].ctl) / 7 * 7
+        #expect(abs((rising.rampPerWeek7Day ?? 0) - expected) < 1e-9)
     }
 
     @Test("a day the series does not reach is an error, and the default day is today")
@@ -94,5 +98,84 @@ struct MetricsToolsTests {
     func definitionsPointAtRealTools() {
         let names = Set(ToolRegistry.trainingReadTools().schemas().map(\.name))
         for entry in ExplainMetricTool.metrics.values { #expect(Set(entry.tools).isSubset(of: names)) }
+    }
+
+    @Test("windows follow calendar days across the end of daylight saving time, with a varying load")
+    func daylightSaving() async throws {
+        // 2025-10-26 is a 25-hour day in Amsterdam. Load on day n (counting back from 2025-10-31) is 10 * n.
+        let zone = TimeZone(identifier: "Europe/Amsterdam")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let last = calendar.date(from: DateComponents(timeZone: zone, year: 2025, month: 10, day: 31, hour: 9))!
+        let store = InMemoryStore()
+        var athlete = AthleteProfile.fixture()
+        athlete.timeZone = zone
+        try await store.save(athlete)
+        var activities: [Activity] = []
+        for back in 0..<40 {
+            var activity = Activity(
+                source: .manual, sport: .running, start: calendar.date(byAdding: .day, value: -back, to: last)!, duration: 3_000)
+            activity.importedLoad = Double(10 + back)
+            activities.append(activity)
+        }
+        try await store.upsert(activities)
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let ctx = ToolContext(
+            stores: stores, sandbox: try await PlanSandbox(snapshotOf: stores), today: calendar.date(byAdding: .day, value: 1, to: last)!,
+            athlete: athlete)
+        let status = try await GetLoadStatusTool().run(.init(day: "2025-10-31"), context: ctx)
+        #expect(status.load7Day == (10...16).reduce(0) { $0 + Double($1) })  // 7 days: 31 Oct back to 25 Oct
+        #expect(status.load28Day == (10...37).reduce(0) { $0 + Double($1) })
+        #expect(status.daysIn7DayWindow == 7 && status.daysIn28DayWindow == 28)
+        let week = try ToolDay.range(from: "2025-10-20", to: "2025-10-26", in: zone)
+        #expect(ToolDay.dayCount(week, in: zone) == 7)
+    }
+
+    @Test("a window that starts before the series says it covers fewer days")
+    func partialWindow() async throws {
+        let ctx = try await context(days: 10)
+        let status = try await GetLoadStatusTool().run(.init(day: "2025-12-19"), context: ctx)
+        #expect(status.daysIn7DayWindow == 7 && status.daysIn28DayWindow == 10)
+        #expect(status.notes.contains { $0.contains("of 28 days") })
+        #expect(status.rampPerWeek28Day == nil)
+    }
+
+    @Test("compare_periods includes easy share when both periods have heart rate, and says when the periods overlap")
+    func compareExtras() async throws {
+        let store = InMemoryStore()
+        let athlete = AthleteProfile.fixture()
+        try await store.save(athlete)
+        var run = Activity(source: .manual, sport: .running, start: day(-2), duration: 1_200)
+        run.heartRate = (0..<120).map { HeartRateSample(time: day(-2).addingTimeInterval(Double($0) * 10), bpm: 120) }
+        try await store.upsert([run])
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let ctx = ToolContext(stores: stores, sandbox: try await PlanSandbox(snapshotOf: stores), today: today, athlete: athlete)
+        let output = try await ComparePeriodsTool().run(
+            .init(aFrom: "2025-12-14", aTo: "2025-12-19", bFrom: "2025-12-17", bTo: "2025-12-19"), context: ctx)
+        #expect(output.notes.contains { $0.contains("overlap") })
+        #expect(output.changes.contains { $0.metric == "easy_share" } == (output.a.easyShare != nil && output.b.easyShare != nil))
+    }
+
+    @Test("explained definitions use the engine's own constants")
+    func definitionsUseConstants() async throws {
+        let ctx = try await context(days: 1)
+        let model = LoadModelParameters(ctlTimeConstantDays: 42, atlTimeConstantDays: 7, monotonyWindowDays: 7)
+        let ctl = try await ExplainMetricTool().run(.init(metric: "ctl"), context: ctx)
+        #expect(ctl.definition.contains("\(Int(model.ctlTimeConstantDays))-day"))
+        let decoupling = try await ExplainMetricTool().run(.init(metric: "power_decoupling"), context: ctx)
+        #expect(decoupling.definition.contains("\(Int(PowerDecouplingCalculator.warmUpSeconds / 60))-minute"))
+        let ratio = try await ExplainMetricTool().run(.init(metric: "acute_chronic_ratio"), context: ctx)
+        #expect(!ratio.definition.contains("1.3"))
+    }
+
+    @Test("an activity without power has no decoupling")
+    func noDecoupling() async throws {
+        let activity = Activity(source: .manual, sport: .running, start: day(-1), duration: 4_000)
+        let ctx = try await context(days: 1)
+        try await ctx.stores.activityStore.upsert([activity])
+        let output = try await GetActivityTool().run(.init(id: activity.id.uuidString), context: ctx)
+        #expect(output.powerDecouplingPercent == nil)
     }
 }

@@ -83,20 +83,23 @@ completed one of its workouts, a draft otherwise (the same rule as `TrainingMode
 unchanged copy of the current plan.
 
 **Tools.** `start_draft_plan`, `reset_draft`, `create_workout`, `add_planned_activity` (up to 100 a call),
-`move_planned_activity` (day, workout or load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
+`move_planned_activity` (day, workout or load; a new day leaves its micro-cycle to the date, a new workout drops the
+hand-set load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
 current plan's cycle history is never rewritten) and `diff_sandbox`, which reads the draft back. Each change returns what
 `PlanEvaluator` finds from today on; the longest-run and paradigm rules are still left to KIT-21. The read tools keep showing
 the approved plan.
 
-**What the tools refuse.** Changing or removing a completed or past workout, adding one in the past, and editing library
+**What the tools refuse.** Changing or removing a completed or past workout, adding one in the past or more than two years
+ahead, and editing library
 workouts (Claude makes a new one with `create_workout` instead, since a library workout is shared between plans). A workout made
 for the draft is stored only if the approved draft plans it.
 
 **What committing refuses**, before writing anything:
 
 - the draft changed after the athlete saw it (`SandboxDiff.revision`);
-- the plan changed in the stores after the draft started: another plan was activated, or what the draft changes or replaces
-  is no longer as it was;
+- a day the draft changes has passed since it was drafted;
+- the plan changed in the stores after the draft started: another plan was activated, what the draft changes or replaces
+  (for a new plan, the cycles too) is no longer as it was, or a library workout it schedules was deleted;
 - a removed planned workout that an activity has since completed.
 
 Only what the draft added, changed or removed is written, so the athlete's other edits made meanwhile stay.

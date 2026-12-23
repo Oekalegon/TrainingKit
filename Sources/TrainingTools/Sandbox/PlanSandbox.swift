@@ -40,6 +40,10 @@ public actor PlanSandbox {
     private var baselinePlanID: UUID?
     /// The first day a new plan replaces, set with ``newPlan``.
     private var newPlanStart: Date?
+    /// The race the active plan built towards at the snapshot.
+    private var baselineTargetRaceID: UUID?
+    /// The earliest day a dated change was made on, so a commit can tell that drafted days have passed since.
+    private var draftedOn: Date?
     private var activities: [Activity]
     private var athlete: AthleteProfile
     private var races: [Race]
@@ -71,6 +75,7 @@ public actor PlanSandbox {
         working = snapshot.working
         baseline = snapshot.working
         baselinePlanID = snapshot.planID
+        baselineTargetRaceID = snapshot.targetRaceID
         activities = snapshot.activities
         athlete = snapshot.athlete
         self.races = races
@@ -80,6 +85,7 @@ public actor PlanSandbox {
     private struct Snapshot {
         var working: WorkingSet
         var planID: UUID?
+        var targetRaceID: UUID?
         var activities: [Activity]
         var athlete: AthleteProfile
     }
@@ -93,11 +99,11 @@ public actor PlanSandbox {
         async let workouts = stores.workoutStore.workouts()
         async let cycles = stores.activeCycles(in: range)
         async let activities = stores.activityStore.activities(in: range)
-        let planID = try await stores.trainingPlanStore?.trainingPlans().canonicalActivePlan?.id
+        let plan = try await stores.trainingPlanStore?.trainingPlans().canonicalActivePlan
 
         return try await Snapshot(
             working: WorkingSet(plans: plans, workouts: workouts, cycles: cycles),
-            planID: planID, activities: activities, athlete: athlete)
+            planID: plan?.id, targetRaceID: plan?.targetRaceID, activities: activities, athlete: athlete)
     }
 
     /// Takes a fresh snapshot, unless a tool has changed anything (which a new snapshot would drop), a workout made but
@@ -117,10 +123,12 @@ public actor PlanSandbox {
         working = snapshot.working
         baseline = snapshot.working
         baselinePlanID = snapshot.planID
+        baselineTargetRaceID = snapshot.targetRaceID
         activities = snapshot.activities
         athlete = snapshot.athlete
         self.races = races
         self.range = range
+        draftedOn = nil
     }
 
     /// Roughly one year back through six months ahead of `now`, the default `init(snapshotOf:)`
@@ -135,20 +143,52 @@ public actor PlanSandbox {
     /// Changes the working set in one step, so that tool calls running at the same time can't lose each other's
     /// changes. Nothing changes when `change` throws.
     ///
-    /// - Parameter change: What to do with the working set.
+    /// - Parameters:
+    ///   - today: The day the change is made on, for changes to dated entries: once a day the draft holds has passed
+    ///     since, it can't be committed. `nil` sets no such limit.
+    ///   - change: What to do with the working set.
     /// - Returns: What `change` returns.
     /// - Throws: ``PlanSandboxError/closed`` while or after the sandbox is committed or closed, or whatever `change`
     ///   throws.
     @discardableResult
-    public func edit<Result: Sendable>(_ change: @Sendable (inout WorkingSet) throws -> Result) throws -> Result {
+    public func edit<Result: Sendable>(
+        asOf today: Date? = nil, _ change: @Sendable (inout WorkingSet) throws -> Result
+    ) throws -> Result {
         guard !isClosed else { throw PlanSandboxError.closed }
         var changed = working
         let result = try change(&changed)
         if changed != working {
             working = changed
             revision += 1
+            remember(today)
         }
         return result
+    }
+
+    /// Replaces the cycles of a new plan's draft and points the plan at the race they build to, in one step.
+    ///
+    /// - Parameters:
+    ///   - cycles: The new cycles.
+    ///   - targetRaceID: The race they build to.
+    ///   - today: The day the change is made on, as for ``edit(asOf:_:)``.
+    /// - Returns: `false`, changing nothing, when the draft isn't a new plan.
+    /// - Throws: ``PlanSandboxError/closed``.
+    @discardableResult
+    public func layOut(_ cycles: [TrainingCycle], targetRaceID: UUID, today: Date) throws -> Bool {
+        guard !isClosed else { throw PlanSandboxError.closed }
+        guard newPlan != nil else { return false }
+        newPlan?.targetRaceID = targetRaceID
+        working.cycles = cycles
+        // A workout's cycle follows from its date once the old cycles are gone.
+        for index in working.plans.indices { working.plans[index].cycleID = nil }
+        revision += 1
+        remember(today)
+        return true
+    }
+
+    private func remember(_ today: Date?) {
+        guard let today else { return }
+        draftedOn = draftedOn.map { min($0, today) } ?? today
     }
 
     /// Replaces the sandbox's working set of plans.
@@ -173,18 +213,21 @@ public actor PlanSandbox {
     ///   - name: The new plan's name.
     ///   - copyingCurrent: Whether it starts with the current plan's workouts from `today` on that no activity has
     ///     completed, and its cycles; otherwise it starts empty.
-    ///   - targetRaceID: The race it builds towards, if any.
+    ///   - targetRaceID: The race it builds towards; a copy keeps the current plan's when `nil`.
     ///   - today: The first day the new plan replaces.
     /// - Throws: ``PlanSandboxError/closed``.
     public func startNewPlan(named name: String, copyingCurrent: Bool, targetRaceID: UUID? = nil, today: Date) throws {
         guard !isClosed else { throw PlanSandboxError.closed }
         let start = startOfDay(today)
-        newPlan = TrainingPlan(name: name, status: .draft, targetRaceID: targetRaceID, createdDate: today)
+        newPlan = TrainingPlan(
+            name: name, status: .draft, targetRaceID: targetRaceID ?? (copyingCurrent ? baselineTargetRaceID : nil),
+            createdDate: today)
         newPlanStart = start
         working = baseline
         working.plans = copyingCurrent ? replaceable(baseline.plans, from: start) : []
         working.cycles = copyingCurrent ? baseline.cycles : []
         revision += 1
+        draftedOn = today
     }
 
     // MARK: Simulation, diff, commit, reset
@@ -204,6 +247,12 @@ public actor PlanSandbox {
         today: Date,
         guardrails: PlanGuardrails = PlanGuardrails()
     ) -> SimulationResult {
+        // The race-day rule matches a race to a series day exactly, and series days are midnights.
+        let races = races.map { race -> Race in
+            var moved = race
+            moved.date = startOfDay(race.date)
+            return moved
+        }
         let metrics = engine.metrics(
             activities: activities,
             plans: working.plans,
@@ -252,8 +301,9 @@ public actor PlanSandbox {
     ///   - expectedRevision: The ``SandboxDiff/revision`` the user reviewed, if they reviewed one.
     ///   - today: The day a replaced plan is cancelled on.
     /// - Throws: ``PlanSandboxError/changedSinceReview`` if the draft changed after `expectedRevision`,
+    ///   ``PlanSandboxError/outOfDate`` if a day the draft changes has passed since it was drafted,
     ///   ``PlanSandboxError/committedPlanChanged`` if what the draft changes or replaces was changed in the stores after
-    ///   the snapshot, and ``TrainingPlanError/workoutIsCompleted(_:)`` if the draft removed a planned workout that an
+    ///   the snapshot (a scheduled library workout deleted included), and ``TrainingPlanError/workoutIsCompleted(_:)`` if the draft removed a planned workout that an
     ///   activity has completed since the snapshot (that workout is history and is never deleted); all before anything
     ///   is written. Otherwise whatever the stores throw.
     public func commit(to stores: StoreSet, expectedRevision: Int? = nil, today: Date = Date()) async throws {
@@ -261,15 +311,16 @@ public actor PlanSandbox {
         if let expectedRevision, expectedRevision != revision { throw PlanSandboxError.changedSinceReview }
         let diff = diff()
         let draft = working
-        let baselinePlanID = baselinePlanID
         let cancelDate = startOfDay(today)
         let newPlanStart = newPlanStart
-        let range = range
+        try checkStillUpcoming(diff, draft: draft, today: cancelDate)
         isClosed = true
         do {
-            try await check(diff, against: stores, planID: baselinePlanID, newPlanStart: newPlanStart, range: range)
+            try await check(diff, draft: draft, against: stores)
             if let plan = diff.newPlan {
-                try await create(plan, from: draft, adding: diff.workouts, in: stores, cancelingOn: cancelDate)
+                try await create(
+                    plan, from: draft, adding: diff.workouts, in: stores, startingOn: newPlanStart ?? cancelDate,
+                    cancelingOn: cancelDate)
             } else {
                 try await apply(diff, to: stores)
             }
@@ -279,21 +330,39 @@ public actor PlanSandbox {
         }
     }
 
-    private func check(
-        _ diff: SandboxDiff, against stores: StoreSet, planID: UUID?, newPlanStart: Date?, range: ClosedRange<Date>
-    ) async throws {
+    /// Refuses a draft with a day that was still to come when it was drafted and has passed now.
+    private func checkStillUpcoming(_ diff: SandboxDiff, draft: WorkingSet, today: Date) throws {
+        guard let draftedOn else { return }
+        let drafted = startOfDay(draftedOn)
+        let touched = (diff.newPlan == nil ? diff.plans.added + diff.plans.modified : draft.plans)
+            + diff.plans.previous + diff.plans.removed
+        if touched.contains(where: { $0.date >= drafted && $0.date < today }) { throw PlanSandboxError.outOfDate }
+    }
+
+    private func check(_ diff: SandboxDiff, draft: WorkingSet, against stores: StoreSet) async throws {
         for removed in diff.plans.removed where diff.newPlan == nil {
             if let stored = try await stores.planStore.plan(id: removed.id), stored.completedActivityID != nil {
                 throw TrainingPlanError.workoutIsCompleted(removed.id)
             }
         }
         let activePlanID = try await stores.trainingPlanStore?.trainingPlans().canonicalActivePlan?.id
-        guard activePlanID == planID else { throw PlanSandboxError.committedPlanChanged }
+        guard activePlanID == baselinePlanID else { throw PlanSandboxError.committedPlanChanged }
+
+        // A workout that was in the library at the snapshot and is scheduled by what gets written must still be there.
+        let written = diff.newPlan == nil ? diff.plans.added + diff.plans.modified : draft.plans
+        let needed = Set(written.map(\.workoutID)).intersection(baseline.workouts.map(\.id))
+        if !needed.isEmpty {
+            let stored = try await stores.workoutStore.workouts()
+            guard needed.isSubset(of: stored.map(\.id)) else { throw PlanSandboxError.committedPlanChanged }
+        }
 
         if let newPlanStart {
             // The new plan replaces everything from its start on, so all of that must be what was reviewed.
             let now = try await replaceable(stores.activePlannedActivities(in: range), from: newPlanStart)
             guard Set(now) == Set(replaceable(baseline.plans, from: newPlanStart)) else {
+                throw PlanSandboxError.committedPlanChanged
+            }
+            guard try await Set(stores.activeCycles(in: range)) == Set(baseline.cycles) else {
                 throw PlanSandboxError.committedPlanChanged
             }
         } else {
@@ -349,7 +418,7 @@ public actor PlanSandbox {
 
     private func create(
         _ plan: TrainingPlan, from draft: WorkingSet, adding workouts: SandboxDiff.Change<StructuredWorkout>,
-        in stores: StoreSet, cancelingOn cancelDate: Date
+        in stores: StoreSet, startingOn start: Date, cancelingOn cancelDate: Date
     ) async throws {
         guard let store = stores.trainingPlanStore else { throw TrainingPlanError.notConfigured }
         let cycleIDs = Dictionary(draft.cycles.map { ($0.id, UUID()) }, uniquingKeysWith: { first, _ in first })
@@ -365,28 +434,42 @@ public actor PlanSandbox {
                 cycleID: planned.cycleID.flatMap { cycleIDs[$0] }, planID: plan.id, courseID: planned.courseID)
         }
         var stored = plan
-        stored.macroCycleID = cycles.filter { $0.level == .macro }.min { $0.dateRange.lowerBound < $1.dateRange.lowerBound }?.id
+        // The first macro-cycle still running or to come; a copy also holds those of earlier seasons.
+        let macros = cycles.filter { $0.level == .macro }.sorted { $0.dateRange.lowerBound < $1.dateRange.lowerBound }
+        stored.macroCycleID = (macros.first { $0.dateRange.upperBound >= start } ?? macros.last)?.id
 
         if !workouts.added.isEmpty { try await stores.workoutStore.upsert(workouts.added) }
         try await store.insertTrainingPlan(stored, cycles: cycles, plannedActivities: plans)
 
-        var cancel: Date?
-        if let current = try await store.trainingPlans().canonicalActivePlan, current.id != stored.id,
-           try await stores.planStore.plans(in: Date.distantPast...Date.distantFuture)
-               .contains(where: { $0.planID == current.id && $0.completedActivityID != nil }) {
-            cancel = cancelDate
+        do {
+            var cancel: Date?
+            if let current = try await store.trainingPlans().canonicalActivePlan, current.id != stored.id,
+               try await stores.planStore.plans(in: Date.distantPast...Date.distantFuture)
+                   .contains(where: { $0.planID == current.id && $0.completedActivityID != nil }) {
+                cancel = cancelDate
+            }
+            stored.status = .active
+            try await store.upsertTrainingPlan(stored, cancelingActivePlanOn: cancel)
+        } catch {
+            // Inserting and activating are two writes: don't leave a copy behind that a second approval would repeat.
+            try? await store.deleteTrainingPlan(id: stored.id)
+            throw error
         }
-        stored.status = .active
-        try await store.upsertTrainingPlan(stored, cancelingActivePlanOn: cancel)
     }
 
     /// Discards every mutation, restoring the working set to the snapshot.
-    public func reset() {
-        guard !isClosed, working != baseline || newPlan != nil else { return }
+    ///
+    /// - Returns: `false`, changing nothing, while or after the sandbox is committed or closed.
+    @discardableResult
+    public func reset() -> Bool {
+        guard !isClosed else { return false }
+        draftedOn = nil
+        guard working != baseline || newPlan != nil else { return true }
         working = baseline
         newPlan = nil
         newPlanStart = nil
         revision += 1
+        return true
     }
 
     /// Ends the sandbox: it takes no more changes and can't be committed.
@@ -426,6 +509,8 @@ public enum PlanSandboxError: Error, Sendable, Equatable, LocalizedError {
     case changedSinceReview
     /// The committed plan changed after the draft was started.
     case committedPlanChanged
+    /// A day the draft changes has passed since it was drafted.
+    case outOfDate
 
     public var errorDescription: String? {
         switch self {
@@ -433,6 +518,7 @@ public enum PlanSandboxError: Error, Sendable, Equatable, LocalizedError {
         case .closed: "This draft is being approved or was closed, so it takes no more changes."
         case .changedSinceReview: "The draft changed after it was shown. Look at it again before approving."
         case .committedPlanChanged: "The plan changed after this draft was started. Discard the draft and have it made again."
+        case .outOfDate: "Days in this draft have passed since it was made. Discard the draft and have it made again."
         }
     }
 }

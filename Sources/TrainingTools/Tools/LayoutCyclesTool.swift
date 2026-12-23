@@ -56,17 +56,19 @@ public struct LayoutCyclesTool: TrainingTool {
 
     public static let name = "layout_cycles"
     public static let description = """
-        Lays out macro, meso and micro cycles in a new plan's draft, backwards from a race, replacing the draft's cycles. Call \
-        start_draft_plan first. Returns the cycles with their dates, so place workouts to match.
+        Lays out macro, meso and micro cycles in a new plan's draft, backwards from a race, replacing the draft's cycles and \
+        making that race the plan's target. Call start_draft_plan first. blocks are in time order, the last one ending on race \
+        day, each a phase (such as base, build, peak or taper) and its weeks. pattern is the weekly load pattern: 3:1 \
+        (default), 2:1 or linear. from is the first day it may begin, today when left out. Returns the cycles with their dates, \
+        so place workouts to match.
         """
     public static let isMutating = true
 
     public init() {}
 
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
-        guard await context.sandbox.newPlan != nil else {
-            throw DraftRefused("Cycles are laid out in a new plan's draft only. Call start_draft_plan first.")
-        }
+        let notNewPlan = DraftRefused("Cycles are laid out in a new plan's draft only. Call start_draft_plan first.")
+        guard await context.sandbox.newPlan != nil else { throw notNewPlan }
         let pattern: MesocycleTemplate
         switch input.pattern ?? "3:1" {
         case "3:1": pattern = .threeToOne
@@ -91,11 +93,8 @@ public struct LayoutCyclesTool: TrainingTool {
         }
         let cycles = CycleLayoutBuilder().layout(from: start, to: race, macro: macro, meso: pattern, athlete: context.athlete)
         guard !cycles.isEmpty else { throw DraftRefused("No cycles fit between the start and the race.") }
-        try await context.sandbox.edit { draft in
-            draft.cycles = cycles
-            // A workout's cycle follows from its date once the old cycles are gone.
-            for index in draft.plans.indices { draft.plans[index].cycleID = nil }
-        }
+        // Checked again inside: a reset may have come in while the races were read.
+        guard try await context.sandbox.layOut(cycles, targetRaceID: race.id, today: context.today) else { throw notNewPlan }
         return Output(
             cycles: cycles.sorted { ($0.dateRange.lowerBound, ToolNames.snake($0.level)) < ($1.dateRange.lowerBound, ToolNames.snake($1.level)) }
                 .map {

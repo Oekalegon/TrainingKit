@@ -33,7 +33,7 @@ public struct StartDraftPlanTool: TrainingTool {
     public static let name = "start_draft_plan"
     public static let description = """
         Starts a draft of a new training plan, dropping any changes drafted before. Without this, the draft edits the current \
-        plan. The athlete sees the draft in the Mac app and approves or discards it; only approval changes anything, and it \
+        plan. copyCurrent (true by default) starts it with the current plan's upcoming workouts, cycles and target race. The athlete sees the draft in the Mac app and approves or discards it; only approval changes anything, and it \
         makes the new plan the current one from today, keeping the old one as history.
         """
     public static let isMutating = true
@@ -42,6 +42,13 @@ public struct StartDraftPlanTool: TrainingTool {
 
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let name = try DraftSupport.checkName(input.name)
+        if let id = input.targetRaceID {
+            let today = DraftSupport.start(of: context.today, context)
+            let horizon = today.addingTimeInterval(3 * 365 * 86_400)
+            guard try await context.stores.raceStore.races(in: today...horizon).contains(where: { $0.id == id }) else {
+                throw DraftRefused("There is no upcoming race \(id.uuidString). Use list_races.")
+            }
+        }
         try await context.sandbox.startNewPlan(
             named: name, copyingCurrent: input.copyCurrent ?? true, targetRaceID: input.targetRaceID, today: context.today)
         return Output(
@@ -66,7 +73,7 @@ public struct ResetDraftTool: TrainingTool {
     public init() {}
 
     public func run(_ input: NoToolInput, context: ToolContext) async throws -> Output {
-        await context.sandbox.reset()
+        guard await context.sandbox.reset() else { throw PlanSandboxError.closed }
         return Output(reset: true)
     }
 }
@@ -112,7 +119,8 @@ public struct AddPlannedActivityTool: TrainingTool {
 
     public static let name = "add_planned_activity"
     public static let description = """
-        Plans workouts in the draft, up to 100 in one call. Nothing changes for the athlete until they approve the draft in the \
+        Plans workouts in the draft, up to 100 in one call, from today to two years ahead. expectedLoad is a TRIMP load that \
+        replaces the estimate; leave it out unless the athlete gives one. Nothing changes for the athlete until they approve the draft in the \
         Mac app. Returns the new ids and what the guardrails find in the draft.
         """
     public static let isMutating = true
@@ -129,7 +137,7 @@ public struct AddPlannedActivityTool: TrainingTool {
                 workoutID: entry.workoutID, date: try DraftSupport.upcomingDay(entry.date, context),
                 expectedLoadOverride: entry.expectedLoad)
         }
-        try await context.sandbox.edit { draft in
+        try await context.sandbox.edit(asOf: context.today) { draft in
             let known = Set(draft.workouts.map(\.id))
             if let unknown = added.first(where: { !known.contains($0.workoutID) }) {
                 throw DraftRefused("There is no workout \(unknown.workoutID.uuidString). Use list_workouts or create_workout.")
@@ -172,8 +180,8 @@ public struct MovePlannedActivityTool: TrainingTool {
 
     public static let name = "move_planned_activity"
     public static let description = """
-        Changes a planned workout in the draft: its day, which workout it is, or its expected load. Completed and past workouts \
-        can't be changed. Nothing changes for the athlete until they approve the draft.
+        Changes a planned workout in the draft: its day, which workout it is, or its expected load (TRIMP). Another workout \
+        drops the old hand-set load unless you give expectedLoad. Completed and past workouts can't be changed. Nothing changes for the athlete until they approve the draft.
         """
     public static let isMutating = true
 
@@ -183,15 +191,24 @@ public struct MovePlannedActivityTool: TrainingTool {
         let day = try input.date.map { try DraftSupport.upcomingDay($0, context) }
         try DraftSupport.checkLoad(input.expectedLoad)
         let today = DraftSupport.start(of: context.today, context)
-        try await context.sandbox.edit { draft in
+        try await context.sandbox.edit(asOf: context.today) { draft in
             let index = try DraftSupport.editableIndex(of: input.id, in: draft.plans, today: today)
-            if let workoutID = input.workoutID {
-                guard draft.workouts.contains(where: { $0.id == workoutID }) else {
+            if let workoutID = input.workoutID, workoutID != draft.plans[index].workoutID {
+                guard let workout = draft.workouts.first(where: { $0.id == workoutID }) else {
                     throw DraftRefused("There is no workout \(workoutID.uuidString). Use list_workouts or create_workout.")
+                }
+                // The load was set by hand for the old workout, and its course fits its sport only.
+                draft.plans[index].expectedLoadOverride = nil
+                if draft.workouts.first(where: { $0.id == draft.plans[index].workoutID })?.sport != workout.sport {
+                    draft.plans[index].courseID = nil
                 }
                 draft.plans[index].workoutID = workoutID
             }
-            if let day { draft.plans[index].date = day }
+            if let day, day != draft.plans[index].date {
+                draft.plans[index].date = day
+                // Its cycle follows from the new date.
+                draft.plans[index].cycleID = nil
+            }
             if let load = input.expectedLoad { draft.plans[index].expectedLoadOverride = load }
         }
         return Output(id: input.id, assessment: await DraftSupport.assessment(context))
@@ -233,7 +250,7 @@ public struct RemovePlannedActivityTool: TrainingTool {
             throw DraftRefused("Give 1 to \(DraftSupport.maximumItems) ids.")
         }
         let today = DraftSupport.start(of: context.today, context)
-        try await context.sandbox.edit { draft in
+        try await context.sandbox.edit(asOf: context.today) { draft in
             for id in ids {
                 draft.plans.remove(at: try DraftSupport.editableIndex(of: id, in: draft.plans, today: today))
             }

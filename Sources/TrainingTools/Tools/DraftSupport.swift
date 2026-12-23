@@ -35,6 +35,8 @@ public enum DraftSupport {
     public static let maximumFindings = 20
     /// The most planned workouts one call adds, or a result lists.
     public static let maximumItems = 100
+    /// How far ahead of today the draft reaches: the fitness series walks every day up to the last one planned.
+    public static let maximumDaysAhead = 730
 
     static func assessment(_ context: ToolContext) async -> Assessment {
         let result = await context.sandbox.simulate(
@@ -65,11 +67,15 @@ public enum DraftSupport {
         return calendar.startOfDay(for: date)
     }
 
-    /// The start of the day `text` names, which must be today or later: what is past is history.
+    /// The start of the day `text` names, which must be today or later (what is past is history) and at most
+    /// ``maximumDaysAhead`` days ahead.
     static func upcomingDay(_ text: String, _ context: ToolContext) throws -> Date {
         let day = try ToolDay.start(of: text, in: context.athlete.timeZone)
         guard day >= start(of: context.today, context) else {
             throw DraftRefused("\(text) is in the past. The draft changes today and later only.")
+        }
+        guard day <= start(of: context.today, context).addingTimeInterval(Double(maximumDaysAhead) * 86_400) else {
+            throw DraftRefused("\(text) is more than two years ahead. Check the year.")
         }
         return day
     }

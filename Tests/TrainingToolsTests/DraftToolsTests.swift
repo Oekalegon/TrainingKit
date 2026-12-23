@@ -233,6 +233,120 @@ struct DraftToolsTests {
             .init(planned: [.init(date: "2025-12-22", workoutID: workout)]), context: world.context)
     }
 
+    @Test("a date more than two years ahead is refused")
+    func farFuture() async throws {
+        let world = try await makeWorld()
+        await #expect(throws: DraftRefused.self) {
+            try await AddPlannedActivityTool().run(
+                .init(planned: [.init(date: "9999-01-01", workoutID: world.easy.id)]), context: world.context)
+        }
+    }
+
+    @Test("a draft whose days have passed can't be approved", arguments: [false, true])
+    func outOfDate(newPlan: Bool) async throws {
+        let world = try await makeWorld()
+        if newPlan { _ = try await StartDraftPlanTool().run(.init(name: "Spring"), context: world.context) }
+        _ = try await MovePlannedActivityTool().run(.init(id: world.next.id, date: "2025-12-22"), context: world.context)
+        await #expect(throws: PlanSandboxError.outOfDate) {
+            try await world.sandbox.commit(to: world.stores, today: day(3))
+        }
+        #expect(try await world.store.plan(id: world.next.id) == world.next)
+    }
+
+    @Test("a scheduled library workout deleted after the draft started stops the approval")
+    func deletedWorkout() async throws {
+        let world = try await makeWorld()
+        _ = try await AddPlannedActivityTool().run(
+            .init(planned: [.init(date: "2025-12-22", workoutID: world.easy.id)]), context: world.context)
+        try await world.store.deleteWorkout(id: world.easy.id)
+        await #expect(throws: PlanSandboxError.committedPlanChanged) {
+            try await world.sandbox.commit(to: world.stores, today: today)
+        }
+    }
+
+    @Test("cycles changed after a new plan's draft started stop the approval")
+    func cyclesChanged() async throws {
+        let world = try await makeWorld()
+        _ = try await StartDraftPlanTool().run(.init(name: "Spring"), context: world.context)
+        try await world.store.upsert([
+            TrainingCycle(level: .macro, phase: .base, name: "New", dateRange: day(0)...day(20), planID: world.current.id)
+        ])
+        await #expect(throws: PlanSandboxError.committedPlanChanged) {
+            try await world.sandbox.commit(to: world.stores, today: today)
+        }
+    }
+
+    @Test("a moved workout leaves its cycle, and another workout drops the hand-set load")
+    func moveClearsStale() async throws {
+        let world = try await makeWorld()
+        var next = world.next
+        next.cycleID = UUID()
+        next.expectedLoadOverride = 80
+        try await world.store.upsert([next])
+        try await world.sandbox.refreshIfUnchanged(from: world.stores, range: day(-60)...day(200), races: [])
+        let other = try await CreateWorkoutTool().run(intervals, context: world.context).workoutID
+        _ = try await MovePlannedActivityTool().run(
+            .init(id: next.id, date: "2025-12-25", workoutID: other), context: world.context)
+        let moved = try #require(await world.sandbox.plans.first { $0.id == next.id })
+        #expect(moved.cycleID == nil && moved.expectedLoadOverride == nil)
+    }
+
+    @Test("the draft's findings include race-day form for a race with a time of day")
+    func raceWithTime() async throws {
+        let world = try await makeWorld()
+        let race = Race(name: "Morning", date: day(60).addingTimeInterval(9 * 3_600), priority: .primary, distanceMeters: 10_000)
+        try await world.sandbox.refreshIfUnchanged(from: world.stores, range: day(-60)...day(200), races: [race])
+        let result = await world.sandbox.simulate(
+            engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: today,
+            guardrails: PlanGuardrails(minTSBOnRaceDay: 500, maxTSBOnRaceDay: 600))
+        #expect(result.evaluation.findings.contains { $0.rule == .raceDayTSB })
+    }
+
+    @Test("a new plan keeps the target race, takes the laid-out one, and points at the macro-cycle still running")
+    func targetAndMacro() async throws {
+        let world = try await makeWorld()
+        let race = Race(name: "10k", date: day(40), priority: .primary, distanceMeters: 10_000)
+        try await world.store.upsert([race])
+        var current = world.current
+        current.targetRaceID = race.id
+        try await world.store.upsertTrainingPlan(current)
+        try await world.store.upsert([
+            TrainingCycle(level: .macro, phase: .base, name: "Last", dateRange: day(-50)...day(-20), planID: current.id),
+            TrainingCycle(level: .macro, phase: .build, name: "Now", dateRange: day(-10)...day(40), planID: current.id),
+        ])
+        try await world.sandbox.refreshIfUnchanged(from: world.stores, range: day(-60)...day(200), races: [])
+        await #expect(throws: DraftRefused.self) {
+            try await StartDraftPlanTool().run(.init(name: "Spring", targetRaceID: UUID()), context: world.context)
+        }
+        _ = try await StartDraftPlanTool().run(.init(name: "Spring"), context: world.context)
+        #expect(await world.sandbox.newPlan?.targetRaceID == race.id)
+        try await world.sandbox.commit(to: world.stores, today: today)
+        let new = try #require(try await world.store.trainingPlans().first { $0.status == .active })
+        let macro = try await world.store.cycles(in: day(-60)...day(200)).first { $0.id == new.macroCycleID }
+        #expect(macro?.name == "Now" && new.targetRaceID == race.id)
+    }
+
+    @Test("a failed activation leaves no copy behind, and the draft can be approved again")
+    func failedActivation() async throws {
+        let world = try await makeWorld()
+        _ = try await StartDraftPlanTool().run(.init(name: "Spring"), context: world.context)
+        var broken = world.stores
+        broken.trainingPlanStore = FailingActivation(store: world.store)
+        await #expect(throws: FailingActivation.Failed.self) {
+            try await world.sandbox.commit(to: broken, today: today)
+        }
+        #expect(try await world.store.trainingPlans().map(\.id) == [world.current.id])
+        try await world.sandbox.commit(to: world.stores, today: today)
+        #expect(try await world.store.trainingPlans().count == 2)
+    }
+
+    @Test("a closed sandbox refuses a reset")
+    func closedReset() async throws {
+        let world = try await makeWorld()
+        await world.sandbox.close()
+        await #expect(throws: PlanSandboxError.closed) { try await ResetDraftTool().run(.init(), context: world.context) }
+    }
+
     @Test("the draft tools are registered with the read tools, and none commits")
     func registry() {
         let schemas = ToolRegistry.trainingTools().schemas()
@@ -245,4 +359,19 @@ struct DraftToolsTests {
         #expect(schemas.count == ToolRegistry.trainingReadTools().schemas().count + 8)
         #expect(!schemas.contains { $0.name.contains("commit") || $0.name.contains("approve") })
     }
+}
+
+/// A plan store that can't make a plan the active one.
+private struct FailingActivation: TrainingPlanStore {
+    struct Failed: Error {}
+    let store: InMemoryStore
+
+    func trainingPlans() async throws -> [TrainingPlan] { try await store.trainingPlans() }
+    func trainingPlan(id: UUID) async throws -> TrainingPlan? { try await store.trainingPlan(id: id) }
+    func upsertTrainingPlan(_ plan: TrainingPlan, cancelingActivePlanOn date: Date?) async throws { throw Failed() }
+    func adoptUnassigned(intoActivePlanOrNew newPlan: TrainingPlan) async throws -> Bool { false }
+    func insertTrainingPlan(_ plan: TrainingPlan, cycles: [TrainingCycle], plannedActivities: [PlannedActivity]) async throws {
+        try await store.insertTrainingPlan(plan, cycles: cycles, plannedActivities: plannedActivities)
+    }
+    func deleteTrainingPlan(id: UUID) async throws { try await store.deleteTrainingPlan(id: id) }
 }

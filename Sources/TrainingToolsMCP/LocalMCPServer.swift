@@ -12,7 +12,7 @@ public actor LocalMCPServer {
 
     /// Why the listener could not start.
     public enum StartError: Error, LocalizedError {
-        /// ``start()`` was called on a server that is already listening.
+        /// ``LocalMCPServer/start(onFailure:)`` was called on a server that is already listening.
         case alreadyRunning
         /// The system would not open the port, for example because something else has it.
         case cannotListen(port: UInt16, reason: String)
@@ -37,6 +37,9 @@ public actor LocalMCPServer {
     private let headTimeout: Duration
     private let queue = DispatchQueue(label: "training.mcp.server")
     private var listener: NWListener?
+    /// Follows the listener's states once it is ready; it ends when the listener is cancelled. Kept after closing, so that
+    /// every ``stop()`` can wait for it.
+    private var watcher: Task<Void, Never>?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
 
     /// Creates a server that is not listening yet.
@@ -102,7 +105,7 @@ public actor LocalMCPServer {
         // Also reached when the calling task is cancelled, which ends the states. Only this call's listener is closed: another
         // may have been started meanwhile.
         listener.cancel()
-        if self.listener === listener { stop() }
+        if self.listener === listener { close() }
         throw StartError.cannotListen(port: requestedPort, reason: reason)
     }
 
@@ -112,7 +115,7 @@ public actor LocalMCPServer {
     /// Stops the server because the system ended `failed`, unless that listener was already replaced or stopped.
     func listenerFailed(_ failed: NWListener, port: UInt16, reason: String, onFailure: (@Sendable (StartError) -> Void)?) {
         guard listener === failed else { return }
-        stop()
+        close()
         onFailure?(.stoppedListening(port: port, reason: reason))
     }
 
@@ -120,7 +123,7 @@ public actor LocalMCPServer {
         _ states: AsyncStream<NWListener.State>, of listener: NWListener, port: UInt16,
         onFailure: (@Sendable (StartError) -> Void)?
     ) {
-        Task { [weak self] in
+        watcher = Task { [weak self] in
             for await state in states {
                 switch state {
                 case .failed(let error):
@@ -134,7 +137,15 @@ public actor LocalMCPServer {
     }
 
     /// Stops listening and drops the open connections. Safe to call when not running.
-    public func stop() {
+    ///
+    /// For a server that was listening, returns once the port is free, so that one can be started on it straight away. A
+    /// start that failed or was cancelled is not waited for.
+    public func stop() async {
+        close()
+        await watcher?.value
+    }
+
+    private func close() {
         listener?.cancel()
         listener = nil
         for connection in connections.values { connection.cancel() }

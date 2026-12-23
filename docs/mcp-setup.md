@@ -4,7 +4,7 @@ How to use the training tools from Claude Code and Claude Desktop. The design is
 [`design/training-mcp-server.md`](design/training-mcp-server.md).
 
 **What works today:** the demo server, `training-mcp-demo`, which serves the read tools over made-up data. It reads none of your
-own training data. The real server is in the Mac app, but it cannot be switched on from the app yet (KIT-18); see
+own training data. The real server is in the Mac app and is switched on in its Settings; see
 [Later: the real server](#later-the-real-server).
 
 ## 1. Build and install
@@ -76,11 +76,11 @@ Load figures are flagged as warming up (`isWarmingUp`): eight weeks is short for
 
 ## Later: the real server
 
-The Mac app hosts the server (KIT-14); its switch in Preferences and the token are KIT-18. Claude starts `training-mcp-shim`,
-which forwards to the app on `127.0.0.1`. **This cannot be used until KIT-18: the app does not show the token yet.**
+The Mac app hosts the server (KIT-14). Claude starts `training-mcp-shim`, which forwards to the app on `127.0.0.1`, so the
+app must be open.
 
 1. Build and install it as above, with `training-mcp-shim` as the product.
-2. Switch the server on in the app and copy the token.
+2. In the Mac app, open **Training ▸ Settings** (⌘,), switch the server on and copy the token.
 3. Register it, in Claude Code:
 
 ```bash
@@ -96,7 +96,7 @@ Or in Claude Desktop:
   "mcpServers": {
     "training": {
       "command": "/Users/YOU/.local/bin/training-mcp-shim",
-      "env": { "TRAINING_MCP_TOKEN": "<token from Preferences>" }
+      "env": { "TRAINING_MCP_TOKEN": "<token from Settings>" }
     }
   }
 }
@@ -105,5 +105,5 @@ Or in Claude Desktop:
 `TRAINING_MCP_URL` overrides the endpoint (default `http://127.0.0.1:8765/mcp`; only loopback addresses are accepted).
 
 The token is stored as plain text in the client's config file. Anyone who can read that file can read your training data while
-the server is on; regenerate the token in Preferences if it leaks. Remove the demo server once the real one works, so Claude
+the server is on; regenerate the token in Settings if it leaks. Remove the demo server once the real one works, so Claude
 cannot mix made-up data with yours.

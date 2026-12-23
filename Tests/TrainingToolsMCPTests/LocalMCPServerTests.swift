@@ -138,9 +138,31 @@ struct LocalMCPServerTests {
         let second = LocalMCPServer(handler: try await makeHandler(), port: port)
         await #expect(throws: LocalMCPServer.StartError.self) { try await second.start() }
         await first.stop()
-        try await Task.sleep(for: .milliseconds(200))
         #expect(try await second.start() == port)
         await second.stop()
+        // The port is free as soon as stop returns, over and over.
+        for _ in 0..<10 {
+            #expect(try await second.start() == port)
+            await second.stop()
+        }
+    }
+
+    @Test("a second stop waits for the port too")
+    func overlappingStops() async throws {
+        let server = LocalMCPServer(handler: try await makeHandler(), port: 0)
+        let port = try await server.start()
+        await server.stop()
+        let running = LocalMCPServer(handler: try await makeHandler(), port: port)
+        let next = LocalMCPServer(handler: try await makeHandler(), port: port)
+        for _ in 0..<10 {
+            #expect(try await running.start() == port)
+            let first = Task { await running.stop() }
+            while await running.currentListener != nil { await Task.yield() }
+            await running.stop()
+            #expect(try await next.start() == port)
+            await next.stop()
+            await first.value
+        }
     }
 
     @Test("a client that never finishes its request is cut off")

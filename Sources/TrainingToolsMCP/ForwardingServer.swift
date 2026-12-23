@@ -17,7 +17,7 @@ public struct ForwardingServer: Sendable {
     ///   token or a switched-off server.
     public init(deliver: @escaping Delivery) { self.deliver = deliver }
 
-    /// The app's server is not running: it is closed, or switched off in Preferences.
+    /// The app's server is not running: it is closed, or switched off in Settings.
     public struct Unreachable: Error, Sendable {
         public init() {}
     }
@@ -50,11 +50,11 @@ public struct ForwardingServer: Sendable {
         let text: String
         switch error {
         case is Unreachable:
-            text = "The Training server is not running. Open the Training app on the Mac and switch the server on in Preferences."
+            text = "The Training server is not running. Open the Training app on the Mac and switch the server on in Settings."
         case let timeout as TimedOut:
             text = "The Training server did not answer within \(timeout.seconds) seconds. The call may still have run; try a smaller range."
         case let refused as Refused:
-            text = "The Training server refused the request: \(refused.reason). Copy the token again from Preferences."
+            text = "The Training server refused the request: \(refused.reason). Copy the token again from Settings."
         default:
             text = "The Training server could not be reached: \(error.localizedDescription)"
         }
@@ -74,7 +74,7 @@ public struct ForwardingServer: Sendable {
     ///
     /// - Parameters:
     ///   - url: The server's MCP endpoint on `127.0.0.1`.
-    ///   - token: The bearer token from the app's Preferences.
+    ///   - token: The bearer token from the app's Settings.
     ///   - session: The URL session to use; the tests pass one with a stubbed protocol.
     ///   - timeout: Seconds to wait for an answer.
     public static func http(url: URL, token: String, session: URLSession = .shared, timeout: Int = 120) -> Delivery {

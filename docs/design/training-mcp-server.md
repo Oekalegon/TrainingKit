@@ -10,7 +10,7 @@ over MCP, so the AI Coach and the MCP server share one tool set. Decisions of 20
 | Question | Decision |
 |---|---|
 | Where it runs | Inside the Mac app, as a local server on `127.0.0.1`. A small stdio shim lets Claude Desktop and Claude Code launch a connection to it. It works only while the app runs. |
-| Switch | A preference in the Mac app turns it on and off. **Off by default.** Off stops the listener and drops connections. |
+| Switch | A switch in the Mac app's Settings turns it on and off. **Off by default.** Off stops the listener and drops connections. |
 | First uses | Analysing past training; planning the next block. |
 | Writes | Only into a sandbox (§5), never into the stores. The user reviews the diff and approves it in the app. `commit_sandbox` is not a tool. |
 | Who sees the data | Claude only, through the athlete's own clients. No local-model requirement. |
@@ -36,7 +36,7 @@ told to say so when the data is stale (KIT-25).
   which disconnects the clients.
 - The `Host` and `Origin` headers are checked: any web page the athlete visits can send requests to localhost, and this is health data.
 - The shim reads the token from the `TRAINING_MCP_TOKEN` environment variable (reading the Keychain item is not built), forwards over stdio, and answers with a plain message
-  when the app is not running or the server is switched off ("The Training server is off: switch it on in Preferences").
+  when the app is not running or the server is switched off ("The Training server is off: switch it on in Settings").
 - The transport details (Streamable HTTP and how Claude Desktop and Claude Code reach a local server) are checked against the
   current MCP client documentation when the shim is built (KIT-22). The Messages API connector is for remote servers only and is
   not used.
@@ -51,8 +51,8 @@ the system ends the listener, the server stops and tells the app.
 
 The Mac app (`TrainingServer` in TrainingAppKit) serves the read tools on the model it shows, with the athlete profile the iPhone
 sent; without one, a call says to link the iPhone. It needs the `com.apple.security.network.server` entitlement. The token is made
-on first use and kept in the data protection Keychain. The server starts only when the default `trainingServerEnabled` is set;
-the preference that sets it and shows the token is KIT-18. Because the app is sandboxed and owns the Keychain item, the shim
+on first use and kept in the data protection Keychain. The server starts only when switched on in the app's Settings, which
+also shows, copies and replaces the token (KIT-18). Stopping waits until the port is free, so a restart on it succeeds. Because the app is sandboxed and owns the Keychain item, the shim
 cannot read the token from there: it takes it from `TRAINING_MCP_TOKEN`.
 
 ## 4. Tools

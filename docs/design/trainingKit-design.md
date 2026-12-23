@@ -1384,15 +1384,16 @@ Read-only:
 | `list_races` | Upcoming races/goals |
 | `evaluate_plan(scope: committed\|sandbox)` | `PlanEvaluation` findings, grouped by rule |
 
-Mutating (sandbox only):
+Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`training-mcp-server.md`](training-mcp-server.md) §5):
 
 | Tool | Effect |
 |---|---|
-| `add_planned_activity(workoutID, date)` / `move_planned_activity` / `remove_planned_activity` | Edits the sandbox plan set |
-| `create_workout(StructuredWorkout)` | Adds to sandbox library |
-| `layout_cycles(raceID, mesoTemplate)` | Runs `CycleLayoutBuilder` into the sandbox |
-| `simulate` | Recomputes series + stats + evaluation over the sandbox; the model's what-if loop |
-| `diff_sandbox` | Human-readable summary of committed → sandbox changes, for the confirmation UI |
+| `start_draft_plan(name, copyCurrent?, targetRaceID?)` / `reset_draft` | Starts the draft as a new plan / drops everything drafted |
+| `add_planned_activity(planned)` / `move_planned_activity` / `remove_planned_activity` | Edits the draft's planned workouts |
+| `create_workout(name, sport, blocks)` | Adds to the draft's library |
+| `layout_cycles(raceID, blocks, pattern)` | Runs `CycleLayoutBuilder` into a new plan's draft |
+| `diff_sandbox` | The draft against the current plan, with its findings (read-only) |
+| `simulate` (KIT-21, not built) | Recomputes series + stats + evaluation over the sandbox |
 
 `commit_sandbox` is deliberately **not** a tool. The app shows the diff and the user commits; the model can only propose.
 
@@ -1400,16 +1401,26 @@ Mutating (sandbox only):
 
 ```swift
 actor PlanSandbox {
-    init(snapshotOf stores: StoreSet) async throws
+    init(snapshotOf stores: StoreSet, range: ClosedRange<Date>, races: [Race]) async throws
     var plans: [PlannedActivity]
     var workouts: [StructuredWorkout]
     var cycles: [TrainingCycle]
-    func simulate(engine: SeriesEngine, evaluator: PlanEvaluator) async -> SimulationResult
+    var newPlan: TrainingPlan?
+    var revision: Int
+    func edit<R>(_ change: (inout WorkingSet) throws -> R) throws -> R   // one step, so calls can't lose each other's changes
+    func startNewPlan(named: String, copyingCurrent: Bool, targetRaceID: UUID?, today: Date) throws
+    func refreshIfUnchanged(from: StoreSet, range: ClosedRange<Date>, races: [Race]) async throws
+    func simulate(engine: SeriesEngine, evaluator: PlanEvaluator, today: Date) -> SimulationResult
     func diff() -> SandboxDiff
-    func commit(to stores: StoreSet) async throws
+    func commit(to stores: StoreSet, expectedRevision: Int?, today: Date) async throws
     func reset()
+    func close()
 }
 ```
+
+`commit` writes only what the draft added, changed or removed, and refuses (`PlanSandboxError`) when the draft changed after
+`expectedRevision` or the committed plan changed after the snapshot. A new plan's draft is inserted as its own `TrainingPlan`
+and activated. The sandbox takes no changes while a commit runs or after it succeeded.
 
 The sandbox is also what a non-LLM UI uses for "try this change and see the curve", so it earns its keep regardless of the model.
 

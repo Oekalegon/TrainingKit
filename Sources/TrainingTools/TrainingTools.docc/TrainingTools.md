@@ -29,3 +29,19 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``ListWorkoutsTool``
 - ``GetPeriodStatsTool``
 - ``EvaluatePlanTool``
+
+### Drafting a plan for approval (KIT-20)
+
+- ``ToolRegistry/trainingTools()``
+- ``PlanSandbox``
+- ``SandboxDiff``
+- ``PlanSandboxError``
+- ``DraftSupport``
+- ``StartDraftPlanTool``
+- ``ResetDraftTool``
+- ``CreateWorkoutTool``
+- ``AddPlannedActivityTool``
+- ``MovePlannedActivityTool``
+- ``RemovePlannedActivityTool``
+- ``LayoutCyclesTool``
+- ``DiffSandboxTool``

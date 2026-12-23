@@ -49,7 +49,7 @@ back, `202` for a notification, `405` for `GET`, no event stream and no session.
 within 2 seconds for the headers, which carry the token, and 10 for the body is cut off, and at most 16 connections are open. If
 the system ends the listener, the server stops and tells the app.
 
-The Mac app (`TrainingServer` in TrainingAppKit) serves the read tools on the model it shows, with the athlete profile the iPhone
+The Mac app (`TrainingServer` in TrainingAppKit) serves the read and draft tools (§5) on the model it shows, with the athlete profile the iPhone
 sent; without one, a call says to link the iPhone. It needs the `com.apple.security.network.server` entitlement. The token is made
 on first use and kept in the data protection Keychain. The server starts only when switched on in the app's Settings, which
 also shows, copies and replaces the token (KIT-18). Stopping waits until the port is free, so a restart on it succeeds. Because the app is sandboxed and owns the Keychain item, the shim
@@ -70,16 +70,42 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
   `layout_cycles`, `simulate` (KIT-21), `diff_sandbox`. Every mutating tool re-runs `PlanEvaluator` and returns the findings.
 - **Output policy** (KIT-23): row and byte caps, paging, summaries by default and a local log of every call (§6).
 
-## 5. Writing: one draft, approved in the app
+## 5. Writing: one draft, approved in the app (KIT-20)
 
-A `TrainingPlan` is a first-class object with a status (draft, active, archived); workouts and cycles belong to it through
-`planID`, and only the active plan feeds the fitness series. `PlanSandbox` snapshots the committed stores; tools change a
-working copy; `diff()` summarises committed against sandbox; `commit(to:)` writes, and refuses to delete a planned workout that an
-activity has since completed.
+A `TrainingPlan` is a first-class object with a status (draft, active, archived, cancelled); workouts and cycles belong to it
+through `planID`, and only the active plan feeds the fitness series. Claude works in **one sandbox per server session**
+(`PlanSandbox`), and nothing reaches the stores until the athlete approves the draft in the Mac app. Committing is not a tool.
 
-For the server: Claude works in **one sandbox per session**, and nothing reaches the stores until the athlete opens the diff in
-the app and approves it (or discards it). Open: whether committing can promote a draft `TrainingPlan` to the active plan, or
-only edits the active plan's workouts (KIT-20 checks the code and adds it if missing). WorkoutKit scheduling happens only after approval.
+**Two kinds of draft.** By default the tools edit the current plan. `start_draft_plan` starts a new plan instead, empty or as a
+copy of the current plan's workouts from today on (not yet completed) and its cycles. Approving it stores a new `TrainingPlan`
+with copies (new ids) and makes it the current one; the old plan keeps everything, cancelled and dated that day if an activity
+completed one of its workouts, a draft otherwise (the same rule as `TrainingModel.save(_:asOf:)`). `reset_draft` returns to an
+unchanged copy of the current plan.
+
+**Tools.** `start_draft_plan`, `reset_draft`, `create_workout`, `add_planned_activity` (up to 100 a call),
+`move_planned_activity` (day, workout or load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
+current plan's cycle history is never rewritten) and `diff_sandbox`, which reads the draft back. Each change returns what
+`PlanEvaluator` finds from today on; the longest-run and paradigm rules are still left to KIT-21. The read tools keep showing
+the approved plan.
+
+**What the tools refuse.** Changing or removing a completed or past workout, adding one in the past, and editing library
+workouts (Claude makes a new one with `create_workout` instead, since a library workout is shared between plans). A workout made
+for the draft is stored only if the approved draft plans it.
+
+**What committing refuses**, before writing anything:
+
+- the draft changed after the athlete saw it (`SandboxDiff.revision`);
+- the plan changed in the stores after the draft started: another plan was activated, or what the draft changes or replaces
+  is no longer as it was;
+- a removed planned workout that an activity has since completed.
+
+Only what the draft added, changed or removed is written, so the athlete's other edits made meanwhile stay.
+
+**WorkoutKit.** Nothing is scheduled from the draft. The Mac does not schedule; the iPhone gets an approved plan through iCloud
+and schedules it as any other.
+
+**Lifetime.** A draft is lost if it isn't approved before the server is switched off or the app quits. While nothing is
+drafted, each call takes a fresh snapshot.
 
 ## 6. Privacy and output size (KIT-23)
 
@@ -95,6 +121,7 @@ plans, to the client they connected.
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
+| `diff_sandbox` and the draft tools' results | the same of the draft, and its findings |
 
 Every result also carries `dataAsOf` (KIT-25): `latestActivityStart`, when the newest activity started, and `lastPhoneLink`,
 when the Mac last heard from the iPhone. Both are ISO 8601 in the athlete's time zone and left out when unknown. Workouts reach
@@ -134,8 +161,6 @@ KIT-20 and KIT-21 (the draft plan and simulate), and KIT-24 (a first real analys
 
 ## 8. Open questions
 
-- Promoting a draft plan to the active plan (§5).
-- Whether the sandbox survives the server being switched off or the app quitting (proposal: no; a draft is lost unless approved).
 - What inputs the Run Elite skill expects from the data (weekly volume per phase, race speed and the like), and which tool returns them.
 - Which Mac app hosts the server: the Mac planning app (MAC) that holds the linked activities.
 

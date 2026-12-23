@@ -36,8 +36,19 @@ public struct ToolContext: Sendable {
     public let today: Date
     /// The athlete a tool call is running for.
     public let athlete: AthleteProfile
+    /// When the device last heard from the one that records workouts, if its host knows (KIT-25).
+    public let lastPhoneLink: Date?
 
-    public init(stores: StoreSet, sandbox: PlanSandbox, today: Date, athlete: AthleteProfile) {
+    /// Creates a context.
+    ///
+    /// - Parameters:
+    ///   - stores: The committed stores.
+    ///   - sandbox: Where changes land.
+    ///   - today: The day the run treats as today.
+    ///   - athlete: The athlete.
+    ///   - lastPhoneLink: When the device last heard from the one that records workouts; `nil` when unknown.
+    public init(stores: StoreSet, sandbox: PlanSandbox, today: Date, athlete: AthleteProfile, lastPhoneLink: Date? = nil) {
+        self.lastPhoneLink = lastPhoneLink
         self.stores = stores
         self.sandbox = sandbox
         self.today = today

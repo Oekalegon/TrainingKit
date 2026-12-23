@@ -35,6 +35,13 @@ public actor SwiftDataStore: ActivityStore, PlanStore, WorkoutLibraryStore, Cycl
         try activityRecords(in: range).map { try $0.toActivity() }
     }
 
+    /// See `ActivityStore/latestActivityStart()`. Fetches the one newest record and reads no payload.
+    public func latestActivityStart() async throws -> Date? {
+        var descriptor = FetchDescriptor<ActivityRecord>(sortBy: [SortDescriptor(\.start, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first?.start
+    }
+
     /// See `ActivityStore/powerEffortActivities(in:)`.
     ///
     /// Decodes only the identity, sport, power source and power efforts of each record's payload, so no samples are

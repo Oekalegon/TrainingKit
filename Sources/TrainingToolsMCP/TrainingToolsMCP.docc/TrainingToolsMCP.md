@@ -10,6 +10,10 @@ The `training-mcp-demo` executable serves the read tools over a small made-up st
 
 The `training-mcp-shim` executable reads `TRAINING_MCP_TOKEN` and `TRAINING_MCP_URL` (loopback only) and forwards to the app.
 
+### Output size and the call log
+
+A result over ``MCPServer/defaultMaximumResultBytes`` is replaced by an error that says to narrow the call. The server tells its owner about every `tools/call` as a ``ToolCall``, with free text redacted; the Mac app keeps them in a ``ToolCallLog`` the athlete can read. Which fields leave the process is listed in `docs/design/training-mcp-server.md`.
+
 ### What the server answers
 
 The protocol version is 2025-06-18 and only the `tools` capability is offered. A tool that throws returns an `isError` result with a message the model can act on. Only protocol faults (bad JSON, an unknown method or tool) are JSON-RPC errors.
@@ -20,6 +24,11 @@ The protocol version is 2025-06-18 and only the `tools` capability is offered. A
 
 - ``MCPServer``
 - ``StdioTransport``
+
+### Seeing what was asked
+
+- ``ToolCall``
+- ``ToolCallLog``
 
 ### The server in the Mac app
 

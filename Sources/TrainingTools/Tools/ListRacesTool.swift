@@ -9,13 +9,19 @@ public struct ListRacesTool: TrainingTool {
         public var from: String
         /// The last day, `yyyy-MM-dd`, included.
         public var to: String
+        /// The most races to return, at most 100, which is also the default.
+        public var limit: Int?
+        /// How many to skip: the `nextOffset` of the page before.
+        public var offset: Int?
 
-        public init(from: String, to: String) {
+        public init(from: String, to: String, limit: Int? = nil, offset: Int? = nil) {
             self.from = from
             self.to = to
+            self.limit = limit
+            self.offset = offset
         }
 
-        public static let example = Input(from: "2026-12-21", to: "2027-06-30")
+        public static let example = Input(from: "2026-12-21", to: "2027-06-30", limit: 100, offset: 0)
     }
 
     /// One race.
@@ -36,16 +42,20 @@ public struct ListRacesTool: TrainingTool {
         public var from: String
         public var to: String
         public var races: [Item]
-        /// Whether `races` leaves out some that matched (the earliest are kept).
+        /// How many matched in all.
+        public var matched: Int
+        /// Whether later ones remain after these.
         public var truncated: Bool
+        /// The `offset` for the next page; `nil` on the last.
+        public var nextOffset: Int?
     }
 
     public static let name = "list_races"
-    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary) and distance."
+    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary) and distance, a page at a time."
     public static let isMutating = false
 
     /// The most races returned.
-    public static let maximumItems = 300
+    public static let maximumItems = 100
 
     public init() {}
 
@@ -53,11 +63,13 @@ public struct ListRacesTool: TrainingTool {
         let zone = context.athlete.timeZone
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let found = try await context.stores.raceStore.races(in: range).sorted { $0.date < $1.date }
-        let items = found.prefix(Self.maximumItems).map {
+        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
+        let items = page.items.map {
             Item(
                 id: $0.id, name: $0.name, date: ToolDay.string($0.date, in: zone), priority: ToolNames.snake($0.priority),
                 distanceMeters: $0.distanceMeters, expectedLoadOverride: $0.expectedLoadOverride)
         }
-        return Output(from: input.from, to: input.to, races: Array(items), truncated: found.count > Self.maximumItems)
+        return Output(from: input.from, to: input.to, races: items, matched: found.count,
+            truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
     }
 }

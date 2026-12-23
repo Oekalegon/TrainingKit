@@ -68,8 +68,7 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
   time, trends, comparing two periods) returns from code, with its **definition, unit and window** next to the number.
 - **Write, sandbox only** (KIT-20): `add_planned_activity`, `move_planned_activity`, `remove_planned_activity`, `create_workout`,
   `layout_cycles`, `simulate` (KIT-21), `diff_sandbox`. Every mutating tool re-runs `PlanEvaluator` and returns the findings.
-- **Output policy** (KIT-23): row and byte caps, paging for long ranges, summaries by default, a local log of every call with
-  arguments redacted to IDs (§11.5).
+- **Output policy** (KIT-23): row and byte caps, paging, summaries by default and a local log of every call (§6).
 
 ## 5. Writing: one draft, approved in the app
 
@@ -82,13 +81,35 @@ For the server: Claude works in **one sandbox per session**, and nothing reaches
 the app and approves it (or discards it). Open: whether committing can promote a draft `TrainingPlan` to the active plan, or
 only edits the active plan's workouts (KIT-20 checks the code and adds it if missing). WorkoutKit scheduling happens only after approval.
 
-## 6. Privacy
+## 6. Privacy and output size (KIT-23)
 
-- Off by default; the first time it is switched on the athlete sees what leaves the process: activity summaries, zones, load and
-  plans, to the client they connected.
-- Raw heart-rate and GPS streams are not returned unless asked for, and then downsampled. Routes and the athlete's date of
-  birth, sex and exact location are never returned (to confirm in KIT-23).
-- Every call is logged locally so the athlete can see what Claude asked for.
+Off by default; the first time it is switched on the athlete sees what leaves the process: activity summaries, zones, load and
+plans, to the client they connected.
+
+**What leaves the process**, and only in the answer to a call:
+
+| Tool | Health and personal fields |
+|---|---|
+| `get_athlete_profile` | heart-rate rest, maximum, threshold and zone method; threshold pace; power thresholds; height; body mass; grade-cost curve; main sport; week start; **time zone** (which places the athlete roughly) |
+| `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
+| `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
+| `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings |
+| `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
+
+Titles and names are free text the athlete typed, and are sent as written.
+
+**Never returned:** the athlete's name, sex, date of birth and picture; notes; routes, coordinates and the area an activity
+covered; raw samples; the watch's battery; which devices measured; shoes and tags. A test (`OutputPolicyTests`) holds every read
+tool to the name, sex, birth date, notes and location.
+
+**Size.** Summaries by default. Lists come in pages of at most 100 (`offset`, `nextOffset`); daily fitness rows cover at most 186
+days (weekly ones, two years); `evaluate_plan` returns at most 200 findings over at most two years; streams only when named. On top
+of this, `MCPServer` replaces any result over 64 KiB with an error saying to narrow the call.
+
+**Log.** Every `tools/call` is recorded: the time, the tool, the arguments, whether it succeeded and the bytes sent, never the
+result. Only arguments the tool declares are kept, and a value that isn't a number, date, id or single word is written as `…`.
+`ToolCallLog` keeps the last 500 in a file on the Mac, which the app shows in Settings and can clear; each is also written to the
+system log (category `Tools`).
 
 **Shipped so far (KIT-15, first slice):** `get_athlete_profile`, `list_activities` and `get_fitness_metrics`, registered by
 `ToolRegistry.trainingReadTools()`. Dates are `yyyy-MM-dd` in the athlete's time zone and both ends are included. A day's TSB is the

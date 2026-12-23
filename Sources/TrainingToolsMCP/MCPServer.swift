@@ -1,5 +1,6 @@
 import Foundation
 import TrainingTools
+import os
 
 /// A Model Context Protocol server over a ``ToolRegistry``: it answers JSON-RPC messages and knows nothing about how they travel.
 ///
@@ -27,7 +28,15 @@ public struct MCPServer: Sendable {
         }
     }
 
+    /// The largest result of one tool call, in bytes of JSON (KIT-23). Every tool pages or bounds its own output; this
+    /// holds when one doesn't.
+    public static let defaultMaximumResultBytes = 64 * 1024
+
+    private static let logger = Logger(subsystem: "TrainingKit", category: "Tools")
+
     private let registry: ToolRegistry
+    private let maximumResultBytes: Int
+    private let onCall: (@Sendable (ToolCall) async -> Void)?
     private let info: Info
     private let context: @Sendable () async throws -> ToolContext
 
@@ -36,10 +45,17 @@ public struct MCPServer: Sendable {
     /// - Parameters:
     ///   - registry: The tools to serve.
     ///   - info: The name, version and instructions sent at the handshake.
+    ///   - maximumResultBytes: The largest result sent; a larger one is replaced by an error asking to narrow the call.
+    ///   - onCall: Told about every `tools/call` before it is answered, for example to keep a ``ToolCallLog``.
     ///   - context: Builds the context for one tool call. It is called per call, so `today` and the athlete stay current.
-    public init(registry: ToolRegistry, info: Info = Info(), context: @escaping @Sendable () async throws -> ToolContext) {
+    public init(
+        registry: ToolRegistry, info: Info = Info(), maximumResultBytes: Int = MCPServer.defaultMaximumResultBytes,
+        onCall: (@Sendable (ToolCall) async -> Void)? = nil, context: @escaping @Sendable () async throws -> ToolContext
+    ) {
         self.registry = registry
         self.info = info
+        self.maximumResultBytes = maximumResultBytes
+        self.onCall = onCall
         self.context = context
     }
 
@@ -104,9 +120,23 @@ public struct MCPServer: Sendable {
         guard let name = params["name"] as? String else {
             return Self.error(id: id, code: -32602, message: "Invalid params: tools/call needs a tool name.")
         }
-        guard registry.schemas().contains(where: { $0.name == name }) else {
+        guard let schema = registry.schemas().first(where: { $0.name == name }) else {
+            await record(name: "unknown", arguments: [:], succeeded: false, bytes: 0)
             return Self.error(id: id, code: -32602, message: "Unknown tool: \(name).")
         }
+        let logged = ToolCall.redacted(params["arguments"] as? [String: Any] ?? [:], schema: schema.inputSchema)
+        let outcome = await run(name, params: params)
+        await record(name: name, arguments: logged, succeeded: !outcome.isError, bytes: outcome.isError ? 0 : outcome.text.utf8.count)
+        return Self.result(id: id, ["content": [["type": "text", "text": outcome.text]], "isError": outcome.isError])
+    }
+
+    private func record(name: String, arguments: [String: String], succeeded: Bool, bytes: Int) async {
+        Self.logger.info("\(name, privacy: .public) \(arguments.description, privacy: .public) ok=\(succeeded) bytes=\(bytes)")
+        await onCall?(ToolCall(date: Date(), tool: name, arguments: arguments, succeeded: succeeded, resultBytes: bytes))
+    }
+
+    /// Runs a known tool and gives the text to send, or what went wrong.
+    private func run(_ name: String, params: [String: Any]) async -> (text: String, isError: Bool) {
         // `JSONSerialization` raises an Objective-C exception, which Swift cannot catch, for a top-level value that is not an object,
         // so anything else than an object (or none) is turned away here.
         let raw = params["arguments"]
@@ -116,21 +146,25 @@ public struct MCPServer: Sendable {
         } else if let object = raw as? [String: Any] {
             arguments = object
         } else {
-            return Self.toolError("The arguments of \(name) must be a JSON object.", id: id)
+            return ("The arguments of \(name) must be a JSON object.", true)
         }
         do {
             let argumentsJSON = try JSONSerialization.data(withJSONObject: arguments)
             let output = try await registry.dispatch(name: name, argumentsJSON: argumentsJSON, context: try await context())
-            return Self.result(id: id, ["content": [["type": "text", "text": String(decoding: output, as: UTF8.self)]], "isError": false])
+            guard output.count <= maximumResultBytes else {
+                return ("The result is \(output.count) bytes, over the limit of \(maximumResultBytes). Ask for a shorter range, "
+                    + "a smaller limit or fewer points.", true)
+            }
+            return (String(decoding: output, as: UTF8.self), false)
         } catch let error as ToolDispatchError {
             switch error {
             case .invalidArguments(_, let underlying):
-                return Self.toolError("Invalid arguments for \(name): \(Self.describe(underlying)). Check the tool's inputSchema.", id: id)
+                return ("Invalid arguments for \(name): \(Self.describe(underlying)). Check the tool's inputSchema.", true)
             case .invalidOutput:
-                return Self.toolError("The tool \(name) failed to encode its result. This is a bug in the server.", id: id)
+                return ("The tool \(name) failed to encode its result. This is a bug in the server.", true)
             }
         } catch {
-            return Self.toolError(Self.describe(error), id: id)
+            return (Self.describe(error), true)
         }
     }
 
@@ -147,10 +181,6 @@ public struct MCPServer: Sendable {
             }
         }
         return (error as? LocalizedError)?.errorDescription ?? String(describing: error)
-    }
-
-    private static func toolError(_ text: String, id: Any?) -> Data {
-        result(id: id, ["content": [["type": "text", "text": text]], "isError": true])
     }
 
     private static func json(_ schema: JSONSchema) -> Any {

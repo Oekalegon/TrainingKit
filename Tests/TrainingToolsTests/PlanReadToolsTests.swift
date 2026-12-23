@@ -193,6 +193,23 @@ struct PlanReadToolsTests {
         #expect(planned.planned.map(\.date) == planned.planned.map(\.date).sorted())
     }
 
+    @Test("a long list comes in pages that together hold every item once (KIT-23)")
+    func pages() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert((1...7).map { Race(name: "R\($0)", date: day($0), priority: .tertiary, distanceMeters: 5_000) })
+        var names: [String] = []
+        var offset: Int? = 0
+        while let next = offset {
+            let page = try await ListRacesTool().run(.init(from: "2025-12-21", to: "2025-12-31", limit: 3, offset: next), context: world.context)
+            #expect(page.matched == 7 && page.truncated == (page.nextOffset != nil))
+            names += page.races.map(\.name)
+            offset = page.nextOffset
+        }
+        #expect(names == (1...7).map { "R\($0)" })
+        let past = try await ListRacesTool().run(.init(from: "2025-12-21", to: "2025-12-31", offset: 50), context: world.context)
+        #expect(past.races.isEmpty && !past.truncated && past.nextOffset == nil)
+    }
+
     @Test("a race in the plan's range is checked on its day")
     func raceDay() async throws {
         let world = try await makeWorld()

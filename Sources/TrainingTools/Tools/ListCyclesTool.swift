@@ -9,13 +9,19 @@ public struct ListCyclesTool: TrainingTool {
         public var from: String
         /// The last day, `yyyy-MM-dd`, included.
         public var to: String
+        /// The most cycles to return, at most 100, which is also the default.
+        public var limit: Int?
+        /// How many to skip: the `nextOffset` of the page before.
+        public var offset: Int?
 
-        public init(from: String, to: String) {
+        public init(from: String, to: String, limit: Int? = nil, offset: Int? = nil) {
             self.from = from
             self.to = to
+            self.limit = limit
+            self.offset = offset
         }
 
-        public static let example = Input(from: "2026-12-21", to: "2027-03-31")
+        public static let example = Input(from: "2026-12-21", to: "2027-03-31", limit: 100, offset: 0)
     }
 
     /// One cycle.
@@ -42,8 +48,12 @@ public struct ListCyclesTool: TrainingTool {
         public var from: String
         public var to: String
         public var cycles: [Item]
-        /// Whether `cycles` leaves out some that matched (the earliest are kept).
+        /// How many matched in all.
+        public var matched: Int
+        /// Whether later ones remain after these.
         public var truncated: Bool
+        /// The `offset` for the next page; `nil` on the last.
+        public var nextOffset: Int?
     }
 
     public static let name = "list_cycles"
@@ -54,7 +64,7 @@ public struct ListCyclesTool: TrainingTool {
     public static let isMutating = false
 
     /// The most cycles returned.
-    public static let maximumItems = 300
+    public static let maximumItems = 100
 
     public init() {}
 
@@ -63,12 +73,14 @@ public struct ListCyclesTool: TrainingTool {
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let found = try await context.stores.activeCycles(in: range)
             .sorted { ($0.dateRange.lowerBound, $0.dateRange.upperBound) < ($1.dateRange.lowerBound, $1.dateRange.upperBound) }
-        let items = found.prefix(Self.maximumItems).map {
+        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
+        let items = page.items.map {
             Item(
                 id: $0.id, level: ToolNames.snake($0.level), phase: $0.phase.id, loadRole: $0.loadRole.map { ToolNames.snake($0) },
                 name: $0.name, from: ToolDay.string($0.dateRange.lowerBound, in: zone), to: ToolDay.string($0.dateRange.upperBound, in: zone),
                 parentID: $0.parentID, targetRaceID: $0.targetRaceID, planID: $0.planID)
         }
-        return Output(from: input.from, to: input.to, cycles: Array(items), truncated: found.count > Self.maximumItems)
+        return Output(from: input.from, to: input.to, cycles: items, matched: found.count,
+            truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
     }
 }

@@ -46,6 +46,8 @@ public struct EvaluatePlanTool: TrainingTool {
         /// How many days of the range are projected from the plan, the days the rules can say anything about.
         public var daysProjected: Int
         public var findings: [Finding]
+        /// Whether later findings were left out; `isAcceptable` judges all of them.
+        public var truncated: Bool
         public var notes: [String]
     }
 
@@ -57,11 +59,18 @@ public struct EvaluatePlanTool: TrainingTool {
         """
     public static let isMutating = false
 
+    /// The most findings returned, the earliest.
+    public static let maximumFindings = 200
+
     public init() {}
 
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let zone = context.athlete.timeZone
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
+        let days = ToolDay.dayCount(range, in: zone)
+        guard days <= GetFitnessMetricsTool.maximumDays else {
+            throw GetFitnessMetricsTool.RangeTooLong(days: days, maximum: GetFitnessMetricsTool.maximumDays)
+        }
         let series = try await ToolSeries.metrics(through: range, context: context)
         async let cycles = context.stores.activeCycles(in: range)
         let horizon = ToolSeries.horizon(after: range.upperBound, today: context.today)
@@ -91,6 +100,7 @@ public struct EvaluatePlanTool: TrainingTool {
         }
         return Output(
             from: input.from, to: input.to, isAcceptable: !findings.contains { $0.severity == "risk" }, daysProjected: projected,
-            findings: findings, notes: notes)
+            findings: Array(findings.prefix(Self.maximumFindings)),
+            truncated: findings.count > Self.maximumFindings, notes: notes)
     }
 }

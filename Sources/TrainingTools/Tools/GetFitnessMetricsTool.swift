@@ -68,8 +68,10 @@ public struct GetFitnessMetricsTool: TrainingTool {
         """
     public static let isMutating = false
 
-    /// The longest range returned: two years, so a result stays a size a model can read.
+    /// The longest range returned: two years.
     public static let maximumDays = 731
+    /// The longest range returned day by day, so a result stays a size a model can read (KIT-23); longer ones are weekly.
+    public static let maximumDailyDays = 186
 
     public init() {}
 
@@ -85,6 +87,8 @@ public struct GetFitnessMetricsTool: TrainingTool {
         case "weekly": weekly = true
         case .some(let other): throw UnknownResolution(text: other)
         }
+
+        if !weekly, days > Self.maximumDailyDays { throw TooManyDailyRows(days: days, maximum: Self.maximumDailyDays) }
 
         let series = try await ToolSeries.metrics(through: range, context: context)
         let inRange = series.filter { range.contains($0.day) }
@@ -139,6 +143,12 @@ public struct GetFitnessMetricsTool: TrainingTool {
         let days: Int
         let maximum: Int
         var errorDescription: String? { "That range is \(days) days; ask for at most \(maximum), or use weekly resolution over shorter spans." }
+    }
+
+    struct TooManyDailyRows: Error, LocalizedError, Equatable {
+        let days: Int
+        let maximum: Int
+        var errorDescription: String? { "That range is \(days) days; daily rows cover at most \(maximum). Use weekly resolution or a shorter range." }
     }
 
     struct UnknownResolution: Error, LocalizedError, Equatable {

@@ -9,13 +9,19 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var from: String
         /// The last day, `yyyy-MM-dd`, included.
         public var to: String
+        /// The most planned workouts to return, at most 100, which is also the default.
+        public var limit: Int?
+        /// How many to skip: the `nextOffset` of the page before.
+        public var offset: Int?
 
-        public init(from: String, to: String) {
+        public init(from: String, to: String, limit: Int? = nil, offset: Int? = nil) {
             self.from = from
             self.to = to
+            self.limit = limit
+            self.offset = offset
         }
 
-        public static let example = Input(from: "2026-12-21", to: "2027-01-17")
+        public static let example = Input(from: "2026-12-21", to: "2027-01-17", limit: 100, offset: 0)
     }
 
     /// One planned workout.
@@ -43,7 +49,12 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var from: String
         public var to: String
         public var planned: [Item]
+        /// How many matched in all.
+        public var matched: Int
+        /// Whether later ones remain after these.
         public var truncated: Bool
+        /// The `offset` for the next page; `nil` on the last.
+        public var nextOffset: Int?
     }
 
     public static let name = "list_planned_activities"
@@ -54,7 +65,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let isMutating = false
 
     /// The most items returned.
-    public static let maximumItems = 300
+    public static let maximumItems = 100
 
     public init() {}
 
@@ -65,7 +76,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         async let library = context.stores.workoutStore.workouts()
         let workouts = Dictionary(try await library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let found = try await plans.sorted { $0.date < $1.date }
-        let items = found.prefix(Self.maximumItems).map { plan -> Item in
+        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
+        let items = page.items.map { plan -> Item in
             let workout = workouts[plan.workoutID]
             return Item(
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID, workoutName: workout?.name,
@@ -73,6 +85,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
                 sessionType: workout?.sessionType.map { ToolNames.snake($0) }, expectedLoadOverride: plan.expectedLoadOverride,
                 isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID)
         }
-        return Output(from: input.from, to: input.to, planned: Array(items), truncated: found.count > Self.maximumItems)
+        return Output(from: input.from, to: input.to, planned: items, matched: found.count,
+            truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
     }
 }

@@ -7,10 +7,18 @@ public struct ListWorkoutsTool: TrainingTool {
     public struct Input: ToolInput {
         /// Only this sport, for example `running`; every sport when absent.
         public var sport: String?
+        /// The most workouts to return, at most 100, which is also the default.
+        public var limit: Int?
+        /// How many to skip: the `nextOffset` of the page before.
+        public var offset: Int?
 
-        public init(sport: String? = nil) { self.sport = sport }
+        public init(sport: String? = nil, limit: Int? = nil, offset: Int? = nil) {
+            self.sport = sport
+            self.limit = limit
+            self.offset = offset
+        }
 
-        public static let example = Input(sport: "running")
+        public static let example = Input(sport: "running", limit: 100, offset: 0)
     }
 
     /// One workout.
@@ -28,7 +36,12 @@ public struct ListWorkoutsTool: TrainingTool {
     /// What the tool returns.
     public struct Output: Codable, Sendable, Equatable {
         public var workouts: [Item]
+        /// How many workouts matched in all.
+        public var matched: Int
+        /// Whether more remain after these.
         public var truncated: Bool
+        /// The `offset` for the next page; `nil` on the last.
+        public var nextOffset: Int?
     }
 
     public static let name = "list_workouts"
@@ -39,7 +52,7 @@ public struct ListWorkoutsTool: TrainingTool {
     public static let isMutating = false
 
     /// The most workouts returned.
-    public static let maximumItems = 300
+    public static let maximumItems = 100
 
     public init() {}
 
@@ -52,11 +65,13 @@ public struct ListWorkoutsTool: TrainingTool {
         let found = try await context.stores.workoutStore.workouts()
             .filter { workout in sport.map { workout.sport == $0 } ?? true }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        let items = found.prefix(Self.maximumItems).map {
+        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
+        let items = page.items.map {
             Item(
                 id: $0.id, name: $0.name, sport: ToolSport.name($0.sport), purpose: ToolNames.snake($0.purpose),
                 sessionType: $0.sessionType.map { ToolNames.snake($0) }, isLongRun: $0.isLongRun, blockCount: $0.blocks.count)
         }
-        return Output(workouts: Array(items), truncated: found.count > Self.maximumItems)
+        return Output(workouts: items, matched: found.count,
+            truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
     }
 }

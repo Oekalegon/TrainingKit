@@ -96,6 +96,10 @@ plans, to the client they connected.
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
 
+Every result also carries `dataAsOf` (KIT-25): `latestActivityStart`, when the newest activity started, and `lastPhoneLink`,
+when the Mac last heard from the iPhone. Both are ISO 8601 in the athlete's time zone and left out when unknown. Workouts reach
+the Mac only over that link, so the instructions and `get_athlete_profile` tell the model to check them before judging recent days.
+
 Titles and names are free text the athlete typed, and are sent as written.
 
 **Never returned:** the athlete's name, sex, date of birth and picture; notes; routes, coordinates and the area an activity

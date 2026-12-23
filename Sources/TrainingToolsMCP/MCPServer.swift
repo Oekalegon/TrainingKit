@@ -8,6 +8,8 @@ import os
 /// ``handle(_:)``. It speaks protocol version `2025-06-18` and the `tools` capability only, with no resources, prompts or
 /// notifications, so the list never changes while it runs.
 ///
+/// Every result carries `dataAsOf` (``DataFreshness``, KIT-25): how current the data it was read from is.
+///
 /// A tool that throws is a *tool* error: the result has `isError: true` and the message, so the model can correct itself.
 /// Only protocol faults (bad JSON, an unknown method or tool) are JSON-RPC errors.
 public struct MCPServer: Sendable {
@@ -148,7 +150,9 @@ public struct MCPServer: Sendable {
         }
         do {
             let argumentsJSON = try JSONSerialization.data(withJSONObject: arguments)
-            let output = try await registry.dispatch(name: name, argumentsJSON: argumentsJSON, context: try await context())
+            let toolContext = try await context()
+            let result = try await registry.dispatch(name: name, argumentsJSON: argumentsJSON, context: toolContext)
+            let output = try Self.adding(await toolContext.dataFreshness(), to: result)
             guard output.count <= maximumResultBytes else {
                 return ("The result is \(output.count) bytes, over the limit of \(maximumResultBytes). Ask for a shorter range, "
                     + "a smaller limit or fewer points.", true)
@@ -167,6 +171,20 @@ public struct MCPServer: Sendable {
     }
 
     // MARK: - JSON helpers
+
+    /// `result` with `freshness` as its `dataAsOf` field. It is spliced in as bytes: reading the result back and writing
+    /// it again would change how its numbers are written. A result that isn't an object is left as it is.
+    private static func adding(_ freshness: DataFreshness, to result: Data) throws -> Data {
+        guard result.first == UInt8(ascii: "{") else { return result }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var output = Data(#"{"dataAsOf":"#.utf8)
+        output.append(try encoder.encode(freshness))
+        let rest = result.dropFirst()
+        if rest.first != UInt8(ascii: "}") { output.append(UInt8(ascii: ",")) }
+        output.append(rest)
+        return output
+    }
 
     private static func describe(_ error: any Error) -> String {
         if let decoding = error as? DecodingError {

@@ -62,7 +62,8 @@ public struct ListRacesTool: TrainingTool {
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let zone = context.athlete.timeZone
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
-        let found = try await context.stores.raceStore.races(in: range).sorted { $0.date < $1.date }
+        let found = try await context.stores.raceStore.races(in: range)
+            .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
         let items = page.items.map {
             Item(

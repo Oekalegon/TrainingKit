@@ -64,7 +64,7 @@ public struct GetFitnessMetricsTool: TrainingTool {
     public static let description = """
         Training load and fitness over a date range, by day or week: load (TRIMP), CTL (fitness), ATL (fatigue), TSB (form), \
         monotony and strain. Days after today are projections from the plan and are marked. Always use these numbers rather \
-        than adding activity loads yourself.
+        than adding activity loads yourself. Daily rows cover at most 186 days, weekly rows two years.
         """
     public static let isMutating = false
 
@@ -142,7 +142,7 @@ public struct GetFitnessMetricsTool: TrainingTool {
     struct RangeTooLong: Error, LocalizedError, Equatable {
         let days: Int
         let maximum: Int
-        var errorDescription: String? { "That range is \(days) days; ask for at most \(maximum), or use weekly resolution over shorter spans." }
+        var errorDescription: String? { "That range is \(days) days; ask for at most \(maximum)." }
     }
 
     struct TooManyDailyRows: Error, LocalizedError, Equatable {

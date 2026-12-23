@@ -93,13 +93,14 @@ plans, to the client they connected.
 | `get_athlete_profile` | heart-rate rest, maximum, threshold and zone method; threshold pace; power thresholds; height; body mass; grade-cost curve; main sport; week start; **time zone** (which places the athlete roughly) |
 | `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
-| `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings |
+| `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
 
 Titles and names are free text the athlete typed, and are sent as written.
 
 **Never returned:** the athlete's name, sex, date of birth and picture; notes; routes, coordinates and the area an activity
-covered; raw samples; the watch's battery; which devices measured; shoes and tags. A test (`OutputPolicyTests`) holds every read
+covered; samples other than the two streams asked for by name (which are every sample when an activity
+has no more than the points asked for); the watch's battery; which devices measured; shoes and tags. A test (`OutputPolicyTests`) holds every read
 tool to the name, sex, birth date, notes and location.
 
 **Size.** Summaries by default. Lists come in pages of at most 100 (`offset`, `nextOffset`); daily fitness rows cover at most 186

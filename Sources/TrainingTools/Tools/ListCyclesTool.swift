@@ -59,7 +59,8 @@ public struct ListCyclesTool: TrainingTool {
     public static let name = "list_cycles"
     public static let description = """
         The training cycles (macro, meso, micro) of the active plan that overlap a date range: level, phase, load role of a micro, \
-        dates, the cycle each sits in and the race it builds to. For totals over a cycle, call get_period_stats with its dates.
+        dates, the cycle each sits in and the race it builds to. For totals over a cycle, call get_period_stats with its dates. \
+        A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
 
@@ -72,7 +73,10 @@ public struct ListCyclesTool: TrainingTool {
         let zone = context.athlete.timeZone
         let range = try ToolDay.range(from: input.from, to: input.to, in: zone)
         let found = try await context.stores.activeCycles(in: range)
-            .sorted { ($0.dateRange.lowerBound, $0.dateRange.upperBound) < ($1.dateRange.lowerBound, $1.dateRange.upperBound) }
+            .sorted {
+                ($0.dateRange.lowerBound, $0.dateRange.upperBound, $0.id.uuidString)
+                    < ($1.dateRange.lowerBound, $1.dateRange.upperBound, $1.id.uuidString)
+            }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
         let items = page.items.map {
             Item(

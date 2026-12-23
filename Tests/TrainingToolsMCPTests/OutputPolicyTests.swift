@@ -78,9 +78,55 @@ struct OutputPolicyTests {
         for (name, arguments) in calls {
             let result = try await call(world.server, name, arguments)
             #expect(!result.isError, "\(name): \(result.text)")
-            for secret in ["Secretname", "Secretnote", "female", "1973", "59.9", "10.7", "latitude", "longitude", "dateOfBirth"] {
-                #expect(!result.text.localizedCaseInsensitiveContains("\"\(secret)") && !result.text.contains(secret), "\(name) has \(secret)")
+            for secret in ["Secretname", "Secretnote", "female", "1973", "59.912", "59.954", "10.712", "10.754", "latitude", "longitude", "dateOfBirth"] {
+                #expect(!result.text.localizedCaseInsensitiveContains(secret), "\(name) has \(secret)")
             }
+        }
+    }
+
+    @Test("the largest page or range of each tool stays under the byte limit")
+    func largestResults() async throws {
+        let store = InMemoryStore()
+        let athlete = AthleteProfile(
+            name: "A", sex: .male, paceModel: PaceModel(thresholdPaceSecondsPerKilometer: 240), timeZone: TimeZone(identifier: "UTC")!,
+            heartRateZoneHistory: [
+                HeartRateZoneSettings(
+                    effectiveDate: .distantPast, restingHeartRateBPM: 50, maxHeartRateBPM: 190, lactateThresholdHeartRateBPM: nil,
+                    zoneMethod: .karvonen)
+            ])
+        try await store.save(athlete)
+        let title = String(repeating: "Long title ", count: 6)
+        let activities = (0..<400).map { index -> Activity in
+            let start = Self.today.addingTimeInterval(Double(-index) * 43_200)
+            var activity = Activity(
+                source: .manual, sport: .running, start: start, duration: 3_600.123, distanceMeters: 10_123.456,
+                heartRate: (0..<600).map { HeartRateSample(time: start.addingTimeInterval(Double($0) * 6), bpm: 100.123456 + Double($0 % 90)) },
+                speed: (0..<600).map { SpeedSample(time: start.addingTimeInterval(Double($0) * 6), metersPerSecond: 2.812345678) })
+            activity.title = title
+            return activity
+        }
+        try await store.upsert(activities)
+        let workout = StructuredWorkout(name: title, sport: .running, blocks: [], sessionType: .easy)
+        try await store.upsert([workout])
+        try await store.upsert((1...150).map { PlannedActivity(workoutID: workout.id, date: Self.today.addingTimeInterval(Double($0) * 86_400)) })
+        try await store.upsert((1...150).map {
+            Race(name: title, date: Self.today.addingTimeInterval(Double($0) * 86_400), priority: .tertiary, distanceMeters: 5_000)
+        })
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let sandbox = try await PlanSandbox(snapshotOf: stores)
+        let server = MCPServer(registry: .trainingReadTools()) {
+            ToolContext(stores: stores, sandbox: sandbox, today: Self.today, athlete: athlete)
+        }
+        let range = #""from":"2025-06-01","to":"2026-12-31""#
+        for (name, arguments) in [
+            ("list_activities", "{\(range),\"limit\":100}"), ("list_planned_activities", "{\(range)}"), ("list_races", "{\(range)}"),
+            ("get_fitness_metrics", #"{"from":"2025-09-01","to":"2026-03-05","resolution":"daily"}"#),
+            ("get_fitness_metrics", "{\(range),\"resolution\":\"weekly\"}"), ("evaluate_plan", "{\(range)}"),
+            ("get_activity", #"{"id":"\#(activities[0].id)","streams":["heart_rate","speed"],"maxPoints":500}"#),
+        ] {
+            let result = try await call(server, name, arguments)
+            #expect(!result.isError, "\(name): \(result.text.prefix(200))")
         }
     }
 

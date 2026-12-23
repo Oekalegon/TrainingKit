@@ -55,7 +55,8 @@ public struct EvaluatePlanTool: TrainingTool {
     public static let description = """
         Checks the active plan's projected fitness in a date range against the training guardrails (form band, monotony, strain, \
         race-day form) and lists each finding with its day, rule, severity (info, warning, risk), value and threshold. \
-        The athlete decides what to do about them.
+        The athlete decides what to do about them. \
+        At most two years, and the earliest 200 findings (truncated says when there are more).
         """
     public static let isMutating = false
 

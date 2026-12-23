@@ -47,7 +47,8 @@ public struct ListWorkoutsTool: TrainingTool {
     public static let name = "list_workouts"
     public static let description = """
         The workouts in the library (name, sport, purpose, session type, long run or not) that planned activities refer to by id. \
-        Not the step-by-step structure.
+        Not the step-by-step structure. \
+        A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
 
@@ -64,7 +65,10 @@ public struct ListWorkoutsTool: TrainingTool {
         }
         let found = try await context.stores.workoutStore.workouts()
             .filter { workout in sport.map { workout.sport == $0 } ?? true }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted {
+                let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+                return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+            }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
         let items = page.items.map {
             Item(

@@ -81,7 +81,7 @@ public struct ListActivitiesTool: TrainingTool {
         }
         let found = try await context.stores.activityStore.activities(in: range)
             .filter { activity in sport.map { activity.sport == $0 } ?? true }
-            .sorted { $0.start > $1.start }
+            .sorted { ($0.start, $1.id.uuidString) > ($1.start, $0.id.uuidString) }
         let calculator = StatisticsCalculator()
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.defaultLimit, maximum: Self.maximumLimit)
         let items = page.items.map { activity -> Item in

@@ -32,8 +32,6 @@ public struct MCPServer: Sendable {
     /// holds when one doesn't.
     public static let defaultMaximumResultBytes = 64 * 1024
 
-    private static let logger = Logger(subsystem: "TrainingKit", category: "Tools")
-
     private let registry: ToolRegistry
     private let maximumResultBytes: Int
     private let onCall: (@Sendable (ToolCall) async -> Void)?
@@ -131,7 +129,7 @@ public struct MCPServer: Sendable {
     }
 
     private func record(name: String, arguments: [String: String], succeeded: Bool, bytes: Int) async {
-        Self.logger.info("\(name, privacy: .public) \(arguments.description, privacy: .public) ok=\(succeeded) bytes=\(bytes)")
+        Logger.tools.info("\(name, privacy: .public) \(arguments.description, privacy: .public) ok=\(succeeded) bytes=\(bytes)")
         await onCall?(ToolCall(date: Date(), tool: name, arguments: arguments, succeeded: succeeded, resultBytes: bytes))
     }
 

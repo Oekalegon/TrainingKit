@@ -60,7 +60,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let name = "list_planned_activities"
     public static let description = """
         The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
-        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics.
+        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics. \
+        A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
 
@@ -75,7 +76,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         async let plans = context.stores.activePlannedActivities(in: range)
         async let library = context.stores.workoutStore.workouts()
         let workouts = Dictionary(try await library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let found = try await plans.sorted { $0.date < $1.date }
+        let found = try await plans.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
         let items = page.items.map { plan -> Item in
             let workout = workouts[plan.workoutID]

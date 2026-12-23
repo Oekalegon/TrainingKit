@@ -347,6 +347,17 @@ struct DraftToolsTests {
         await #expect(throws: PlanSandboxError.closed) { try await ResetDraftTool().run(.init(), context: world.context) }
     }
 
+    @Test("with only an unplanned workout, the snapshot follows the plan and keeps the workout")
+    func unplannedWorkoutDoesNotFreeze() async throws {
+        let world = try await makeWorld()
+        let made = try await CreateWorkoutTool().run(intervals, context: world.context).workoutID
+        let added = PlannedActivity(workoutID: world.easy.id, date: day(5), planID: world.current.id)
+        try await world.store.upsert([added])
+        try await world.sandbox.refreshIfUnchanged(from: world.stores, range: day(-60)...day(200), races: [])
+        #expect(await world.sandbox.plans.contains { $0.id == added.id })
+        #expect(await world.sandbox.workouts.contains { $0.id == made })
+    }
+
     @Test("the draft tools are registered with the read tools, and none commits")
     func registry() {
         let schemas = ToolRegistry.trainingTools().schemas()

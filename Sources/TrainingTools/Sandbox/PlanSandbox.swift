@@ -106,8 +106,8 @@ public actor PlanSandbox {
             planID: plan?.id, targetRaceID: plan?.targetRaceID, activities: activities, athlete: athlete)
     }
 
-    /// Takes a fresh snapshot, unless a tool has changed anything (which a new snapshot would drop), a workout made but
-    /// not yet planned included.
+    /// Takes a fresh snapshot while there is nothing to approve, so that a draft doesn't build on a plan that has moved on.
+    /// Workouts made but not yet planned are kept. With something to approve it does nothing.
     ///
     /// - Parameters:
     ///   - stores: The committed stores.
@@ -115,12 +115,15 @@ public actor PlanSandbox {
     ///   - races: The races, as for ``init(snapshotOf:range:races:)``.
     /// - Throws: As ``init(snapshotOf:range:races:)``.
     public func refreshIfUnchanged(from stores: StoreSet, range: ClosedRange<Date>, races: [Race]) async throws {
-        guard isUntouched else { return }
+        guard diff().isEmpty else { return }
         let before = revision
         let snapshot = try await Self.snapshot(of: stores, range: range)
         // An edit may have come in while the stores were read.
-        guard revision == before, isUntouched else { return }
+        guard revision == before else { return }
+        let known = Set(baseline.workouts.map(\.id)).union(snapshot.working.workouts.map(\.id))
+        let made = working.workouts.filter { !known.contains($0.id) }
         working = snapshot.working
+        working.workouts += made
         baseline = snapshot.working
         baselinePlanID = snapshot.planID
         baselineTargetRaceID = snapshot.targetRaceID
@@ -267,8 +270,6 @@ public actor PlanSandbox {
 
     /// Whether there is anything to approve.
     public var hasChanges: Bool { !diff().isEmpty }
-
-    private var isUntouched: Bool { working == baseline && newPlan == nil }
 
     /// The committed → sandbox summary, for the confirmation UI.
     public func diff() -> SandboxDiff {

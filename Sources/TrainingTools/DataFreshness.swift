@@ -8,6 +8,7 @@ public struct DataFreshness: Codable, Sendable, Equatable {
     /// When the newest completed activity started; `nil` when there is none or it couldn't be read.
     public var latestActivityStart: String?
     /// When the device holding the data last heard from the device that records workouts; `nil` when the host doesn't know.
+    /// It doesn't say that everything was sent then.
     public var lastPhoneLink: String?
 
     public init(latestActivityStart: String? = nil, lastPhoneLink: String? = nil) {
@@ -20,7 +21,7 @@ extension ToolContext {
     /// The freshness of what this context reads. A failed read of the activities leaves the date out, so that it never
     /// fails the tool call it travels with.
     public func dataFreshness() async -> DataFreshness {
-        let latest = try? await stores.activityStore.activityListItems(in: Date.distantPast...Date.distantFuture).map(\.start).max()
+        let latest = try? await stores.activityStore.latestActivityStart()
         let style = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: athlete.timeZone)
         return DataFreshness(
             latestActivityStart: (latest ?? nil)?.formatted(style), lastPhoneLink: lastPhoneLink?.formatted(style))

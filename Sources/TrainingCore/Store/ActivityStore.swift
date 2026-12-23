@@ -26,6 +26,14 @@ public protocol ActivityStore: Sendable {
     /// - Throws: If any stored activity can't be read; no partial result is returned.
     func activityListItems(in range: ClosedRange<Date>) async throws -> [ActivityListItem]
 
+    /// When the newest stored activity started (KIT-25), a joined session's pieces included.
+    ///
+    /// The default implementation reads ``activityListItems(in:)``; a store that can ask for the newest record overrides it.
+    ///
+    /// - Returns: The newest start, or `nil` when nothing is stored.
+    /// - Throws: If the store can't be read.
+    func latestActivityStart() async throws -> Date?
+
     /// The activities ``activities(in:)`` shows for `range`, each carrying only what the threshold power estimates read
     /// (IOS-187): its id, source, sport, start, duration, ``Activity/powerSource`` and ``Activity/powerEfforts``. The
     /// samples are left empty.
@@ -242,6 +250,10 @@ extension ActivityStore {
 
     /// None; see ``activitiesMissingSeries()``.
     public func activitiesMissingSeries() async throws -> [MissingSeries] { [] }
+
+    public func latestActivityStart() async throws -> Date? {
+        try await activityListItems(in: Date.distantPast...Date.distantFuture).map(\.start).max()
+    }
 
     /// Does nothing; see ``setSeries(_:)``.
     public func setSeries(_ updates: [UUID: SeriesUpdate]) async throws -> Int { 0 }

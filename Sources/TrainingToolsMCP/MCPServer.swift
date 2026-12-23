@@ -8,7 +8,7 @@ import os
 /// ``handle(_:)``. It speaks protocol version `2025-06-18` and the `tools` capability only, with no resources, prompts or
 /// notifications, so the list never changes while it runs.
 ///
-/// Every result carries `dataAsOf` (``DataFreshness``, KIT-25): how current the data it was read from is.
+/// Every result carries `dataAsOf` (`DataFreshness`, KIT-25): how current the data it was read from is.
 ///
 /// A tool that throws is a *tool* error: the result has `isError: true` and the message, so the model can correct itself.
 /// Only protocol faults (bad JSON, an unknown method or tool) are JSON-RPC errors.

@@ -18,6 +18,16 @@ struct SwiftDataStoreTests {
         return SwiftDataStore(modelContainer: container)
     }
 
+    @Test("the newest activity's start is the latest one stored, and nil in an empty store (KIT-25)")
+    func latestActivityStart() async throws {
+        let store = try makeStore()
+        #expect(try await store.latestActivityStart() == nil)
+        let older = Date(timeIntervalSince1970: 1_790_000_000)
+        let newer = older.addingTimeInterval(86_400)
+        try await store.upsert([newer, older].map { Activity(source: .manual, sport: .running, start: $0, duration: 600) })
+        #expect(try await store.latestActivityStart() == newer)
+    }
+
     @Test("shoes round-trip, replace by id and delete, and an activity's pair is in its list item (IOS-145)")
     func shoes() async throws {
         let store = try makeStore()

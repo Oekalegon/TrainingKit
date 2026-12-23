@@ -93,7 +93,8 @@ public struct GetAthleteProfileTool: TrainingTool {
                 "Heart rate is in beats per minute, pace in seconds per kilometre, power in watts, body mass in kilograms.",
                 "Settings change over time; every result about a past day is judged against the settings in effect on that day.",
                 "Every result's dataAsOf says how current the data is. Days after latestActivityStart may hold workouts that haven't arrived yet: "
-                    + "check lastPhoneLink and say so before judging them. A missing lastPhoneLink means it isn't known.",
+                    + "say so before judging them. lastPhoneLink is when the phone was last heard from, not proof that everything was sent. "
+                    + "Missing means unknown.",
             ])
     }
 }

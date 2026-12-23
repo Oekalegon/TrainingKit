@@ -99,6 +99,7 @@ plans, to the client they connected.
 Every result also carries `dataAsOf` (KIT-25): `latestActivityStart`, when the newest activity started, and `lastPhoneLink`,
 when the Mac last heard from the iPhone. Both are ISO 8601 in the athlete's time zone and left out when unknown. Workouts reach
 the Mac only over that link, so the instructions and `get_athlete_profile` tell the model to check them before judging recent days.
+A link is not proof that the Mac has everything: the iPhone also connects only to compare, and the athlete can decline an upload.
 
 Titles and names are free text the athlete typed, and are sent as written.
 

@@ -104,6 +104,10 @@ Or in Claude Desktop:
 
 `TRAINING_MCP_URL` overrides the endpoint (default `http://127.0.0.1:8765/mcp`; only loopback addresses are accepted).
 
+The real server also drafts plans. Ask, for example, "draft next week's training" or "draft an eight-week block for my
+race". Claude changes nothing: the draft waits in the Mac app, where a banner in the main window opens it for **Approve** or
+**Discard**. It is dropped if you switch the server off or quit the app first.
+
 The token is stored as plain text in the client's config file. Anyone who can read that file can read your training data while
 the server is on; regenerate the token in Settings if it leaks. Remove the demo server once the real one works, so Claude
 cannot mix made-up data with yours.

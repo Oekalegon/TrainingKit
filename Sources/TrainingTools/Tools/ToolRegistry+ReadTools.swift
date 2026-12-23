@@ -3,7 +3,7 @@ import TrainingCore
 extension ToolRegistry {
     /// A registry of the read-only Training tools (KIT-15): the athlete's settings, completed activities and the fitness series.
     ///
-    /// None of them writes anywhere. The sandbox tools that propose plan changes are registered separately (KIT-20).
+    /// None of them writes anywhere. The sandbox tools that propose plan changes are in ``trainingTools()``.
     public static func trainingReadTools() -> ToolRegistry {
         var registry = ToolRegistry()
         registry.register(GetAthleteProfileTool())
@@ -19,6 +19,22 @@ extension ToolRegistry {
         registry.register(GetLoadStatusTool())
         registry.register(ComparePeriodsTool())
         registry.register(ExplainMetricTool())
+        return registry
+    }
+
+    /// The read tools and the tools that draft a plan in the ``PlanSandbox`` (KIT-20).
+    ///
+    /// None writes to the stores: the app commits the draft once the athlete approves it, which is no tool.
+    public static func trainingTools() -> ToolRegistry {
+        var registry = trainingReadTools()
+        registry.register(StartDraftPlanTool())
+        registry.register(ResetDraftTool())
+        registry.register(CreateWorkoutTool())
+        registry.register(AddPlannedActivityTool())
+        registry.register(MovePlannedActivityTool())
+        registry.register(RemovePlannedActivityTool())
+        registry.register(LayoutCyclesTool())
+        registry.register(DiffSandboxTool())
         return registry
     }
 }

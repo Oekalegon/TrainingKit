@@ -193,6 +193,53 @@ struct PlanReadToolsTests {
         #expect(planned.planned.map(\.date) == planned.planned.map(\.date).sorted())
     }
 
+    @Test("a long list comes in pages that together hold every item once (KIT-23)")
+    func pages() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert((1...7).map { Race(name: "R\($0)", date: day($0), priority: .tertiary, distanceMeters: 5_000) })
+        var names: [String] = []
+        var offset: Int? = 0
+        while let next = offset {
+            let page = try await ListRacesTool().run(.init(from: "2025-12-21", to: "2025-12-31", limit: 3, offset: next), context: world.context)
+            #expect(page.matched == 7 && page.truncated == (page.nextOffset != nil))
+            names += page.races.map(\.name)
+            offset = page.nextOffset
+        }
+        #expect(names == (1...7).map { "R\($0)" })
+        let past = try await ListRacesTool().run(.init(from: "2025-12-21", to: "2025-12-31", offset: 50), context: world.context)
+        #expect(past.races.isEmpty && !past.truncated && past.nextOffset == nil)
+    }
+
+    @Test("items that tie in date or name are not repeated or lost between pages (KIT-23)")
+    func tiedPages() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert((1...5).map { _ in Race(name: "R", date: day(1), priority: .tertiary, distanceMeters: 5_000) })
+        try await world.store.upsert((1...5).map { _ in PlannedActivity(workoutID: world.easy.id, date: day(1)) })
+        try await world.store.upsert((1...5).map { _ in StructuredWorkout(name: "Same", sport: .running, blocks: []) })
+        try await world.store.upsert((1...5).map { _ in activity(-1) })
+        var ids: [String: [UUID]] = [:]
+        for offset in 0..<20 {
+            let races = try await ListRacesTool().run(.init(from: "2025-12-01", to: "2025-12-31", limit: 1, offset: offset), context: world.context)
+            let plans = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-01", to: "2025-12-31", limit: 1, offset: offset), context: world.context)
+            let workouts = try await ListWorkoutsTool().run(.init(limit: 1, offset: offset), context: world.context)
+            let done = try await ListActivitiesTool().run(.init(from: "2025-12-01", to: "2025-12-31", limit: 1, offset: offset), context: world.context)
+            ids["races", default: []] += races.races.map(\.id)
+            ids["plans", default: []] += plans.planned.map(\.id)
+            ids["workouts", default: []] += workouts.workouts.map(\.id)
+            ids["activities", default: []] += done.activities.map(\.id)
+        }
+        #expect(ids.mapValues(\.count) == ["races": 5, "plans": 5, "workouts": 7, "activities": 5])
+        #expect(ids.values.allSatisfy { Set($0).count == $0.count })
+    }
+
+    @Test("a page's limit and offset are moved into range")
+    func pageBounds() {
+        let all = Array(1...250)
+        #expect(ToolPage(all, offset: -5, limit: 0, default: 100, maximum: 100).items == [1])
+        #expect(ToolPage(all, offset: nil, limit: 1_000, default: 50, maximum: 100).nextOffset == 100)
+        #expect(ToolPage(all, offset: Int.max, limit: Int.max, default: 50, maximum: 100).items.isEmpty)
+    }
+
     @Test("a race in the plan's range is checked on its day")
     func raceDay() async throws {
         let world = try await makeWorld()

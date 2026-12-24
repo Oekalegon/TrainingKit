@@ -27,11 +27,11 @@ public struct GetCycleStatsTool: TrainingTool {
         public var activityCount: Int
     }
 
-    /// The change against an earlier cycle, as fractions: 0.1 is 10% more. 0 when the earlier one had none.
+    /// The change against an earlier cycle, as fractions: 0.1 is 10% more. A figure is left out when the earlier cycle had none.
     public struct Change: Codable, Sendable, Equatable {
-        public var distanceFraction: Double
-        public var durationFraction: Double
-        public var loadFraction: Double
+        public var distanceFraction: Double?
+        public var durationFraction: Double?
+        public var loadFraction: Double?
     }
 
     /// Load and fitness over a cycle.
@@ -116,8 +116,11 @@ public struct GetCycleStatsTool: TrainingTool {
         guard let first = cycles.map(\.dateRange.lowerBound).min(), let last = cycles.map(\.dateRange.upperBound).max() else {
             return Output(cycles: [], truncated: false, notes: ["The active plan has no training cycles."])
         }
-        // Up to the end of the last cycle's last day.
-        let span = first...last.addingTimeInterval(86_400 - 1)
+        // Whole days in the athlete's time zone, as the totals count them.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: last)) ?? last
+        let span = calendar.startOfDay(for: first)...end.addingTimeInterval(-1)
         async let activities = context.stores.activityStore.activities(in: span)
         async let plans = context.stores.activePlannedActivities(in: span)
         async let workouts = context.stores.workoutStore.workouts()
@@ -131,13 +134,12 @@ public struct GetCycleStatsTool: TrainingTool {
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",
             "Planned distance and duration are estimated from the pace model, not from past runs.",
             "CTL is fitness (42-day average load), ATL fatigue (7-day), TSB form; days after today are projections.",
+            "A change is left out when the earlier cycle had none of that figure.",
         ]
         let chosen: [CycleStats]
         if let requested {
             chosen = Self.find(requested, in: roots).map { [$0] } ?? []
         } else {
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = zone
             let today = calendar.startOfDay(for: context.today)
             let current = roots.filter {
                 calendar.startOfDay(for: $0.cycle.dateRange.lowerBound) <= today
@@ -160,8 +162,23 @@ public struct GetCycleStatsTool: TrainingTool {
         }
         let truncated = Self.count(chosen, depth: .max) > Self.count(chosen, depth: depth)
         if truncated { notes.append("The deepest cycles are left out: call again with the id of a cycle to see those inside it.") }
-        return Output(
-            cycles: chosen.map { Self.cycle($0, depth: depth, detailed: true, zone: zone) }, truncated: truncated, notes: notes)
+        let result = chosen.map { Self.cycle($0, depth: depth, detailed: true, zone: zone) }
+        if Self.hasShortFitness(result, zone: zone) {
+            notes.append(
+                "The fitness series stops at the last activity or plan: where daysCovered is less than a cycle's days, ctlEnd and "
+                    + "ctlGain are those of the days covered.")
+        }
+        return Output(cycles: result, truncated: truncated, notes: notes)
+    }
+
+    private static func hasShortFitness(_ cycles: [Cycle], zone: TimeZone) -> Bool {
+        cycles.contains { cycle in
+            if let fitness = cycle.fitness, let range = try? ToolDay.range(from: cycle.from, to: cycle.to, in: zone),
+                fitness.daysCovered < ToolDay.dayCount(range, in: zone) {
+                return true
+            }
+            return hasShortFitness(cycle.children, zone: zone)
+        }
     }
 
     private static func find(_ id: UUID, in stats: [CycleStats]) -> CycleStats? {
@@ -185,7 +202,8 @@ public struct GetCycleStatsTool: TrainingTool {
             .sorted { ToolSport.name($0.sport) < ToolSport.name($1.sport) }
             .map {
                 SportTotals(
-                    sport: ToolSport.name($0.sport), distanceMeters: $0.distanceMeters, durationSeconds: $0.time, load: $0.load,
+                    sport: ToolSport.name($0.sport), distanceMeters: rounded($0.distanceMeters, 0), durationSeconds: rounded($0.time, 0),
+                    load: rounded($0.load, 1),
                     activityCount: $0.activityCount)
             }
         return Cycle(
@@ -193,22 +211,38 @@ public struct GetCycleStatsTool: TrainingTool {
             loadRole: stats.cycle.loadRole.map { ToolNames.snake($0) }, name: stats.cycle.name,
             from: ToolDay.string(stats.cycle.dateRange.lowerBound, in: zone),
             to: ToolDay.string(stats.cycle.dateRange.upperBound, in: zone),
-            includesPlanned: period.isProjected, activityCount: period.activityCount, distanceMeters: period.totalDistanceMeters,
-            durationSeconds: period.totalTime, load: period.totalLoad, longestActivitySeconds: period.longestActivityTime,
-            longestActivityDistanceMeters: period.longestActivityDistanceMeters,
-            easyShare: zones.count >= 5 && total > 0 ? (zones[0] + zones[1]) / total : nil,
-            secondsInHeartRateZone: detailed ? zones : nil, bySport: detailed ? sports : nil,
-            changeVsPrevious: period.delta.map(change), changeVsSamePhase: stats.deltaVsSamePhase.map(change),
+            includesPlanned: period.isProjected, activityCount: period.activityCount, distanceMeters: rounded(period.totalDistanceMeters, 0),
+            durationSeconds: rounded(period.totalTime, 0), load: rounded(period.totalLoad, 1),
+            longestActivitySeconds: rounded(period.longestActivityTime, 0),
+            longestActivityDistanceMeters: period.longestActivityDistanceMeters.map { rounded($0, 0) },
+            easyShare: zones.count >= 5 && total > 0 ? rounded((zones[0] + zones[1]) / total, 3) : nil,
+            secondsInHeartRateZone: detailed ? zones.map { rounded($0, 0) } : nil, bySport: detailed ? sports : nil,
+            changeVsPrevious: period.delta.map { change($0, to: period) },
+            changeVsSamePhase: stats.deltaVsSamePhase.map { change($0, to: period) },
             fitness: stats.fitness.map {
                 Fitness(
-                    ctlStart: $0.ctlStart, ctlEnd: $0.ctlEnd, ctlGain: $0.ctlGain, peakATL: $0.peakATL, minTSB: $0.minTSB,
-                    peakMonotony: $0.peakMonotony, peakStrain: $0.peakStrain, daysCovered: $0.daysCovered)
+                    ctlStart: rounded($0.ctlStart, 1), ctlEnd: rounded($0.ctlEnd, 1), ctlGain: rounded($0.ctlGain, 1),
+                    peakATL: rounded($0.peakATL, 1), minTSB: rounded($0.minTSB, 1),
+                    peakMonotony: $0.peakMonotony.map { rounded($0, 2) }, peakStrain: $0.peakStrain.map { rounded($0, 0) },
+                    daysCovered: $0.daysCovered)
             },
             children: depth > 0 ? stats.children.map { cycle($0, depth: depth - 1, detailed: false, zone: zone) } : [])
     }
 
-    private static func change(_ delta: PeriodDelta) -> Change {
-        Change(distanceFraction: delta.distanceFraction, durationFraction: delta.timeFraction, loadFraction: delta.loadFraction)
+    /// ``PeriodDelta`` gives 0 for a change from nothing, which would read as "the same": those figures are left out. The
+    /// earlier total is `current` less the absolute change.
+    private static func change(_ delta: PeriodDelta, to current: PeriodStats) -> Change {
+        func fraction(_ value: Double, earlier: Double) -> Double? { earlier > 1e-6 ? rounded(value, 3) : nil }
+        return Change(
+            distanceFraction: fraction(delta.distanceFraction, earlier: current.totalDistanceMeters - delta.distanceMeters),
+            durationFraction: fraction(delta.timeFraction, earlier: current.totalTime - delta.time),
+            loadFraction: fraction(delta.loadFraction, earlier: current.totalLoad - delta.load))
+    }
+
+    /// Full precision is noise to a model and makes a long plan's result too large.
+    private static func rounded(_ value: Double, _ places: Int) -> Double {
+        let scale = pow(10, Double(places))
+        return (value * scale).rounded() / scale
     }
 
     struct UnknownCycle: Error, LocalizedError, Equatable {

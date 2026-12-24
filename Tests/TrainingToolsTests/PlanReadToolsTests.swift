@@ -140,8 +140,8 @@ struct PlanReadToolsTests {
         #expect(abs(root.load - 730) < 1e-9 && root.activityCount == 15 && root.bySport?.count == 1)
         #expect(root.children.map(\.id) == weeks.map(\.id) && root.children[0].bySport == nil)
         #expect(root.changeVsPrevious == nil && root.children[0].changeVsPrevious == nil)
-        #expect(abs(try #require(root.children[1].changeVsSamePhase).loadFraction) < 1e-9)
-        #expect(abs(try #require(root.children[2].changeVsPrevious).loadFraction - (30.0 / 350 - 1)) < 1e-9)
+        #expect(root.children[1].changeVsSamePhase?.loadFraction == 0)
+        #expect(root.children[2].changeVsPrevious?.loadFraction == -0.914)
         #expect(root.children[2].changeVsSamePhase == nil, "no earlier recovery week")
         let fitness = try #require(root.children[1].fitness)
         #expect(fitness.daysCovered == 7 && fitness.ctlGain > 0 && fitness.ctlStart == root.children[0].fitness?.ctlEnd)
@@ -151,6 +151,24 @@ struct PlanReadToolsTests {
         await #expect(throws: GetCycleStatsTool.UnknownCycle.self) {
             try await GetCycleStatsTool().run(.init(cycleID: UUID().uuidString), context: world.context)
         }
+    }
+
+    @Test("cycle stats give no change from an empty cycle and say when fitness stops short (KIT-27)")
+    func cycleStatsFromNothing() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert([activity(-2, load: 50)])
+        let weeks = [-13, -6].map {
+            TrainingCycle(level: .micro, phase: .base, name: "W\($0)", dateRange: day($0, hour: 0)...day($0 + 6, hour: 0))
+        }
+        try await world.store.upsert(weeks)
+        let output = try await GetCycleStatsTool().run(.init(cycleID: weeks[1].id.uuidString), context: world.context)
+        let change = try #require(output.cycles.first?.changeVsPrevious)
+        #expect(change.loadFraction == nil && change.durationFraction == nil && change.distanceFraction == nil)
+        let later = TrainingCycle(level: .micro, phase: .base, name: "Now", dateRange: day(1, hour: 0)...day(7, hour: 0))
+        try await world.store.upsert([later])
+        try await world.store.upsert([PlannedActivity(workoutID: world.easy.id, date: day(2), expectedLoadOverride: 30)])
+        let short = try await GetCycleStatsTool().run(.init(cycleID: later.id.uuidString), context: world.context)
+        #expect(short.cycles.first?.fitness?.daysCovered == 2 && short.notes.contains { $0.contains("daysCovered") })
     }
 
     @Test("cycle stats leave out the deepest level of a very long plan, and say so")

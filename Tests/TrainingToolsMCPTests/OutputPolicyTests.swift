@@ -116,6 +116,14 @@ struct OutputPolicyTests {
             return activity
         }
         try await store.upsert(activities)
+        // A ride in every week of the long plan below, so each cycle has totals, fitness and comparisons to report.
+        try await store.upsert((0..<100).map { week in
+            var ride = Activity(
+                source: .manual, sport: .cycling, start: Self.today.addingTimeInterval(Double(week * 7 - 497) * 86_400),
+                duration: 3_601.234 + Double(week) * 7.7, distanceMeters: 30_123.456 + Double(week) * 11.3)
+            ride.importedLoad = 61.234567 + Double(week % 9)
+            return ride
+        })
         let workout = StructuredWorkout(name: title, sport: .running, blocks: [], sessionType: .easy)
         try await store.upsert([workout])
         try await store.upsert((1...150).map { PlannedActivity(workoutID: workout.id, date: Self.today.addingTimeInterval(Double($0) * 86_400)) })

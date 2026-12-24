@@ -35,6 +35,12 @@ public struct ListRacesTool: TrainingTool {
         public var distanceMeters: Double
         /// A load the athlete set by hand, in TRIMP units.
         public var expectedLoadOverride: Double?
+        /// The race's course, an id from `list_courses`; `nil` for none.
+        public var courseID: UUID?
+        /// The course's name, when the host keeps courses.
+        public var courseName: String?
+        /// The race-day target; `nil` for none.
+        public var target: ToolRaceTarget?
     }
 
     /// What the tool returns.
@@ -51,7 +57,7 @@ public struct ListRacesTool: TrainingTool {
     }
 
     public static let name = "list_races"
-    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary) and distance, a page at a time."
+    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary), distance, course, race-day target and hand-set load, a page at a time."
     public static let isMutating = false
 
     /// The most races returned.
@@ -65,11 +71,8 @@ public struct ListRacesTool: TrainingTool {
         let found = try await context.stores.raceStore.races(in: range)
             .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
-        let items = page.items.map {
-            Item(
-                id: $0.id, name: $0.name, date: ToolDay.string($0.date, in: zone), priority: ToolNames.snake($0.priority),
-                distanceMeters: $0.distanceMeters, expectedLoadOverride: $0.expectedLoadOverride)
-        }
+        let courseNames = try await RaceSupport.courseNames(context)
+        let items = page.items.map { RaceSupport.item($0, courseNames: courseNames, in: zone) }
         return Output(from: input.from, to: input.to, races: items, matched: found.count,
             truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
     }

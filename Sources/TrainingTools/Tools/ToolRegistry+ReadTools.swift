@@ -13,6 +13,7 @@ extension ToolRegistry {
         registry.register(ListPlannedActivitiesTool())
         registry.register(ListCyclesTool())
         registry.register(ListRacesTool())
+        registry.register(ListCoursesTool())
         registry.register(ListWorkoutsTool())
         registry.register(GetPeriodStatsTool())
         registry.register(EvaluatePlanTool())
@@ -24,7 +25,7 @@ extension ToolRegistry {
 
     /// The read tools, the tools that draft a plan in the ``PlanSandbox`` (KIT-20) and the what-if on it (KIT-21).
     ///
-    /// None writes to the stores: the app commits the draft once the athlete approves it, which is no tool.
+    /// None writes to the stores (the race tools, which do, are added with ``registerRaceWriteTools()``): the app commits the draft once the athlete approves it, which is no tool.
     public static func trainingTools() -> ToolRegistry {
         var registry = trainingReadTools()
         registry.register(StartDraftPlanTool())
@@ -37,5 +38,14 @@ extension ToolRegistry {
         registry.register(DiffSandboxTool())
         registry.register(SimulatePlanChangeTool())
         return registry
+    }
+
+    /// Adds `add_race` and `update_race` (KIT-26), which save to ``ToolContext/stores`` at once instead of to the draft.
+    ///
+    /// They are not part of ``trainingReadTools()`` or ``trainingTools()``: a host registers them when it can take the
+    /// writes, for example with a ``RaceStore`` in the context that saves through its `TrainingModel`.
+    public mutating func registerRaceWriteTools() {
+        register(AddRaceTool())
+        register(UpdateRaceTool())
     }
 }

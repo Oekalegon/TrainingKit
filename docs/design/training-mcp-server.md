@@ -12,7 +12,7 @@ over MCP, so the AI Coach and the MCP server share one tool set. Decisions of 20
 | Where it runs | Inside the Mac app, as a local server on `127.0.0.1`. A small stdio shim lets Claude Desktop and Claude Code launch a connection to it. It works only while the app runs. |
 | Switch | A switch in the Mac app's Settings turns it on and off. **Off by default.** Off stops the listener and drops connections. |
 | First uses | Analysing past training; planning the next block. |
-| Writes | Only into a sandbox (§5), never into the stores. The user reviews the diff and approves it in the app. `commit_sandbox` is not a tool. |
+| Writes | Plan changes only into a sandbox (§5), never into the stores: the user reviews the diff and approves it in the app, and `commit_sandbox` is not a tool. The one exception is races (KIT-26, decided 2026-12-23): `add_race` and `update_race` save at once, and no tool deletes. |
 | Who sees the data | Claude only, through the athlete's own clients. No local-model requirement. |
 | Numbers | Computed by deterministic tools in `TrainingCore`; the model never computes a metric (§4). |
 
@@ -62,19 +62,27 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
 
 - **Read** (KIT-15): `get_athlete_profile` (thresholds and zones per sport, the grade-cost curve in use and from when, body mass),
   `list_activities(range, sport?)` (summaries only, never streams), `get_fitness_metrics(range, resolution)`,
-  `get_period_stats`, `get_cycle_stats`, `list_workouts`, `list_planned_activities(range)`, `list_cycles`, `list_races`,
+  `get_period_stats`, `get_cycle_stats`, `list_workouts`, `list_planned_activities(range)`, `list_cycles`, `list_races`, `list_courses`,
   `evaluate_plan(scope)`. Activity detail (zone time, splits) comes from a `get_activity` tool; samples only on request, downsampled.
 - **Metrics** (KIT-19): everything a model would otherwise have to calculate (load, CTL, ATL, TSB, ramp rate, monotony, zone
   time, trends, comparing two periods) returns from code, with its **definition, unit and window** next to the number.
 - **Write, sandbox only** (KIT-20): `add_planned_activity`, `move_planned_activity`, `remove_planned_activity`, `create_workout`,
   `layout_cycles`, `diff_sandbox`, and the read-only `simulate_plan_change` (KIT-21). Every mutating tool re-runs `PlanEvaluator` and returns the findings.
+- **Write, saved at once** (KIT-26): `add_race` and `update_race` (§5).
 - **Output policy** (KIT-23): row and byte caps, paging, summaries by default and a local log of every call (§6).
 
 ## 5. Writing: one draft, approved in the app (KIT-20)
 
 A `TrainingPlan` is a first-class object with a status (draft, active, archived, cancelled); workouts and cycles belong to it
-through `planID`, and only the active plan feeds the fitness series. Claude works in **one sandbox per server session**
+through `planID`, and only the active plan feeds the fitness series. For the plan, Claude works in **one sandbox per server session**
 (`PlanSandbox`), and nothing reaches the stores until the athlete approves the draft in the Mac app. Committing is not a tool.
+
+**Races are the exception (KIT-26).** `add_race` and `update_race` save to the race store at once, with no draft and no
+approval (decided 2026-12-23). There is no delete tool, and `add_race` refuses a second race with the same name on the same
+day. They set name, day, priority, distance, course (an existing one, from `list_courses`), race-day target (pace, heart
+rate or effort) and hand-set load; `update_race` changes only what is given and can clear course, target and load. The saved
+race is also handed to the draft, so its findings count it. They are registered apart from the other tools
+(`registerRaceWriteTools()`), and the app gives them a `RaceStore` that saves through `TrainingModel` (APP-79).
 
 **Two kinds of draft.** By default the tools edit the current plan. `start_draft_plan` starts a new plan instead, empty or as a
 copy of the current plan's workouts from today on (not yet completed) and its cycles. Approving it stores a new `TrainingPlan`
@@ -128,7 +136,8 @@ plans, to the client they connected.
 | `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
-| `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
+| `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads; races also their course and race-day target |
+| `list_courses`, `add_race`, `update_race` | course ids, **names** and lengths (never the line); the race saved, as `list_races` gives it |
 | `simulate_plan_change` | projected load, fitness, fatigue and form, findings, and the drafted plan's name |
 | `diff_sandbox` and the draft tools' results | the same of the draft, and its findings |
 

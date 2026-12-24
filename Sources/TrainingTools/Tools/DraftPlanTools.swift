@@ -293,6 +293,8 @@ public struct DiffSandboxTool: TrainingTool {
     public struct Output: Codable, Sendable, Equatable {
         /// The new plan's name, `nil` while the draft edits the current plan.
         public var newPlanName: String?
+        /// The race the new plan builds towards, an id from `list_races`.
+        public var newPlanTargetRaceID: UUID?
         /// Whether there is anything for the athlete to approve.
         public var hasChanges: Bool
         public var added: Int
@@ -303,6 +305,10 @@ public struct DiffSandboxTool: TrainingTool {
         public var removedTruncated: Bool
         public var cyclesAdded: Int
         public var cyclesRemoved: Int
+        /// The draft's cycles that overlap the range, the first to start first, at most ``DraftSupport/maximumItems``.
+        public var cycles: [LayoutCyclesTool.Item]
+        /// Whether later cycles were left out; ask again from a later day.
+        public var cyclesTruncated: Bool
         public var workoutsCreated: Int
         /// The draft's planned workouts in the range, oldest first.
         public var planned: [Item]
@@ -313,8 +319,8 @@ public struct DiffSandboxTool: TrainingTool {
 
     public static let name = "diff_sandbox"
     public static let description = """
-        The draft against the current plan: what it adds, changes and removes, its planned workouts in a range (from today by \
-        default), and what the guardrails find. Read it before telling the athlete what the draft holds. A long list comes in \
+        The draft against the current plan: what it adds, changes and removes, its planned workouts and cycles (level, phase and \
+        load role) in a range (from today by default), and what the guardrails find. Read it before telling the athlete what the draft holds. A long list comes in \
         pages: pass nextOffset as offset.
         """
     public static let isMutating = false
@@ -340,12 +346,17 @@ public struct DiffSandboxTool: TrainingTool {
             .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         let page = ToolPage(
             found, offset: input.offset, limit: nil, default: DraftSupport.maximumItems, maximum: DraftSupport.maximumItems)
+        let cycles = await context.sandbox.cycles.filter { cycle in
+            cycle.dateRange.upperBound >= from && to.map { cycle.dateRange.lowerBound <= $0 } ?? true
+        }
         let removed = diff.plans.removed.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         return Output(
-            newPlanName: diff.newPlan?.name, hasChanges: !diff.isEmpty, added: added.count, changed: changed.count,
+            newPlanName: diff.newPlan?.name, newPlanTargetRaceID: diff.newPlan?.targetRaceID, hasChanges: !diff.isEmpty, added: added.count, changed: changed.count,
             removed: removed.prefix(DraftSupport.maximumItems).map { item($0, "removed") },
             removedTruncated: removed.count > DraftSupport.maximumItems,
             cyclesAdded: diff.cycles.added.count, cyclesRemoved: diff.cycles.removed.count,
+            cycles: Array(LayoutCyclesTool.Item.list(cycles, in: zone).prefix(DraftSupport.maximumItems)),
+            cyclesTruncated: cycles.count > DraftSupport.maximumItems,
             workoutsCreated: diff.workouts.added.count,
             planned: page.items.map { plan in
                 item(

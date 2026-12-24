@@ -155,6 +155,8 @@ struct DraftToolsTests {
         #expect(read.cycles.contains { $0.level == "micro" && $0.loadRole == "recovery" })
         let first = try await DiffSandboxTool().run(.init(to: "2025-12-31"), context: world.context)
         #expect(!first.cycles.isEmpty && first.cycles.count < read.cycles.count)
+        let reversed = try await DiffSandboxTool().run(.init(to: "2025-12-19"), context: world.context)
+        #expect(reversed.cycles.isEmpty)
 
         try await world.sandbox.commit(to: world.stores, today: today)
         let new = try #require(try await world.store.trainingPlans().first { $0.status == .active })

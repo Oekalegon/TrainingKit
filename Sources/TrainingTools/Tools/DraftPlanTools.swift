@@ -305,7 +305,7 @@ public struct DiffSandboxTool: TrainingTool {
         public var removedTruncated: Bool
         public var cyclesAdded: Int
         public var cyclesRemoved: Int
-        /// The draft's cycles that overlap the range, the first to start first, at most ``DraftSupport/maximumItems``.
+        /// The draft's cycles that overlap the range, the first to start first, at most ``DiffSandboxTool/maximumCycles``.
         public var cycles: [LayoutCyclesTool.Item]
         /// Whether later cycles were left out; ask again from a later day.
         public var cyclesTruncated: Bool
@@ -320,10 +320,14 @@ public struct DiffSandboxTool: TrainingTool {
     public static let name = "diff_sandbox"
     public static let description = """
         The draft against the current plan: what it adds, changes and removes, its planned workouts and cycles (level, phase and \
-        load role) in a range (from today by default), and what the guardrails find. Read it before telling the athlete what the draft holds. A long list comes in \
-        pages: pass nextOffset as offset.
+        load role) in a range (from today by default), and what the guardrails find. Read it before telling the athlete what the \
+        draft holds. A long list of workouts comes in pages: pass nextOffset as offset. When cyclesTruncated, ask again with a \
+        later from for the cycles after.
         """
     public static let isMutating = false
+
+    /// The most cycles listed: fewer than the workouts, so that a large draft stays under the limit on a result's size.
+    public static let maximumCycles = 50
 
     public init() {}
 
@@ -347,7 +351,8 @@ public struct DiffSandboxTool: TrainingTool {
         let page = ToolPage(
             found, offset: input.offset, limit: nil, default: DraftSupport.maximumItems, maximum: DraftSupport.maximumItems)
         let cycles = await context.sandbox.cycles.filter { cycle in
-            cycle.dateRange.upperBound >= from && to.map { cycle.dateRange.lowerBound <= $0 } ?? true
+            // A range that ends before it starts holds nothing, also not a cycle that spans both ends.
+            cycle.dateRange.upperBound >= from && to.map { $0 >= from && cycle.dateRange.lowerBound <= $0 } ?? true
         }
         let removed = diff.plans.removed.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         return Output(
@@ -355,8 +360,8 @@ public struct DiffSandboxTool: TrainingTool {
             removed: removed.prefix(DraftSupport.maximumItems).map { item($0, "removed") },
             removedTruncated: removed.count > DraftSupport.maximumItems,
             cyclesAdded: diff.cycles.added.count, cyclesRemoved: diff.cycles.removed.count,
-            cycles: Array(LayoutCyclesTool.Item.list(cycles, in: zone).prefix(DraftSupport.maximumItems)),
-            cyclesTruncated: cycles.count > DraftSupport.maximumItems,
+            cycles: Array(LayoutCyclesTool.Item.list(cycles, in: zone).prefix(Self.maximumCycles)),
+            cyclesTruncated: cycles.count > Self.maximumCycles,
             workoutsCreated: diff.workouts.added.count,
             planned: page.items.map { plan in
                 item(

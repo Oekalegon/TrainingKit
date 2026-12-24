@@ -46,6 +46,24 @@ public struct LayoutCyclesTool: TrainingTool {
         public var name: String
         public var from: String
         public var to: String
+
+        init(_ cycle: TrainingCycle, in zone: TimeZone) {
+            level = ToolNames.snake(cycle.level)
+            phase = cycle.phase.id
+            loadRole = cycle.loadRole.map { ToolNames.snake($0) }
+            name = cycle.name
+            from = ToolDay.string(cycle.dateRange.lowerBound, in: zone)
+            to = ToolDay.string(cycle.dateRange.upperBound, in: zone)
+        }
+
+        /// `cycles` as items, the first to start first.
+        static func list(_ cycles: [TrainingCycle], in zone: TimeZone) -> [Item] {
+            cycles.sorted {
+                ($0.dateRange.lowerBound, ToolNames.snake($0.level), $0.id.uuidString)
+                    < ($1.dateRange.lowerBound, ToolNames.snake($1.level), $1.id.uuidString)
+            }
+            .map { Item($0, in: zone) }
+        }
     }
 
     /// What the tool returns.
@@ -96,13 +114,7 @@ public struct LayoutCyclesTool: TrainingTool {
         // Checked again inside: a reset may have come in while the races were read.
         guard try await context.sandbox.layOut(cycles, targetRaceID: race.id, today: context.today) else { throw notNewPlan }
         return Output(
-            cycles: cycles.sorted { ($0.dateRange.lowerBound, ToolNames.snake($0.level)) < ($1.dateRange.lowerBound, ToolNames.snake($1.level)) }
-                .map {
-                    Item(
-                        level: ToolNames.snake($0.level), phase: $0.phase.id, loadRole: $0.loadRole.map { ToolNames.snake($0) },
-                        name: $0.name, from: ToolDay.string($0.dateRange.lowerBound, in: zone),
-                        to: ToolDay.string($0.dateRange.upperBound, in: zone))
-                },
+            cycles: Item.list(cycles, in: zone),
             assessment: await DraftSupport.assessment(context))
     }
 }

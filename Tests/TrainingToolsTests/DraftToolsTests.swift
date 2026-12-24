@@ -148,6 +148,16 @@ struct DraftToolsTests {
         let output = try await LayoutCyclesTool().run(input, context: world.context)
         #expect(output.cycles.contains { $0.level == "macro" } && output.cycles.contains { $0.level == "micro" })
 
+        // A later conversation has only the diff to learn the draft's cycles from (KIT-21).
+        let read = try await DiffSandboxTool().run(.init(), context: world.context)
+        #expect(read.cycles == output.cycles && !read.cyclesTruncated)
+        #expect(read.newPlanTargetRaceID == race.id)
+        #expect(read.cycles.contains { $0.level == "micro" && $0.loadRole == "recovery" })
+        let first = try await DiffSandboxTool().run(.init(to: "2025-12-31"), context: world.context)
+        #expect(!first.cycles.isEmpty && first.cycles.count < read.cycles.count)
+        let reversed = try await DiffSandboxTool().run(.init(to: "2025-12-19"), context: world.context)
+        #expect(reversed.cycles.isEmpty)
+
         try await world.sandbox.commit(to: world.stores, today: today)
         let new = try #require(try await world.store.trainingPlans().first { $0.status == .active })
         let stored = try await world.store.cycles(in: day(-60)...day(200))

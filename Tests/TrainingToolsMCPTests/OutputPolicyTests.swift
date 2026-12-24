@@ -140,6 +140,43 @@ struct OutputPolicyTests {
         }
     }
 
+    @Test("a large draft's diff, with its cycles, stays under the byte limit")
+    func largeDraft() async throws {
+        let store = InMemoryStore()
+        let athlete = AthleteProfile(
+            name: "A", sex: .male, paceModel: PaceModel(thresholdPaceSecondsPerKilometer: 240), timeZone: TimeZone(identifier: "UTC")!,
+            heartRateZoneHistory: [])
+        try await store.save(athlete)
+        let day: TimeInterval = 86_400
+        let workout = StructuredWorkout(name: String(repeating: "Long title ", count: 8), sport: .running, blocks: [])
+        try await store.upsert([workout])
+        try await store.upsert((1...150).map { PlannedActivity(workoutID: workout.id, date: Self.today.addingTimeInterval(Double($0) * day)) })
+        let race = Race(name: "Race", date: Self.today.addingTimeInterval(720 * day), priority: .primary, distanceMeters: 42_195)
+        try await store.upsert([race])
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+        let sandbox = try await PlanSandbox(
+            snapshotOf: stores, range: Self.today.addingTimeInterval(-day)...Self.today.addingTimeInterval(730 * day))
+        let server = MCPServer(registry: .trainingTools()) {
+            ToolContext(stores: stores, sandbox: sandbox, today: Self.today, athlete: athlete)
+        }
+        // A new, empty plan removes every workout of the current one; then it gets as many of its own.
+        let planned = (1...100).map { index in
+            let date = Self.today.addingTimeInterval(Double(index) * day).formatted(.iso8601.year().month().day())
+            return #"{"date":"\#(date)","workoutID":"\#(workout.id)"}"#
+        }.joined(separator: ",")
+        for (name, arguments) in [
+            ("start_draft_plan", #"{"name":"New","copyCurrent":false,"targetRaceID":"\#(race.id)"}"#),
+            ("layout_cycles", #"{"raceID":"\#(race.id)","blocks":[{"phase":"base","weeks":52},{"phase":"build","weeks":50}]}"#),
+            ("add_planned_activity", #"{"planned":[\#(planned)]}"#),
+            ("diff_sandbox", "{}"),
+        ] {
+            let result = try await call(server, name, arguments)
+            #expect(!result.isError, "\(name): \(result.text.prefix(200))")
+            if name == "diff_sandbox" { #expect(result.text.contains(#""cyclesTruncated":true"#)) }
+        }
+    }
+
     @Test("a result over the byte limit is an error that says how to narrow it")
     func byteLimit() async throws {
         let world = try await makeWorld(maximumResultBytes: 200)

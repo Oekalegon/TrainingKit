@@ -22,9 +22,48 @@ public enum ToolRacePriority: String, Codable, ToolEnumSchema {
     }
 }
 
-/// The race-day target as the race tools take and return it (KIT-26).
-///
-/// A tool takes exactly one kind: a pace, a heart rate or a perceived effort.
+/// The race-day target the race tools take (KIT-26): exactly one kind, a pace, a heart rate or a perceived effort.
+public struct ToolRaceTargetInput: Codable, Sendable, Equatable {
+    /// The goal pace in seconds per kilometer.
+    public var paceSecondsPerKm: Double?
+    /// The lower end of the heart-rate range, in beats per minute. Alone it is the single value aimed at.
+    public var heartRateLowBPM: Double?
+    /// The upper end of the heart-rate range.
+    public var heartRateHighBPM: Double?
+    /// Perceived effort, 1 to 10.
+    public var effort: Int?
+
+    public init(paceSecondsPerKm: Double? = nil, heartRateLowBPM: Double? = nil, heartRateHighBPM: Double? = nil, effort: Int? = nil) {
+        self.paceSecondsPerKm = paceSecondsPerKm
+        self.heartRateLowBPM = heartRateLowBPM
+        self.heartRateHighBPM = heartRateHighBPM
+        self.effort = effort
+    }
+
+    /// The kit's target, checked for sense.
+    func target() throws -> SpecificPhaseTarget {
+        let hasHeartRate = heartRateLowBPM != nil || heartRateHighBPM != nil
+        guard [paceSecondsPerKm != nil, hasHeartRate, effort != nil].filter({ $0 }).count == 1 else {
+            throw RaceRefused("A target takes one of paceSecondsPerKm, heartRateLowBPM (with heartRateHighBPM for a range) or effort.")
+        }
+        if let pace = paceSecondsPerKm {
+            guard pace.isFinite, (60...3_600).contains(pace) else {
+                throw RaceRefused("paceSecondsPerKm is in seconds per kilometer, 60 to 3600.")
+            }
+            return .pace(secondsPerKilometer: pace)
+        }
+        if let effort {
+            guard SpecificPhaseTarget.perceivedEffortRange.contains(effort) else { throw RaceRefused("effort is 1 to 10.") }
+            return .perceivedEffort(effort)
+        }
+        guard let low = heartRateLowBPM, (30...250).contains(low), (low...250).contains(heartRateHighBPM ?? low) else {
+            throw RaceRefused("A heart rate needs heartRateLowBPM, 30 to 250, and a heartRateHighBPM no lower than it.")
+        }
+        return .heartRate(beatsPerMinute: low...(heartRateHighBPM ?? low))
+    }
+}
+
+/// A race's target as tools show it (KIT-26): the fields of ``ToolRaceTargetInput``, or a pace still to be predicted.
 public struct ToolRaceTarget: Codable, Sendable, Equatable {
     /// The goal pace in seconds per kilometer.
     public var paceSecondsPerKm: Double?
@@ -34,7 +73,7 @@ public struct ToolRaceTarget: Codable, Sendable, Equatable {
     public var heartRateHighBPM: Double?
     /// Perceived effort, 1 to 10.
     public var effort: Int?
-    /// Only in results: the athlete wants a pace worked out from fitness. The tools can't set it.
+    /// The athlete wants a pace worked out from fitness. The tools can't set it.
     public var predictedFromFitness: Bool?
 
     public init(
@@ -59,32 +98,12 @@ public struct ToolRaceTarget: Codable, Sendable, Equatable {
         case .predictedFromFitness: predictedFromFitness = true
         }
     }
-
-    /// The kit's target, checked for sense.
-    func target() throws -> SpecificPhaseTarget {
-        let hasHeartRate = heartRateLowBPM != nil || heartRateHighBPM != nil
-        guard [paceSecondsPerKm != nil, hasHeartRate, effort != nil].filter({ $0 }).count == 1, predictedFromFitness != true else {
-            throw RaceRefused("A target takes one of paceSecondsPerKm, heartRateLowBPM (with heartRateHighBPM for a range) or effort.")
-        }
-        if let pace = paceSecondsPerKm {
-            guard pace.isFinite, (60...3_600).contains(pace) else {
-                throw RaceRefused("paceSecondsPerKm is in seconds per kilometer, 60 to 3600.")
-            }
-            return .pace(secondsPerKilometer: pace)
-        }
-        if let effort {
-            guard SpecificPhaseTarget.perceivedEffortRange.contains(effort) else { throw RaceRefused("effort is 1 to 10.") }
-            return .perceivedEffort(effort)
-        }
-        guard let low = heartRateLowBPM, (30...250).contains(low), (low...250).contains(heartRateHighBPM ?? low) else {
-            throw RaceRefused("A heart rate needs heartRateLowBPM, 30 to 250, and a heartRateHighBPM no lower than it.")
-        }
-        return .heartRate(beatsPerMinute: low...(heartRateHighBPM ?? low))
-    }
 }
 
 /// What the race tools share: how a race is shown, and what they accept.
 enum RaceSupport {
+    /// Race writes run one at a time: each reads the store before it saves, and there is no delete tool to undo a twin.
+    static let writes = SerialWrites()
     /// The most meters a race can be.
     static let maximumDistanceMeters = 1_000_000.0
     /// How many days ahead a race can be set.
@@ -124,6 +143,24 @@ enum RaceSupport {
         return meters
     }
 
+    static func load(_ load: Double) throws -> Double {
+        guard load.isFinite, load >= 0, load <= 10_000 else {
+            throw RaceRefused("expectedLoadOverride must be a TRIMP load between 0 and 10000.")
+        }
+        return load
+    }
+
+    /// Refuses `race` when another race on its day has its name, ignoring case and surrounding spaces.
+    static func refuseTwin(of race: Race, _ context: ToolContext) async throws {
+        let zone = context.athlete.timeZone
+        let day = ToolDay.string(race.date, in: zone)
+        let sameDay = try await context.stores.raceStore.races(in: ToolDay.range(from: day, to: day, in: zone))
+        func plain(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let twin = sameDay.first(where: { $0.id != race.id && plain($0.name).localizedCaseInsensitiveCompare(plain(race.name)) == .orderedSame }) {
+            throw RaceRefused("'\(twin.name)' is already on \(day), with id \(twin.id.uuidString). Use update_race on it.")
+        }
+    }
+
     static func course(_ id: UUID, _ context: ToolContext) async throws -> UUID {
         guard let store = context.stores.courseStore, try await store.course(id: id) != nil else {
             throw RaceRefused("There is no course \(id.uuidString). Use list_courses.")
@@ -134,8 +171,25 @@ enum RaceSupport {
     /// Saves `race` to the store, and gives it to the draft so that its findings count it.
     static func save(_ race: Race, _ context: ToolContext) async throws -> ListRacesTool.Item {
         try race.validate()
+        // Read first: once the race is saved, the call must not fail.
+        let names = try await courseNames(context)
         try await context.stores.raceStore.upsert([race])
         await context.sandbox.noteRace(race)
-        return item(race, courseNames: try await courseNames(context), in: context.athlete.timeZone)
+        return item(race, courseNames: names, in: context.athlete.timeZone)
+    }
+}
+
+/// Runs pieces of work one after another, also across their suspensions, which an actor alone doesn't.
+actor SerialWrites {
+    private var last: Task<Void, Never>?
+
+    func run<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) async throws -> Value {
+        let previous = last
+        let task = Task {
+            await previous?.value
+            return try await work()
+        }
+        last = Task { _ = await task.result }
+        return try await task.value
     }
 }

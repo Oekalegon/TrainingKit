@@ -1339,7 +1339,7 @@ No cycle-based guardrail remains. The build-progression rule (mean daily load of
 
 ## 11. LLM tool layer (`TrainingTools`, MVP 3)
 
-Everything above is exposed to a language model as a set of typed tools, so the MVP 3 "coach" — or an ad-hoc chat in the app — can read the athlete's data, run what-if simulations, and propose plan changes. This is a separate MVP from the plan generator (MVP 2): the generator ships first as a fully deterministic, heuristic-driven loop with no model dependency, and the coach layer is an optional, later addition on top of it. The design principle: **the LLM never computes fitness numbers, it calls tools that do**, and every write goes through a sandbox that the user commits explicitly.
+Everything above is exposed to a language model as a set of typed tools, so the MVP 3 "coach" — or an ad-hoc chat in the app — can read the athlete's data, run what-if simulations, and propose plan changes. This is a separate MVP from the plan generator (MVP 2): the generator ships first as a fully deterministic, heuristic-driven loop with no model dependency, and the coach layer is an optional, later addition on top of it. The design principle: **the LLM never computes fitness numbers, it calls tools that do**, and every plan change goes through a sandbox that the user commits explicitly. Races are the one exception: `add_race` and `update_race` save at once (KIT-26, [`training-mcp-server.md`](training-mcp-server.md) §5).
 
 ### 11.1 Provider-neutral core
 
@@ -1355,7 +1355,7 @@ protocol TrainingTool: Sendable {
 
 struct ToolContext: Sendable {
     let stores: StoreSet                        // Activity/Plan/Workout/Cycle/Athlete
-    let sandbox: PlanSandbox                    // mutations land here, not in the stores
+    let sandbox: PlanSandbox                    // plan mutations land here, not in the stores
     let today: Date
     let athlete: AthleteProfile
 }
@@ -1394,6 +1394,8 @@ Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`train
 | `layout_cycles(raceID, blocks, pattern)` | Runs `CycleLayoutBuilder` into a new plan's draft |
 | `diff_sandbox` | The draft against the current plan, with its findings (read-only) |
 | `simulate_plan_change` (KIT-21) | Load, CTL, ATL, TSB and findings of the draft, with proposed workouts, against the approved plan; changes nothing |
+
+Saved at once, not drafted (`registerRaceWriteTools()`, KIT-26): `add_race` and `update_race`, with no delete.
 
 `commit_sandbox` is deliberately **not** a tool. The app shows the diff and the user commits; the model can only propose.
 

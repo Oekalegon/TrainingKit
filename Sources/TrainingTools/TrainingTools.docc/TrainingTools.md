@@ -4,7 +4,7 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 
 ## Overview
 
-`TrainingTools` depends on `TrainingCore` and is available on all supported platforms. It defines a provider-neutral tool registry and JSON schemas, plus the `PlanSandbox` mutation seam that lets an LLM coach propose plan changes without touching the committed stores directly. `TrainingToolsAnthropic` and `TrainingToolsFoundationModels` adapt this registry to specific model providers.
+`TrainingTools` depends on `TrainingCore` and is available on all supported platforms. It defines a provider-neutral tool registry and JSON schemas, plus the `PlanSandbox` mutation seam that lets an LLM coach propose plan changes without touching the committed stores directly. The race tools are the exception: they save at once (KIT-26). `TrainingToolsAnthropic` and `TrainingToolsFoundationModels` adapt this registry to specific model providers.
 
 ## Topics
 
@@ -56,6 +56,7 @@ These save to the stores at once, without a draft.
 - ``UpdateRaceTool``
 - ``RaceToolOutput``
 - ``ToolRacePriority``
+- ``ToolRaceTargetInput``
 - ``ToolRaceTarget``
 
 ### Trying a change (KIT-21)

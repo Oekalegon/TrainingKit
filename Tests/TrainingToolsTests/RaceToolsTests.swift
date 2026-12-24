@@ -55,6 +55,56 @@ struct RaceToolsTests {
         await #expect(throws: RaceRefused.self) { try await AddRaceTool().run(input, context: world.context) }
     }
 
+    @Test("the same add running many times at once saves one race")
+    func concurrentAdds() async throws {
+        let world = try await makeWorld()
+        let input = AddRaceTool.Input(name: "Ten", date: "2026-03-01", priority: .tertiary, distanceMeters: 10_000)
+        let added = await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<20 {
+                group.addTask { (try? await AddRaceTool().run(input, context: world.context)) != nil }
+            }
+            return await group.reduce(into: 0) { $0 += $1 ? 1 : 0 }
+        }
+        let listed = try await ListRacesTool().run(.init(from: "2026-03-01", to: "2026-03-01"), context: world.context)
+        #expect(added == 1 && listed.races.count == 1)
+    }
+
+    @Test("an update can't turn a race into a twin of another, nor can a stray space hide one")
+    func twins() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert([
+            Race(name: "Ten ", date: try ToolDay.start(of: "2026-03-01", in: world.context.athlete.timeZone), priority: .tertiary,
+                distanceMeters: 10_000)
+        ])
+        await #expect(throws: RaceRefused.self) {
+            try await AddRaceTool().run(
+                .init(name: "ten", date: "2026-03-01", priority: .tertiary, distanceMeters: 10_000), context: world.context)
+        }
+        let other = try await AddRaceTool().run(
+            .init(name: "Ten", date: "2026-03-02", priority: .tertiary, distanceMeters: 10_000), context: world.context
+        ).race.id
+        await #expect(throws: RaceRefused.self) {
+            try await UpdateRaceTool().run(.init(id: other, date: "2026-03-01"), context: world.context)
+        }
+        #expect(try await stored(world, other).date == ToolDay.start(of: "2026-03-02", in: world.context.athlete.timeZone))
+    }
+
+    @Test("a saved race counts in the draft made before it, without changing the draft")
+    func draftSeesRace() async throws {
+        let world = try await makeWorld()
+        func load() async throws -> Double {
+            let result = try await world.context.sandbox.compare(
+                engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: today, through: today.addingTimeInterval(120 * 86_400))
+            return result.proposed.metrics.reduce(0) { $0 + $1.load }
+        }
+        let before = try await load()
+        _ = try await AddRaceTool().run(
+            .init(name: "Ten", date: "2026-03-01", priority: .primary, distanceMeters: 10_000, expectedLoadOverride: 500),
+            context: world.context)
+        #expect(try await load() == before + 500)
+        #expect(await world.context.sandbox.revision == 0)
+    }
+
     @Test("bad input is refused and nothing is saved")
     func refusals() async throws {
         let world = try await makeWorld()
@@ -67,6 +117,7 @@ struct RaceToolsTests {
             .init(name: "A", date: "2026-03-01", priority: .primary, distanceMeters: 10_000, target: .init(paceSecondsPerKm: 240, effort: 5)),
             .init(name: "A", date: "2026-03-01", priority: .primary, distanceMeters: 10_000, target: .init(heartRateHighBPM: 160)),
             .init(name: "A", date: "2026-03-01", priority: .primary, distanceMeters: 10_000, expectedLoadOverride: -1),
+            .init(name: "A", date: "2026-03-01", priority: .primary, distanceMeters: 10_000, expectedLoadOverride: 20_000),
         ]
         for input in inputs {
             await #expect(throws: (any Error).self) { try await AddRaceTool().run(input, context: world.context) }

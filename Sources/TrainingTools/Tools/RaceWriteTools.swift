@@ -18,13 +18,13 @@ public struct AddRaceTool: TrainingTool {
         public var distanceMeters: Double
         /// An id from `list_courses`.
         public var courseID: UUID?
-        public var target: ToolRaceTarget?
+        public var target: ToolRaceTargetInput?
         /// The load the race adds on its day, in TRIMP units; estimated when left out.
         public var expectedLoadOverride: Double?
 
         public init(
             name: String, date: String, priority: ToolRacePriority, distanceMeters: Double, courseID: UUID? = nil,
-            target: ToolRaceTarget? = nil, expectedLoadOverride: Double? = nil
+            target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil
         ) {
             self.name = name
             self.date = date
@@ -37,7 +37,7 @@ public struct AddRaceTool: TrainingTool {
 
         public static let example = Input(
             name: "City Marathon", date: "2027-04-11", priority: .primary, distanceMeters: 42_195, courseID: UUID(),
-            target: ToolRaceTarget(paceSecondsPerKm: 270, heartRateLowBPM: 150, heartRateHighBPM: 160, effort: 8, predictedFromFitness: false),
+            target: ToolRaceTargetInput(paceSecondsPerKm: 270, heartRateLowBPM: 150, heartRateHighBPM: 160, effort: 8),
             expectedLoadOverride: 300)
     }
 
@@ -58,22 +58,19 @@ public struct AddRaceTool: TrainingTool {
         let name = try DraftSupport.checkName(input.name)
         let date = try RaceSupport.day(input.date, context)
         let distance = try RaceSupport.distance(input.distanceMeters)
-        try DraftSupport.checkLoad(input.expectedLoadOverride)
+        let load = try input.expectedLoadOverride.map(RaceSupport.load)
         let target = try input.target?.target()
         var courseID: UUID?
         if let id = input.courseID { courseID = try await RaceSupport.course(id, context) }
 
-        // There is no delete tool, so a repeated call must not leave a second copy.
-        let zone = context.athlete.timeZone
-        let sameDay = try await context.stores.raceStore.races(in: ToolDay.range(from: input.date, to: input.date, in: zone))
-        if let existing = sameDay.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
-            throw RaceRefused("'\(existing.name)' is already on \(input.date), with id \(existing.id.uuidString). Use update_race.")
-        }
-
         let race = Race(
             name: name, date: date, priority: input.priority.priority, distanceMeters: distance, specificPhaseTarget: target,
-            expectedLoadOverride: input.expectedLoadOverride, courseID: courseID)
-        return Output(race: try await RaceSupport.save(race, context))
+            expectedLoadOverride: load, courseID: courseID)
+        // There is no delete tool, so a repeated call must not leave a second copy.
+        return try await RaceSupport.writes.run {
+            try await RaceSupport.refuseTwin(of: race, context)
+            return Output(race: try await RaceSupport.save(race, context))
+        }
     }
 }
 
@@ -95,14 +92,14 @@ public struct UpdateRaceTool: TrainingTool {
         public var priority: ToolRacePriority?
         public var distanceMeters: Double?
         public var courseID: UUID?
-        public var target: ToolRaceTarget?
+        public var target: ToolRaceTargetInput?
         public var expectedLoadOverride: Double?
         /// What to remove from the race.
         public var clear: [Field]?
 
         public init(
             id: UUID, name: String? = nil, date: String? = nil, priority: ToolRacePriority? = nil, distanceMeters: Double? = nil,
-            courseID: UUID? = nil, target: ToolRaceTarget? = nil, expectedLoadOverride: Double? = nil, clear: [Field]? = nil
+            courseID: UUID? = nil, target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil, clear: [Field]? = nil
         ) {
             self.id = id
             self.name = name
@@ -140,6 +137,10 @@ public struct UpdateRaceTool: TrainingTool {
         guard !cleared.isEmpty || input.name != nil || input.date != nil || input.priority != nil || input.distanceMeters != nil
             || input.courseID != nil || input.target != nil || input.expectedLoadOverride != nil
         else { throw RaceRefused("Give at least one field to change or clear.") }
+        return try await RaceSupport.writes.run { try await Self.apply(input, clearing: cleared, context) }
+    }
+
+    private static func apply(_ input: Input, clearing cleared: Set<Field>, _ context: ToolContext) async throws -> Output {
         guard var race = try await context.stores.raceStore.race(id: input.id) else {
             throw RaceRefused("There is no race \(input.id.uuidString). Use list_races.")
         }
@@ -150,13 +151,12 @@ public struct UpdateRaceTool: TrainingTool {
         if let meters = input.distanceMeters { race.distanceMeters = try RaceSupport.distance(meters) }
         if let id = input.courseID { race.courseID = try await RaceSupport.course(id, context) }
         if let target = input.target { race.specificPhaseTarget = try target.target() }
-        if let load = input.expectedLoadOverride {
-            try DraftSupport.checkLoad(load)
-            race.expectedLoadOverride = load
-        }
+        if let load = input.expectedLoadOverride { race.expectedLoadOverride = try RaceSupport.load(load) }
         if cleared.contains(.course) { race.courseID = nil }
         if cleared.contains(.target) { race.specificPhaseTarget = nil }
         if cleared.contains(.expectedLoadOverride) { race.expectedLoadOverride = nil }
+        // Only when it moves or is renamed: a pair that already exists can still be changed.
+        if input.name != nil || input.date != nil { try await RaceSupport.refuseTwin(of: race, context) }
         return Output(race: try await RaceSupport.save(race, context))
     }
 }

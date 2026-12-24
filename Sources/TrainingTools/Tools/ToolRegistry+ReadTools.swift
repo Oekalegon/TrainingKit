@@ -22,7 +22,7 @@ extension ToolRegistry {
         return registry
     }
 
-    /// The read tools and the tools that draft a plan in the ``PlanSandbox`` (KIT-20).
+    /// The read tools, the tools that draft a plan in the ``PlanSandbox`` (KIT-20) and the what-if on it (KIT-21).
     ///
     /// None writes to the stores: the app commits the draft once the athlete approves it, which is no tool.
     public static func trainingTools() -> ToolRegistry {
@@ -35,6 +35,7 @@ extension ToolRegistry {
         registry.register(RemovePlannedActivityTool())
         registry.register(LayoutCyclesTool())
         registry.register(DiffSandboxTool())
+        registry.register(SimulatePlanChangeTool())
         return registry
     }
 }

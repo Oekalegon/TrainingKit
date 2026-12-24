@@ -367,7 +367,7 @@ struct DraftToolsTests {
                 "start_draft_plan", "reset_draft", "create_workout", "add_planned_activity", "move_planned_activity",
                 "remove_planned_activity", "layout_cycles",
             ])
-        #expect(schemas.count == ToolRegistry.trainingReadTools().schemas().count + 8)
+        #expect(schemas.count == ToolRegistry.trainingReadTools().schemas().count + 9)
         #expect(!schemas.contains { $0.name.contains("commit") || $0.name.contains("approve") })
     }
 }

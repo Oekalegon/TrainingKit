@@ -13,3 +13,18 @@ public struct SimulationResult: Sendable, Equatable {
         self.evaluation = evaluation
     }
 }
+
+/// The approved plan and a variant of the draft, simulated from the same data by
+/// ``PlanSandbox/compare(engine:evaluator:today:guardrails:through:applying:)``.
+public struct PlanComparison: Sendable, Equatable {
+    /// The approved plan, as the sandbox was snapshotted from it.
+    public let approved: SimulationResult
+    /// The draft with the tried change on top.
+    public let proposed: SimulationResult
+
+    /// Creates a comparison.
+    public init(approved: SimulationResult, proposed: SimulationResult) {
+        self.approved = approved
+        self.proposed = proposed
+    }
+}

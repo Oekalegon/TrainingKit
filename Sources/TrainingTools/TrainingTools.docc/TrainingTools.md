@@ -45,3 +45,8 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``RemovePlannedActivityTool``
 - ``LayoutCyclesTool``
 - ``DiffSandboxTool``
+
+### Trying a change (KIT-21)
+
+- ``SimulatePlanChangeTool``
+- ``PlanComparison``

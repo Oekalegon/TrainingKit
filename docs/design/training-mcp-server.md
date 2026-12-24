@@ -175,8 +175,9 @@ no change.
 **Workout steps (KIT-29):** `get_workout` takes `workoutIDs`, `plannedIDs` or both, at most 30 together, and returns each
 workout once however often it is planned: its blocks and repetitions, each step's kind, duration or distance (neither is an open
 step), target and companion target (fields named as `create_workout` takes them), the sums of the timed and of the distance steps,
-and the template's parameter values (durations in seconds, as stored). A zone target also carries the heart rates it stands for
-with the zones in use today, computed by `StepTargetResolver`, also for a session planned on another day. By default planned
+and the template's parameter values (durations in seconds, as stored). A zone target also carries the heart rates it stands for,
+computed by `StepTargetResolver` with the zones in force on the planned day (today for `workoutIDs`). Where those differ from
+today's, the workout is returned again, and it and its planned workouts carry the same `zonesOn` day. By default planned
 workouts are the approved ones, as `list_planned_activities` lists them, plus those only the draft has; `draft: true` reads them
 as `diff_sandbox` does. Workouts made for the draft are readable either way and marked `inDraft`. Unknown ids come back in
 `missing`. It is a tool of its own, not an option on the lists, so that a page of a list stays small.

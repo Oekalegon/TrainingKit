@@ -158,6 +158,59 @@ struct GetWorkoutToolTests {
         #expect(try await read(world, .init(plannedIDs: [world.next.id], draft: true)).missing == [world.next.id])
     }
 
+    @Test("zone targets use the zones of the planned day, and say so where they differ from today's")
+    func zonesByDate() async throws {
+        let world = try await makeWorld()
+        var athlete = AthleteProfile.fixture()
+        athlete.heartRateZoneHistory.append(
+            HeartRateZoneSettings(
+                effectiveDate: day(10), restingHeartRateBPM: 50, maxHeartRateBPM: 200, lactateThresholdHeartRateBPM: nil,
+                zoneMethod: .karvonen))
+        let context = ToolContext(stores: world.context.stores, sandbox: world.context.sandbox, today: today, athlete: athlete)
+        let later = [PlannedActivity(workoutID: world.intervals.id, date: day(12)), PlannedActivity(workoutID: world.intervals.id, date: day(14))]
+        try await world.store.upsert(later)
+        let output = try await GetWorkoutTool().run(
+            .init(workoutIDs: [world.intervals.id], plannedIDs: [world.next.id] + later.map(\.id)), context: context)
+        #expect(output.planned.map(\.zonesOn) == [nil, "2026-01-01", "2026-01-01"])
+        #expect(output.workouts.map(\.zonesOn) == [nil, "2026-01-01"])
+        #expect(output.workouts.map { $0.blocks[0].steps[0].target?.heartRateMinBPM } == [120, 125])
+    }
+
+    @Test("an athlete without zones gets the zone and no heart rates")
+    func noZones() async throws {
+        let world = try await makeWorld()
+        var athlete = AthleteProfile.fixture()
+        athlete.heartRateZoneHistory = []
+        let context = ToolContext(stores: world.context.stores, sandbox: world.context.sandbox, today: today, athlete: athlete)
+        let output = try await GetWorkoutTool().run(.init(plannedIDs: [world.next.id]), context: context)
+        let warmup = try #require(output.workouts.first?.blocks[0].steps[0].target)
+        #expect(warmup == .init(heartRateZone: 1))
+    }
+
+    @Test("parameters of the athlete's own template are named from the template store")
+    func ownTemplate() async throws {
+        let world = try await makeWorld()
+        let template = WorkoutTemplate(
+            name: "Own", sport: .running,
+            parameters: [WorkoutTemplateParameter(key: "reps", name: "Repeats", unit: .count, defaultValue: 4)],
+            blocks: [TemplateBlock(steps: [TemplateStep(kind: .work, goal: .time(.fixed(60)))], repetitions: .parameter("reps"))])
+        try await world.store.upsert([template])
+        let workout = try template.instantiate()
+        try await world.store.upsert([workout])
+        let output = try await read(world, .init(workoutIDs: [workout.id]))
+        #expect(output.workouts.first?.parameters == [.init(key: "reps", name: "Repeats", unit: "count", value: 4)])
+        #expect(output.workouts.first?.blocks.map(\.repetitions) == [4])
+    }
+
+    @Test("the draft's view still reads an approved planned workout from outside its snapshot")
+    func outsideSnapshot() async throws {
+        let world = try await makeWorld()
+        let old = PlannedActivity(workoutID: world.intervals.id, date: day(-200))
+        try await world.store.upsert([old])
+        let output = try await read(world, .init(plannedIDs: [old.id], draft: true))
+        #expect(output.planned.map(\.inDraft) == [nil] && output.missing.isEmpty)
+    }
+
     @Test("a call takes 1 to 30 ids")
     func limits() async throws {
         let world = try await makeWorld()

@@ -34,7 +34,7 @@ public struct GetWorkoutTool: TrainingTool {
         /// A stretch of the zones as positions: `n.0` is the bottom of zone `n` and `n + 1` its top.
         public var heartRateZoneFrom: Double?
         public var heartRateZoneTo: Double?
-        /// The heart rates of the target: given as such, or what the zones in use today make of the zone.
+        /// The heart rates of the target: given as such, or what the zones make of the zone (see ``Workout/zonesOn``).
         public var heartRateMinBPM: Double?
         public var heartRateMaxBPM: Double?
         /// The pace range in seconds per kilometre, the faster (smaller) end.
@@ -84,6 +84,9 @@ public struct GetWorkoutTool: TrainingTool {
         public var sessionType: String?
         /// `true` for a workout the draft made that is not in the library.
         public var inDraft: Bool?
+        /// Set when the heart rates are not those of today's zones: the first planned day asked for that has these.
+        /// The planned workouts that go with this entry carry the same value.
+        public var zonesOn: String?
         /// The sum of the steps that have a duration, repetitions counted; `nil` when none has.
         public var totalTimedSeconds: Double?
         /// The sum of the steps that have a distance, repetitions counted; `nil` when none has.
@@ -101,6 +104,8 @@ public struct GetWorkoutTool: TrainingTool {
         public var workoutID: UUID
         /// `true` when this is the draft's version.
         public var inDraft: Bool?
+        /// Set with ``Workout/zonesOn``, when the zones on this day give other heart rates than today's.
+        public var zonesOn: String?
     }
 
     /// What the tool returns.
@@ -115,7 +120,8 @@ public struct GetWorkoutTool: TrainingTool {
     public static let description = """
         The steps of workouts: blocks with repetitions, each step's kind, duration or distance (neither means open) and target, \
         and the template parameter values. Give workoutIDs, plannedIDs or both, at most 30 ids in one call; a workout used \
-        several times is returned once. Heart rates of zone targets are those of the zones in use today. Pass draft true to read \
+        several times is returned once. Heart rates of zone targets are those of the zones on the planned day (today for workoutIDs); where they differ from \
+        today's, the planned workout and its entry in workouts carry the same zonesOn. Pass draft true to read \
         planned workouts as the draft has them.
         """
     public static let isMutating = false
@@ -134,26 +140,25 @@ public struct GetWorkoutTool: TrainingTool {
         let draft = input.draft ?? false
         let zone = context.athlete.timeZone
         var missing: [UUID] = []
-        var planned: [Planned] = []
-        var wanted = workoutIDs
+        var found: [(plan: PlannedActivity, fromDraft: Bool)] = []
 
-        let draftPlans = draft ? await context.sandbox.plans : await context.sandbox.diff().plans.added
+        let diff = await context.sandbox.diff()
+        let draftPlans = draft ? await context.sandbox.plans : diff.plans.added
         let draftByID = Dictionary(draftPlans.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let removed = Set(diff.plans.removed.map(\.id))
         for id in plannedIDs.unique() {
-            var found: PlannedActivity?
-            var fromDraft = false
-            if !draft { found = try await approved(id, context) }
-            if found == nil {
-                found = draftByID[id]
-                fromDraft = found != nil
-            }
-            guard let found else {
+            if draft, let plan = draftByID[id] {
+                found.append((plan, true))
+            } else if draft, removed.contains(id) {
                 missing.append(id)
-                continue
+            } else if let plan = try await approved(id, context) {
+                // In the draft's view this is one the draft leaves alone but did not snapshot, for example an old one.
+                found.append((plan, false))
+            } else if let plan = draftByID[id] {
+                found.append((plan, true))
+            } else {
+                missing.append(id)
             }
-            planned.append(Planned(
-                id: id, date: ToolDay.string(found.date, in: zone), workoutID: found.workoutID, inDraft: fromDraft ? true : nil))
-            wanted.append(found.workoutID)
         }
 
         let made = await context.sandbox.draftMadeWorkouts
@@ -163,18 +168,31 @@ public struct GetWorkoutTool: TrainingTool {
         var templates = BuiltInWorkoutTemplates.all
         templates += try await context.stores.templateStore?.templates() ?? []
 
+        var library: [UUID: StructuredWorkout] = [:]
+        for id in (workoutIDs + found.map(\.plan.workoutID)).unique() {
+            var workout = draft ? draftedByID[id] : nil
+            if workout == nil { workout = try await context.stores.workoutStore.workout(id: id) }
+            if workout == nil { workout = draftedByID[id] }
+            if let workout { library[id] = workout } else { missing.append(id) }
+        }
+
         var workouts: [Workout] = []
-        for id in wanted.unique() {
-            var found = draft ? draftedByID[id] : nil
-            if found == nil { found = try await context.stores.workoutStore.workout(id: id) }
-            if found == nil { found = draftedByID[id] }
-            guard let found else {
-                missing.append(id)
-                continue
-            }
-            var item = Self.workout(found, templates: templates, context: context)
+        // Adds the workout as its zone targets read on `date`, once for each different outcome.
+        func add(_ id: UUID, on date: Date) -> String? {
+            guard let source = library[id] else { return nil }
+            var item = Self.workout(source, on: date, templates: templates, athlete: context.athlete)
             item.inDraft = madeIDs.contains(id) ? true : nil
+            if let same = workouts.first(where: { $0.id == id && $0.blocks == item.blocks }) { return same.zonesOn }
+            let today = Self.workout(source, on: context.today, templates: templates, athlete: context.athlete)
+            if item.blocks != today.blocks { item.zonesOn = ToolDay.string(date, in: zone) }
             workouts.append(item)
+            return item.zonesOn
+        }
+        for id in workoutIDs { _ = add(id, on: context.today) }
+        let planned = found.map { plan, fromDraft in
+            Planned(
+                id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID,
+                inDraft: fromDraft ? true : nil, zonesOn: add(plan.workoutID, on: plan.date))
         }
         return Output(planned: planned, workouts: workouts, missing: missing)
     }
@@ -185,9 +203,11 @@ public struct GetWorkoutTool: TrainingTool {
         return try await context.stores.activePlannedActivities(in: plan.date...plan.date).first { $0.id == id }
     }
 
-    private static func workout(_ workout: StructuredWorkout, templates: [WorkoutTemplate], context: ToolContext) -> Workout {
+    private static func workout(
+        _ workout: StructuredWorkout, on date: Date, templates: [WorkoutTemplate], athlete: AthleteProfile
+    ) -> Workout {
         // Zone targets become heart rates the same way as when a workout is sent to the watch.
-        let resolved = StepTargetResolver.resolveBPM(workout, on: context.today, athlete: context.athlete).workout
+        let resolved = StepTargetResolver.resolveBPM(workout, on: date, athlete: athlete).workout
         let blocks = zip(workout.blocks, resolved.blocks).map { block, converted in
             Block(
                 repetitions: block.repetitions,
@@ -229,7 +249,9 @@ public struct GetWorkoutTool: TrainingTool {
             }
         }
         let known = Set(result.map(\.key))
-        result += values.keys.filter { !known.contains($0) }.sorted().map { Parameter(key: $0, value: rounded(values[$0]!)) }
+        result += values.filter { !known.contains($0.key) }
+            .sorted { $0.key < $1.key }
+            .map { Parameter(key: $0.key, value: rounded($0.value)) }
         return result
     }
 

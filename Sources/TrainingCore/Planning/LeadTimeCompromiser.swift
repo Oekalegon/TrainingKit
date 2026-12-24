@@ -3,17 +3,24 @@ import Foundation
 /// Fits a paradigm's full macro into a lead time that is shorter than it, and reports what was
 /// given up (MVP5-115).
 ///
-/// The macro is the full-length ``MacroTemplate`` the caller built for the paradigm. When it is
-/// longer than the lead time, the steps below run in order, each only while the macro is still too
-/// long:
+/// The macro is the full-length ``MacroTemplate`` the caller built for the paradigm. The steps below
+/// run in order, each (except the base floor in step 2) only while the macro is longer than the
+/// lead time:
 /// 1. The conditioning phase (``CyclePhase/conditioning``) is dropped. It is in the plan only if
 ///    ``PlanPreferences/includeConditioning`` is `true`, so dropping it reports an overridden
 ///    preference.
-/// 2. The structural phase (``CyclePhase/structural``) is dropped.
+/// 2. The middle phase, structural (``CyclePhase/structural``) or build (``CyclePhase/build``), is
+///    dropped. For a paradigm with a base phase it is also dropped when the base phase would
+///    otherwise be shorter than ``minimumBaseDays``, even if the macro fits; the micros this frees
+///    beyond the lead-time cut go to the base phase.
 /// 3. The paradigm's ``TrainingParadigm/shortenablePhase`` (`.specific` for triphasic, `.peak` for
 ///    polarized) is shortened, the earliest such block first, down to ``minimumShortenedMicros``.
 /// 4. The oldest remaining blocks are trimmed, as ``CycleLayoutBuilder`` would, but the taper and
 ///    the shortenable phase stay.
+///
+/// Last, a phase left with a single micro that is followed by another phase than the taper is
+/// merged into that phase: a one-micro phase is a build micro with no recovery, so it would add to
+/// the next phase's run of build micros.
 ///
 /// The taper (the `.taper` and `.race` phases) is never shortened. When the taper and the shortest
 /// allowed shortenable phase do not fit, ``adjust(_:paradigm:leadTimeDays:microLengthDays:preferences:)``
@@ -25,12 +32,19 @@ public struct LeadTimeCompromiser: Sendable, Hashable {
     /// length, if that is shorter). Never negative.
     public var minimumShortenedMicros: Int
 
+    /// The shortest base phase, in days, that still leaves room for a structural or build phase; six weeks
+    /// by default, counted in whole micros (rounded). Never negative; 0 turns the rule off.
+    public var minimumBaseDays: Int
+
     /// Creates a compromiser.
     ///
     /// - Parameter minimumShortenedMicros: The fewest micros the shortenable phase is cut to;
     ///   defaults to 1. A negative value is raised to 0.
-    public init(minimumShortenedMicros: Int = 1) {
+    /// - Parameter minimumBaseDays: The shortest base phase that keeps the middle phase;
+    ///   defaults to 42. A negative value is raised to 0.
+    public init(minimumShortenedMicros: Int = 1, minimumBaseDays: Int = 42) {
         self.minimumShortenedMicros = max(minimumShortenedMicros, 0)
+        self.minimumBaseDays = max(minimumBaseDays, 0)
     }
 
     /// Fits `macro` into the lead time.
@@ -76,10 +90,33 @@ public struct LeadTimeCompromiser: Sendable, Hashable {
         func total() -> Int { blocks.reduce(0) { $0 + $1.microCount } }
         func reason() -> LeadTimeCompromise.Reason { .leadTimeTooShort(availableMicros: available, neededMicros: total()) }
 
-        for phase in [CyclePhase.conditioning, .structural] where total() > available && phase != shortenable {
-            guard blocks.contains(where: { $0.phase == phase }) else { continue }
-            compromises.append(LeadTimeCompromise(action: .phaseDropped(phase), reason: reason()))
+        func drop(_ phase: CyclePhase, reason: LeadTimeCompromise.Reason) {
+            compromises.append(LeadTimeCompromise(action: .phaseDropped(phase), reason: reason))
             blocks.removeAll { $0.phase == phase }
+        }
+        func contains(_ phase: CyclePhase) -> Bool { blocks.contains { $0.phase == phase } }
+
+        if total() > available, shortenable != .conditioning, contains(.conditioning) {
+            drop(.conditioning, reason: reason())
+        }
+
+        for phase in [CyclePhase.structural, .build] where phase != shortenable && contains(phase) {
+            let baseMicros = Self.micros(in: blocks) { $0 == .base }
+            let minimumBase = paradigm.phases.contains(.base) && paradigm.phases.contains(phase)
+                ? Int((Double(minimumBaseDays) / Double(microLengthDays)).rounded()) : 0
+            // What base has once the macro is stretched or cut to the lead time.
+            let baseLeft = baseMicros + available - total()
+            guard total() > available || baseLeft < minimumBase else { continue }
+            let needed = total() + max(minimumBase - baseMicros, 0)
+            drop(phase, reason: .leadTimeTooShort(availableMicros: available, neededMicros: needed))
+            let freed = available - total()
+            guard minimumBase > 0, freed > 0 else { continue }
+            if let index = blocks.lastIndex(where: { $0.phase == .base }) {
+                blocks[index].microCount += freed
+            } else {
+                let index = blocks.first?.phase == .conditioning ? 1 : 0
+                blocks.insert(.init(phase: .base, microCount: freed), at: index)
+            }
         }
 
         if let shortenable, total() > available {
@@ -105,8 +142,27 @@ public struct LeadTimeCompromiser: Sendable, Hashable {
             blocks[index].microCount = to
         }
 
+        blocks.removeAll { $0.microCount <= 0 }
+        var index = 0
+        while index + 1 < blocks.count {
+            let block = blocks[index]
+            guard block.microCount == 1, !Self.isTaper(block.phase), !Self.isTaper(blocks[index + 1].phase) else {
+                index += 1
+                continue
+            }
+            let needed = total() + 1
+            blocks[index + 1].microCount += 1
+            blocks.remove(at: index)
+            if !contains(block.phase) {
+                compromises.append(LeadTimeCompromise(
+                    action: .phaseDropped(block.phase),
+                    reason: .leadTimeTooShort(availableMicros: available, neededMicros: needed)
+                ))
+            }
+        }
+
         return LeadTimeAdjustment(
-            macro: MacroTemplate(name: macro.name, mesoBlocks: blocks.filter { $0.microCount > 0 }),
+            macro: MacroTemplate(name: macro.name, mesoBlocks: blocks),
             compromises: compromises
         )
     }

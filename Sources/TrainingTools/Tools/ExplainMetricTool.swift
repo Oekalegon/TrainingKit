@@ -33,14 +33,14 @@ public struct ExplainMetricTool: TrainingTool {
         let warmUp = Int(PowerDecouplingCalculator.warmUpSeconds / 60), hours = PowerDecouplingCalculator.minimumDuration / 3_600
         return [
         "trimp": ("TRIMP", "Training impulse: the load of one activity from its heart rate (exponential weighting by intensity), or duration times perceived exertion when there is no heart rate, or a manual or planned estimate. `load_method` says which.", ["list_activities", "get_activity"]),
-        "ctl": ("TRIMP/day", "Chronic training load (fitness): an exponentially weighted average of daily TRIMP with a \(ctl)-day time constant.", ["get_fitness_metrics", "get_load_status"]),
-        "atl": ("TRIMP/day", "Acute training load (fatigue): the same average with a \(atl)-day time constant.", ["get_fitness_metrics", "get_load_status"]),
-        "tsb": ("TRIMP/day", "Training stress balance (form): the previous day's CTL minus its ATL, so the form at the start of the day. Negative is tired, positive is fresh.", ["get_fitness_metrics", "get_load_status"]),
+        "ctl": ("TRIMP/day", "Chronic training load (fitness): an exponentially weighted average of daily TRIMP with a \(ctl)-day time constant.", ["get_fitness_metrics", "get_load_status", "get_cycle_stats"]),
+        "atl": ("TRIMP/day", "Acute training load (fatigue): the same average with a \(atl)-day time constant.", ["get_fitness_metrics", "get_load_status", "get_cycle_stats"]),
+        "tsb": ("TRIMP/day", "Training stress balance (form): the previous day's CTL minus its ATL, so the form at the start of the day. Negative is tired, positive is fresh.", ["get_fitness_metrics", "get_load_status", "get_cycle_stats"]),
         "ramp": ("CTL/week", "How fast fitness rises: (CTL on the day minus CTL N days earlier) over N days, times 7. Reported over 7 and 28 days.", ["get_load_status"]),
         "acute_chronic_ratio": ("ratio", "ATL divided by CTL.", ["get_load_status"]),
-        "monotony": ("ratio", "Mean daily load over its standard deviation across the last \(window) days. High when every day is similar. Undefined in a week of rest.", ["get_fitness_metrics", "get_load_status"]),
-        "strain": ("TRIMP", "The last \(window) days' load times monotony.", ["get_fitness_metrics", "get_load_status"]),
-        "easy_share": ("fraction", "Heart-rate time in zones 1 and 2 over all heart-rate time.", ["get_period_stats", "compare_periods"]),
+        "monotony": ("ratio", "Mean daily load over its standard deviation across the last \(window) days. High when every day is similar. Undefined in a week of rest.", ["get_fitness_metrics", "get_load_status", "get_cycle_stats"]),
+        "strain": ("TRIMP", "The last \(window) days' load times monotony.", ["get_fitness_metrics", "get_load_status", "get_cycle_stats"]),
+        "easy_share": ("fraction", "Heart-rate time in zones 1 and 2 over all heart-rate time.", ["get_period_stats", "compare_periods", "get_cycle_stats"]),
         "power_decoupling": ("percent", "Drop in power per heartbeat from the first to the second half of an activity of \(hours.formatted()) hour or more, after a \(warmUp)-minute warm-up.", ["get_activity"]),
         ]
     }

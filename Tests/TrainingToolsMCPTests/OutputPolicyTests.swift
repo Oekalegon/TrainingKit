@@ -75,6 +75,7 @@ struct OutputPolicyTests {
         var calls = [
             ("get_athlete_profile", "{}"), ("list_workouts", "{}"), ("explain_metric", #"{"metric":"tsb"}"#),
             ("get_activity", #"{"id":"\#(world.activityID)","streams":["heart_rate","speed"]}"#),
+            ("get_cycle_stats", "{}"),
             ("compare_periods", #"{"aFrom":"2025-12-15","aTo":"2025-12-20","bFrom":"2025-12-08","bTo":"2025-12-14"}"#),
         ]
         for name in [
@@ -115,11 +116,25 @@ struct OutputPolicyTests {
             return activity
         }
         try await store.upsert(activities)
+        // A ride in every week of the long plan below, so each cycle has totals, fitness and comparisons to report.
+        try await store.upsert((0..<100).map { week in
+            var ride = Activity(
+                source: .manual, sport: .cycling, start: Self.today.addingTimeInterval(Double(week * 7 - 497) * 86_400),
+                duration: 3_601.234 + Double(week) * 7.7, distanceMeters: 30_123.456 + Double(week) * 11.3)
+            ride.importedLoad = 61.234567 + Double(week % 9)
+            return ride
+        })
         let workout = StructuredWorkout(name: title, sport: .running, blocks: [], sessionType: .easy)
         try await store.upsert([workout])
         try await store.upsert((1...150).map { PlannedActivity(workoutID: workout.id, date: Self.today.addingTimeInterval(Double($0) * 86_400)) })
         try await store.upsert((1...150).map {
             Race(name: title, date: Self.today.addingTimeInterval(Double($0) * 86_400), priority: .tertiary, distanceMeters: 5_000)
+        })
+        let macro = TrainingCycle(
+            level: .macro, phase: .base, name: title, dateRange: Self.today.addingTimeInterval(-280 * 86_400)...Self.today.addingTimeInterval(273 * 86_400))
+        try await store.upsert([macro] + (0..<(GetCycleStatsTool.maximumCycles - 1)).map { index in
+            let start = macro.dateRange.lowerBound.addingTimeInterval(Double(index) * 7 * 86_400)
+            return TrainingCycle(level: .micro, phase: .base, name: title, dateRange: start...start.addingTimeInterval(6 * 86_400), parentID: macro.id)
         })
         let stores = StoreSet(
             activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
@@ -131,7 +146,7 @@ struct OutputPolicyTests {
         for (name, arguments) in [
             ("list_activities", "{\(range),\"limit\":100}"), ("list_planned_activities", "{\(range)}"), ("list_races", "{\(range)}"),
             ("get_fitness_metrics", #"{"from":"2025-09-01","to":"2026-03-05","resolution":"daily"}"#),
-            ("get_fitness_metrics", "{\(range),\"resolution\":\"weekly\"}"), ("evaluate_plan", "{\(range)}"),
+            ("get_fitness_metrics", "{\(range),\"resolution\":\"weekly\"}"), ("evaluate_plan", "{\(range)}"), ("get_cycle_stats", "{}"),
             ("simulate_plan_change", #"{"to":"2026-06-23","resolution":"daily","add":[{"date":"2025-12-21","expectedLoad":900}]}"#),
             ("get_activity", #"{"id":"\#(activities[0].id)","streams":["heart_rate","speed"],"maxPoints":500}"#),
         ] {

@@ -29,6 +29,7 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``ListCoursesTool``
 - ``ListWorkoutsTool``
 - ``GetPeriodStatsTool``
+- ``GetCycleStatsTool``
 - ``EvaluatePlanTool``
 
 ### Drafting a plan for approval (KIT-20)

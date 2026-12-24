@@ -42,13 +42,16 @@ struct PlanGeneratorTests {
         preferences: PlanPreferences? = nil, templates: [WorkoutTemplate] = BuiltInWorkoutTemplates.all, others: [Race] = [],
         guardrails: PlanGuardrails = PlanGuardrails()
     ) -> PlanRequest {
-        PlanRequest(
+        // These fixtures test a structural phase in 16 micros, so the six-week base floor is off.
+        var request = PlanRequest(
             targetRace: race, otherRaces: others, paradigm: paradigm, macro: macro ?? triphasicMacro, meso: meso,
             preferences: preferences ?? threeRuns, athlete: athlete, today: monday, start: monday, templates: templates,
             startingVolume: VolumeTarget(measure: .durationSeconds, amount: 10_800)!,
             peakVolume: VolumeTarget(measure: .durationSeconds, amount: 18_000)!,
             guardrails: guardrails
         )
+        request.leadTimeCompromiser = LeadTimeCompromiser(minimumBaseDays: 0)
+        return request
     }
 
     private func microCycles(_ proposal: PlanProposal) -> [TrainingCycle] {

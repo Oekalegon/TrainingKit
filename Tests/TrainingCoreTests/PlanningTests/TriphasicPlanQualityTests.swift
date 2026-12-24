@@ -42,6 +42,8 @@ struct TriphasicPlanQualityTests {
             startingVolume: VolumeTarget(measure: .durationSeconds, amount: 10_800 * scale)!,
             peakVolume: VolumeTarget(measure: .durationSeconds, amount: 18_000 * scale)!
         )
+        // These fixtures test a structural phase in 16 micros, so the six-week base floor is off.
+        request.leadTimeCompromiser = LeadTimeCompromiser(minimumBaseDays: 0)
         request.activities = withHistory ? history(scale: scale) : []
         return request
     }
@@ -152,6 +154,7 @@ struct TriphasicPlanQualityTests {
             startingVolume: VolumeTarget(measure: .durationSeconds, amount: 10_800)!,
             peakVolume: VolumeTarget(measure: .durationSeconds, amount: 18_000)!
         )
+        asked.leadTimeCompromiser = LeadTimeCompromiser(minimumBaseDays: 0)
         asked.activities = history(scale: 1)
         return asked
     }

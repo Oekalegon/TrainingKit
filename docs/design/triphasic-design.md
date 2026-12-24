@@ -412,16 +412,18 @@ keeps the zone and takes the phase pace as its companion if the pace falls in th
 ### 7.5 Short-lead-time compromises (MVP5-115)
 
 `LeadTimeCompromiser.adjust` counts whole micros (`leadTimeDays / microLengthDays`). While the macro is
-longer it (1) drops `conditioning`, (2) drops `structural`, (3) shortens `shortenablePhase` (`specific` for
+longer it (1) drops `conditioning`, (2) drops `structural` or, for polarized, `build` (also, even when the macro fits, if `base` would
+be shorter than `minimumBaseDays`, 42 by default; the freed micros go to `base`; decided 2026-12-24), (3) shortens `shortenablePhase` (`specific` for
 triphasic) to `minimumShortenedMicros` (1 by default), (4) trims the oldest remaining blocks; the taper
 (`taper`, `race`) is never cut, and a lead time below taper plus the minimum throws. Conditioning is in the
-plan only if `PlanPreferences.includeConditioning` is true (default false).
+plan only if `PlanPreferences.includeConditioning` is true (default false). Last, a one-micro phase that
+is followed by a phase other than the taper is merged into it, so it adds no build micro to that phase's run.
 
 | Skills | Code | Status |
 |---|---|---|
 | Conditioning optional, skipped when already running | Dropped first; only in the plan if `includeConditioning` | **match** in effect; the skills give a test (athlete not running regularly) the preference stands in for |
-| Support (structural) can be skipped when short on time (read as under about 13 weeks) | Dropped second, but **only when the whole macro is longer than the lead time**, not at a 13-week threshold | **differs** in trigger: the skills tie the skip to "short on time"; the code ties it to the macro not fitting |
-| Base at least 6 weeks (hard) | Oldest blocks trimmed last with **no 6-week floor** | **differs** |
+| Support (structural) can be skipped when short on time (read as under about 13 weeks) | Dropped second, when the macro does not fit or `base` would be under 6 weeks (under 19 micros of 7 days for a plan without conditioning) | **differs** in threshold: chosen on 2026-12-24 to keep the 6-week base |
+| Base at least 6 weeks (hard) | Structural gives way to it; after that the oldest blocks are trimmed with **no 6-week floor** | **differs** in very short plans |
 | Specific 6 weeks; no rule to shorten | Shortened before Base is trimmed, down to 1 micro | **skills silent**; a 1-micro Specific is far below 6 weeks |
 | Taper one week | Never cut, but counted in whole micros of the chosen length | **differs** for 10- and 14-day micros: a taper of one micro is 10 or 14 days, not 1 week (Q8) |
 | Order of dropping | conditioning → structural → shorten specific → trim oldest | **skills silent** on everything after Support |

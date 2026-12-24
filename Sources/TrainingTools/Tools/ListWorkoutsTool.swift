@@ -47,7 +47,7 @@ public struct ListWorkoutsTool: TrainingTool {
     public static let name = "list_workouts"
     public static let description = """
         The workouts in the library (name, sport, purpose, session type, long run or not) that planned activities refer to by id. \
-        Not the step-by-step structure. \
+        For the step-by-step structure, use get_workout. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false

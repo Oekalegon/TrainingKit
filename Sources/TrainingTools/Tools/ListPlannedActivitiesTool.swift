@@ -60,7 +60,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let name = "list_planned_activities"
     public static let description = """
         The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
-        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics. \
+        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics; for the steps of a workout, get_workout. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false

@@ -17,6 +17,7 @@ struct OutputPolicyTests {
         var server: MCPServer
         var recorder: Recorder
         var activityID: UUID
+        var workoutID: UUID
     }
 
     private func makeWorld(maximumResultBytes: Int = MCPServer.defaultMaximumResultBytes) async throws -> World {
@@ -46,6 +47,8 @@ struct OutputPolicyTests {
         try await store.upsert([
             Race(name: "Race", date: Self.today, priority: .primary, distanceMeters: 5_000, courseID: course.id)
         ])
+        let workout = try BuiltInWorkoutTemplates.easyRun.instantiate()
+        try await store.upsert([workout])
         let stores = StoreSet(
             activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store,
             courseStore: store)
@@ -56,7 +59,7 @@ struct OutputPolicyTests {
         ) {
             ToolContext(stores: stores, sandbox: sandbox, today: Self.today, athlete: athlete)
         }
-        return World(server: server, recorder: recorder, activityID: activity.id)
+        return World(server: server, recorder: recorder, activityID: activity.id, workoutID: workout.id)
     }
 
     private func call(_ server: MCPServer, _ name: String, _ arguments: String) async throws -> (text: String, isError: Bool) {
@@ -75,7 +78,7 @@ struct OutputPolicyTests {
         var calls = [
             ("get_athlete_profile", "{}"), ("list_workouts", "{}"), ("explain_metric", #"{"metric":"tsb"}"#),
             ("get_activity", #"{"id":"\#(world.activityID)","streams":["heart_rate","speed"]}"#),
-            ("get_cycle_stats", "{}"),
+            ("get_cycle_stats", "{}"), ("get_workout", #"{"workoutIDs":["\#(world.workoutID)"]}"#),
             ("compare_periods", #"{"aFrom":"2025-12-15","aTo":"2025-12-20","bFrom":"2025-12-08","bTo":"2025-12-14"}"#),
         ]
         for name in [
@@ -136,6 +139,18 @@ struct OutputPolicyTests {
             let start = macro.dateRange.lowerBound.addingTimeInterval(Double(index) * 7 * 86_400)
             return TrainingCycle(level: .micro, phase: .base, name: title, dateRange: start...start.addingTimeInterval(6 * 86_400), parentID: macro.id)
         })
+        let step = WorkoutStep(
+            kind: .work, goal: .distance(800.123), target: .heartRateZone(4), companionTarget: .pace(225.123456...235.654321))
+        let sessions = (0..<GetWorkoutTool.maximumIDs).map { _ in
+            StructuredWorkout(
+                name: title, sport: .running,
+                blocks: [
+                    WorkoutBlock(steps: [step]), WorkoutBlock(steps: [step, step, step, step], repetitions: 6),
+                    WorkoutBlock(steps: [step]),
+                ])
+        }
+        try await store.upsert(sessions)
+        let sessionIDs = sessions.map { "\"\($0.id)\"" }.joined(separator: ",")
         let stores = StoreSet(
             activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
         let sandbox = try await PlanSandbox(snapshotOf: stores)
@@ -149,6 +164,7 @@ struct OutputPolicyTests {
             ("get_fitness_metrics", "{\(range),\"resolution\":\"weekly\"}"), ("evaluate_plan", "{\(range)}"), ("get_cycle_stats", "{}"),
             ("simulate_plan_change", #"{"to":"2026-06-23","resolution":"daily","add":[{"date":"2025-12-21","expectedLoad":900}]}"#),
             ("get_activity", #"{"id":"\#(activities[0].id)","streams":["heart_rate","speed"],"maxPoints":500}"#),
+            ("get_workout", #"{"workoutIDs":[\#(sessionIDs)]}"#),
         ] {
             let result = try await call(server, name, arguments)
             #expect(!result.isError, "\(name): \(result.text.prefix(200))")

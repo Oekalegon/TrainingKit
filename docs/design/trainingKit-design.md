@@ -1381,6 +1381,7 @@ Read-only:
 | `get_fitness_metrics(range, resolution: daily\|weekly)` | `FitnessMetrics` series, projected flag included |
 | `get_period_stats(range)` / `get_cycle_stats(cycleID?)` | `PeriodStats` / nested `CycleStats` |
 | `list_workouts(sport?)` | Library, step structure summarised |
+| `get_workout(workoutIDs?, plannedIDs?, draft?)` | Steps, targets and template parameter values (KIT-29) |
 | `list_planned_activities(range)` | Plans with expected load |
 | `list_cycles(range)` | Cycle tree |
 | `list_races` | Upcoming races/goals |

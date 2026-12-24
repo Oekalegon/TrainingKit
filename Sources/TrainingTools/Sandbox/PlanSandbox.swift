@@ -29,6 +29,11 @@ public actor PlanSandbox {
     public var workouts: [StructuredWorkout] { working.workouts }
     /// The sandbox's working set of cycles.
     public var cycles: [TrainingCycle] { working.cycles }
+    /// The workouts the draft made, scheduled or not.
+    var draftMadeWorkouts: [StructuredWorkout] {
+        let known = Set(baseline.workouts.map(\.id))
+        return working.workouts.filter { !known.contains($0.id) }
+    }
     /// The plan a commit would create and activate, or `nil` while the draft edits the current plan.
     public private(set) var newPlan: TrainingPlan?
     /// Counts the changes to the draft, so a commit can tell whether it changed after it was reviewed.

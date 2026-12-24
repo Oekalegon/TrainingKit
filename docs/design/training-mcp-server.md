@@ -62,7 +62,7 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
 
 - **Read** (KIT-15): `get_athlete_profile` (thresholds and zones per sport, the grade-cost curve in use and from when, body mass),
   `list_activities(range, sport?)` (summaries only, never streams), `get_fitness_metrics(range, resolution)`,
-  `get_period_stats`, `get_cycle_stats`, `list_workouts`, `list_planned_activities(range)`, `list_cycles`, `list_races`, `list_courses`,
+  `get_period_stats`, `get_cycle_stats`, `list_workouts`, `get_workout` (steps, KIT-29), `list_planned_activities(range)`, `list_cycles`, `list_races`, `list_courses`,
   `evaluate_plan(scope)`. Activity detail (zone time, splits) comes from a `get_activity` tool; samples only on request, downsampled.
 - **Metrics** (KIT-19): everything a model would otherwise have to calculate (load, CTL, ATL, TSB, ramp rate, monotony, zone
   time, trends, comparing two periods) returns from code, with its **definition, unit and window** next to the number.
@@ -137,6 +137,7 @@ plans, to the client they connected.
 | `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
+| `get_workout` | workout **names**, purpose and session type, the steps (durations, distances, targets, with heart rates from the athlete's zones), template **parameter names** and values; the day of a planned workout |
 | `get_cycle_stats` | the same totals and fitness per training cycle, with **cycle names** |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads; races also their course and race-day target |
 | `list_courses`, `add_race`, `update_race` | course ids, **names** and lengths (never the line); the race saved, as `list_races` gives it |
@@ -155,7 +156,7 @@ covered; samples other than the two streams asked for by name (which are every s
 has no more than the points asked for); the watch's battery; which devices measured; shoes and tags. A test (`OutputPolicyTests`) holds every read
 tool to the name, sex, birth date, notes and location.
 
-**Size.** Summaries by default. Lists come in pages of at most 100 (`offset`, `nextOffset`); daily fitness rows cover at most 186
+**Size.** Summaries by default: lists give a workout's block count, and `get_workout` its steps, for at most 30 ids a call. Lists come in pages of at most 100 (`offset`, `nextOffset`); daily fitness rows cover at most 186
 days (weekly ones, two years); `evaluate_plan` returns at most 200 findings over at most two years; streams only when named. On top
 of this, `MCPServer` replaces any result over 64 KiB with an error saying to narrow the call.
 
@@ -170,6 +171,16 @@ morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncl
 no change.
 
 **Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are not run by any tool. Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
+
+**Workout steps (KIT-29):** `get_workout` takes `workoutIDs`, `plannedIDs` or both, at most 30 together, and returns each
+workout once however often it is planned: its blocks and repetitions, each step's kind, duration or distance (neither is an open
+step), target and companion target (fields named as `create_workout` takes them), the sums of the timed and of the distance steps,
+and the template's parameter values (durations in seconds, as stored). A zone target also carries the heart rates it stands for,
+computed by `StepTargetResolver` with the zones in force on the planned day (today for `workoutIDs`). Where those differ from
+today's, the workout is returned again, and it and its planned workouts carry the same `zonesOn` day. By default planned
+workouts are the approved ones, as `list_planned_activities` lists them, plus those only the draft has; `draft: true` reads them
+as `diff_sandbox` does. Workouts made for the draft are readable either way and marked `inDraft`. Unknown ids come back in
+`missing`. It is a tool of its own, not an option on the lists, so that a page of a list stays small.
 
 **Metrics (KIT-19):** `get_load_status` (CTL, ATL, TSB, acute:chronic ratio, CTL ramp per week over 7 and 28 days, load over 7 and 28 days, monotony, strain), `compare_periods` (two ranges, differences, fractions and per-day figures) and `explain_metric` (the definition, unit and tool of each metric). `get_activity` also returns power decoupling when an activity has power and heart rate. Load windows follow calendar days, and the result says how many days each covers and whether any day in it is projected or warming up. Definitions are built from the engine's own constants. Every figure is computed by TrainingCore, so the model interprets and never calculates. GAP is not yet a tool (it needs the grade-cost fit per run).
 

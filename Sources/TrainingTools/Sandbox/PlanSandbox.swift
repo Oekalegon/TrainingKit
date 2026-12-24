@@ -275,18 +275,21 @@ public actor PlanSandbox {
         through end: Date? = nil,
         applying change: @Sendable (inout WorkingSet) throws -> Void = { _ in }
     ) rethrows -> PlanComparison {
+        let draft = diff()
         var proposed = working
         try change(&proposed)
         var approved = baseline
-        // A series stops at its last planned day. Both get the same last day, so that they cover the same days.
+        // A series stops at its last planned day. Both get the same last day, the later of `end` and anything either plan
+        // holds, so that they cover the same days.
         let last = ((approved.plans + proposed.plans).map(\.date) + races.map(\.date) + [today]).max() ?? today
         let rest = StructuredWorkout(name: "Rest", sport: .running, blocks: [])
-        let marker = PlannedActivity(workoutID: rest.id, date: max(end ?? last, today), expectedLoadOverride: 0)
+        let marker = PlannedActivity(workoutID: rest.id, date: max(end ?? today, last), expectedLoadOverride: 0)
         approved.plans.append(marker)
         approved.workouts.append(rest)
         proposed.plans.append(marker)
         proposed.workouts.append(rest)
         return PlanComparison(
+            draft: draft,
             approved: result(approved, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails),
             proposed: result(proposed, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails))
     }

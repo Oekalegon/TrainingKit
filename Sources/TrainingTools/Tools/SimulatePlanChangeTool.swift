@@ -130,8 +130,8 @@ public struct SimulatePlanChangeTool: TrainingTool {
             }
             return (try DraftSupport.upcomingDay(entry.date, context), entry)
         }
-        let from = try input.from.map { try DraftSupport.upcomingDay($0, context) } ?? today
-        let requestedEnd = try input.to.map { try DraftSupport.upcomingDay($0, context) }
+        let from = try input.from.map { try reportedDay($0, context) } ?? today
+        let requestedEnd = try input.to.map { try reportedDay($0, context) }
         if let requestedEnd, requestedEnd < from {
             throw ToolDay.RangeError(from: input.from ?? ToolDay.string(from, in: zone), to: input.to ?? "")
         }
@@ -175,7 +175,6 @@ public struct SimulatePlanChangeTool: TrainingTool {
         }
 
         let range = from...to
-        let diff = await context.sandbox.diff()
         let approved = findings(comparison.approved, in: range, zone: zone)
         let proposed = findings(comparison.proposed, in: range, zone: zone)
         let approvedKeys = Set(approved.map(Key.init))
@@ -196,19 +195,31 @@ public struct SimulatePlanChangeTool: TrainingTool {
             findings: Array(marked.prefix(DraftSupport.maximumFindings)), findingCount: marked.count,
             resolved: Array(gone.prefix(DraftSupport.maximumFindings)), resolvedCount: gone.count,
             assumptions: assumptions(
-                context, diff: diff, added: entries.count, removed: removed.count,
+                context, diff: comparison.draft, added: entries.count, removed: removed.count,
                 addsToday: entries.contains { $0.day == today }))
     }
 
-    /// What makes two findings the same one.
+    /// The start of a day to report on: today or later, and no further ahead than the draft reaches.
+    private func reportedDay(_ text: String, _ context: ToolContext) throws -> Date {
+        let day = try ToolDay.start(of: text, in: context.athlete.timeZone)
+        guard day >= DraftSupport.start(of: context.today, context) else {
+            throw DraftRefused("\(text) is in the past. This reports today and later; use get_fitness_metrics for earlier days.")
+        }
+        return try DraftSupport.upcomingDay(text, context)
+    }
+
+    /// What makes two findings the same one. The severity counts: form that was too fresh and becomes overtired is one rule
+    /// but another finding.
     private struct Key: Hashable {
         let day: String
         let rule: String
+        let severity: String
         let subject: String?
 
         init(_ finding: Finding) {
             day = finding.day
             rule = finding.rule
+            severity = finding.severity
             subject = finding.subject
         }
     }
@@ -268,7 +279,7 @@ public struct SimulatePlanChangeTool: TrainingTool {
             "Days before today are the recorded activities, the same in both. Today (\(ToolDay.string(context.today, in: context.athlete.timeZone))) is what was recorded, or the plan when nothing is; later days assume every planned workout is done as planned.",
             "A planned workout's load is estimated (TRIMP) unless a load was set by hand; races add their expected load.",
             "CTL is a 42-day and ATL a 7-day weighted average of daily load; TSB on a day is the previous day's CTL minus its ATL.",
-            "The approved plan is as it was when this draft, or this call's snapshot, was taken.",
+            "The approved plan and the recorded activities are as they were when this draft, or this call's snapshot, was taken.",
             "Guardrails run on form (TSB), monotony, strain and race-day form. The longest-run and paradigm rules are not run.",
         ]
         if addsToday {

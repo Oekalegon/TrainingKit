@@ -72,6 +72,41 @@ struct SimulatePlanChangeToolTests {
         #expect(!(await world.sandbox.hasChanges))
     }
 
+    @Test("without `to`, the rows reach the last day of either plan")
+    func defaultEnd() async throws {
+        let world = try await makeWorld()
+        let added = try await SimulatePlanChangeTool().run(
+            .init(add: [.init(date: "2025-12-28", expectedLoad: 80)]), context: world.context)
+        #expect(added.to == "2025-12-28" && added.rows.count == 9)
+        #expect(added.rows.last?.load == 80 && added.rows.last?.approvedLoad == 0)
+
+        let removed = try await SimulatePlanChangeTool().run(.init(remove: [world.next.id]), context: world.context)
+        #expect(removed.to == "2025-12-22" && removed.rows.count == 3)
+        #expect(removed.rows.last?.load == 0 && removed.rows.last?.approvedLoad == 50)
+    }
+
+    @Test("form that turns from too fresh into overtired is a new finding, and the old one resolved")
+    func severityFlip() async throws {
+        let world = try await makeWorld()
+        // Hard training that stopped ten days ago: fresh beyond the band from today on.
+        try await world.store.upsert((11...100).map {
+            Activity(source: .manual, sport: .running, start: day(-$0), duration: 3_600, perceivedExertion: 4)
+        })
+        try await world.sandbox.refreshIfUnchanged(from: world.context.stores, range: day(-120)...day(200), races: [])
+        let output = try await SimulatePlanChangeTool().run(
+            .init(add: [.init(date: "2025-12-21", expectedLoad: 3_000)], to: "2025-12-22"), context: world.context)
+        #expect(output.findings.contains { $0.day == "2025-12-22" && $0.rule == "tsb_band" && $0.severity == "risk" && $0.isNew })
+        #expect(output.resolved.contains { $0.day == "2025-12-22" && $0.rule == "tsb_band" && $0.severity == "warning" })
+    }
+
+    @Test("a past day is refused with where to look instead")
+    func pastDay() async throws {
+        let world = try await makeWorld()
+        await #expect {
+            try await SimulatePlanChangeTool().run(.init(from: "2025-12-19"), context: world.context)
+        } throws: { $0.localizedDescription.contains("get_fitness_metrics") }
+    }
+
     @Test("the draft is what is tried")
     func draft() async throws {
         let world = try await makeWorld()

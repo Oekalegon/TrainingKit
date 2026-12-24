@@ -143,6 +143,12 @@ public actor PlanSandbox {
 
     // MARK: Mutations
 
+    /// Takes in a race saved to the stores (KIT-26), so that the draft's findings count it. It is no change to the draft.
+    func noteRace(_ race: Race) {
+        races.removeAll { $0.id == race.id }
+        races.append(race)
+    }
+
     /// Changes the working set in one step, so that tool calls running at the same time can't lose each other's
     /// changes. Nothing changes when `change` throws.
     ///

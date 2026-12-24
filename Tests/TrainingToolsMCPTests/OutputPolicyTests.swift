@@ -38,8 +38,17 @@ struct OutputPolicyTests {
             geographicBounds: GeographicBounds(minLatitude: 59.912345, maxLatitude: 59.954321, minLongitude: 10.712345, maxLongitude: 10.754321))
         activity.notes = "Secretnote"
         try await store.upsert([activity])
+        let course = Course(
+            name: "Loop",
+            points: [CoursePoint(latitude: 59.912345, longitude: 10.712345), CoursePoint(latitude: 59.954321, longitude: 10.754321)],
+            source: .drawn)
+        try await store.saveCourse(course)
+        try await store.upsert([
+            Race(name: "Race", date: Self.today, priority: .primary, distanceMeters: 5_000, courseID: course.id)
+        ])
         let stores = StoreSet(
-            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
+            activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store,
+            courseStore: store)
         let sandbox = try await PlanSandbox(snapshotOf: stores)
         let recorder = Recorder()
         let server = MCPServer(
@@ -69,7 +78,7 @@ struct OutputPolicyTests {
             ("compare_periods", #"{"aFrom":"2025-12-15","aTo":"2025-12-20","bFrom":"2025-12-08","bTo":"2025-12-14"}"#),
         ]
         for name in [
-            "list_activities", "get_fitness_metrics", "list_planned_activities", "list_cycles", "list_races", "get_period_stats",
+            "list_activities", "get_fitness_metrics", "list_planned_activities", "list_cycles", "list_races", "list_courses", "get_period_stats",
             "evaluate_plan", "get_load_status",
         ] {
             calls.append((name, name == "get_load_status" ? "{}" : "{\(range)}"))

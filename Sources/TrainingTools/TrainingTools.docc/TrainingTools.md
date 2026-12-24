@@ -26,6 +26,7 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``ListPlannedActivitiesTool``
 - ``ListCyclesTool``
 - ``ListRacesTool``
+- ``ListCoursesTool``
 - ``ListWorkoutsTool``
 - ``GetPeriodStatsTool``
 - ``EvaluatePlanTool``
@@ -45,6 +46,17 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``RemovePlannedActivityTool``
 - ``LayoutCyclesTool``
 - ``DiffSandboxTool``
+
+### Adding and changing races (KIT-26)
+
+These save to the stores at once, without a draft.
+
+- ``ToolRegistry/registerRaceWriteTools()``
+- ``AddRaceTool``
+- ``UpdateRaceTool``
+- ``RaceToolOutput``
+- ``ToolRacePriority``
+- ``ToolRaceTarget``
 
 ### Trying a change (KIT-21)
 

@@ -4,8 +4,8 @@ import TrainingCore
 /// A provider-neutral tool an LLM coach can call.
 ///
 /// The model never computes fitness numbers itself — every tool wraps a `TrainingCore`
-/// computation or store read/write, and every mutation lands in ``ToolContext/sandbox`` rather
-/// than the committed stores. `Input`/`Output` are plain `Codable` value types so a tool can be
+/// computation or store read/write. A mutation lands in ``ToolContext/sandbox`` rather than the
+/// committed stores, except for the race tools (``AddRaceTool``, ``UpdateRaceTool``), which save at once (KIT-26). `Input`/`Output` are plain `Codable` value types so a tool can be
 /// dispatched by name from JSON arguments (see ``ToolRegistry``) without either adapter knowing
 /// the concrete tool type.
 public protocol TrainingTool: Sendable {
@@ -16,7 +16,7 @@ public protocol TrainingTool: Sendable {
     static var name: String { get }
     /// What this tool does, written for the model rather than for documentation.
     static var description: String { get }
-    /// Whether this tool writes to ``ToolContext/sandbox``. Mirrored into ``ToolSchema`` so an
+    /// Whether this tool writes, to ``ToolContext/sandbox`` or (the race tools) to ``ToolContext/stores``. Mirrored into ``ToolSchema`` so an
     /// adapter can label mutating tools distinctly, and checked by ``ToolRegistry`` policies
     /// that only want to expose read-only tools.
     static var isMutating: Bool { get }
@@ -27,9 +27,9 @@ public protocol TrainingTool: Sendable {
 /// Everything a ``TrainingTool`` needs to run: the committed stores, the sandbox mutations land
 /// in, and the athlete/date context that makes a run reproducible.
 public struct ToolContext: Sendable {
-    /// The committed stores read-only tools read from.
+    /// The committed stores read-only tools read from, and the race tools write to.
     public let stores: StoreSet
-    /// Where every mutating tool's changes land instead of `stores`.
+    /// Where the plan tools' changes land instead of `stores`.
     public let sandbox: PlanSandbox
     /// The boundary between actual and projected days, injected rather than `Date()` so a tool
     /// run — and a whole replayed conversation — stays deterministic and testable.

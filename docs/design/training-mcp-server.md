@@ -67,7 +67,7 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
 - **Metrics** (KIT-19): everything a model would otherwise have to calculate (load, CTL, ATL, TSB, ramp rate, monotony, zone
   time, trends, comparing two periods) returns from code, with its **definition, unit and window** next to the number.
 - **Write, sandbox only** (KIT-20): `add_planned_activity`, `move_planned_activity`, `remove_planned_activity`, `create_workout`,
-  `layout_cycles`, `simulate` (KIT-21), `diff_sandbox`. Every mutating tool re-runs `PlanEvaluator` and returns the findings.
+  `layout_cycles`, `diff_sandbox`, and the read-only `simulate_plan_change` (KIT-21). Every mutating tool re-runs `PlanEvaluator` and returns the findings.
 - **Output policy** (KIT-23): row and byte caps, paging, summaries by default and a local log of every call (§6).
 
 ## 5. Writing: one draft, approved in the app (KIT-20)
@@ -86,8 +86,13 @@ unchanged copy of the current plan.
 `move_planned_activity` (day, workout or load; a new day leaves its micro-cycle to the date, a new workout drops the
 hand-set load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
 current plan's cycle history is never rewritten) and `diff_sandbox`, which reads the draft back. Each change returns what
-`PlanEvaluator` finds from today on; the longest-run and paradigm rules are still left to KIT-21. The read tools keep showing
+`PlanEvaluator` finds from today on; the longest-run and paradigm rules are not run. The read tools keep showing
 the approved plan.
+
+**What if (KIT-21).** `simulate_plan_change` compares the approved plan with the draft, plus workouts added (a day with a
+library or drafted workout, a TRIMP load, or both) or removed for that call only. It returns load, CTL, ATL and TSB of both,
+by day or week, the guardrail findings that are new or gone, and the assumptions. Both series come from the sandbox's one
+snapshot (`PlanSandbox.compare`), so they differ only by the plan. It changes neither the draft nor the stores.
 
 **What the tools refuse.** Changing or removing a completed or past workout, adding one in the past or more than two years
 ahead, and editing library
@@ -124,6 +129,7 @@ plans, to the client they connected.
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads |
+| `simulate_plan_change` | projected load, fitness, fatigue and form, findings, and the drafted plan's name |
 | `diff_sandbox` and the draft tools' results | the same of the draft, and its findings |
 
 Every result also carries `dataAsOf` (KIT-25): `latestActivityStart`, when the newest activity started, and `lastPhoneLink`,
@@ -152,7 +158,7 @@ system log (category `Tools`).
 morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncluded` so a partial week is visible. TrainingApp needs
 no change.
 
-**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are left to the sandbox `simulate` tool (KIT-21). Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
+**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are not run by any tool. Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
 
 **Metrics (KIT-19):** `get_load_status` (CTL, ATL, TSB, acute:chronic ratio, CTL ramp per week over 7 and 28 days, load over 7 and 28 days, monotony, strain), `compare_periods` (two ranges, differences, fractions and per-day figures) and `explain_metric` (the definition, unit and tool of each metric). `get_activity` also returns power decoupling when an activity has power and heart rate. Load windows follow calendar days, and the result says how many days each covers and whether any day in it is projected or warming up. Definitions are built from the engine's own constants. Every figure is computed by TrainingCore, so the model interprets and never calculates. GAP is not yet a tool (it needs the grade-cost fit per run).
 

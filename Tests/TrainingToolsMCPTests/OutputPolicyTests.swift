@@ -115,7 +115,7 @@ struct OutputPolicyTests {
         let stores = StoreSet(
             activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store)
         let sandbox = try await PlanSandbox(snapshotOf: stores)
-        let server = MCPServer(registry: .trainingReadTools()) {
+        let server = MCPServer(registry: .trainingTools()) {
             ToolContext(stores: stores, sandbox: sandbox, today: Self.today, athlete: athlete)
         }
         let range = #""from":"2025-06-01","to":"2026-12-31""#
@@ -123,6 +123,7 @@ struct OutputPolicyTests {
             ("list_activities", "{\(range),\"limit\":100}"), ("list_planned_activities", "{\(range)}"), ("list_races", "{\(range)}"),
             ("get_fitness_metrics", #"{"from":"2025-09-01","to":"2026-03-05","resolution":"daily"}"#),
             ("get_fitness_metrics", "{\(range),\"resolution\":\"weekly\"}"), ("evaluate_plan", "{\(range)}"),
+            ("simulate_plan_change", #"{"to":"2026-06-23","resolution":"daily","add":[{"date":"2025-12-21","expectedLoad":900}]}"#),
             ("get_activity", #"{"id":"\#(activities[0].id)","streams":["heart_rate","speed"],"maxPoints":500}"#),
         ] {
             let result = try await call(server, name, arguments)

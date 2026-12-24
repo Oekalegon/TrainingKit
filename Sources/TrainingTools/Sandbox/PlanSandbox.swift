@@ -250,6 +250,53 @@ public actor PlanSandbox {
         today: Date,
         guardrails: PlanGuardrails = PlanGuardrails()
     ) -> SimulationResult {
+        result(working, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails)
+    }
+
+    /// Simulates the approved plan and a variant of the draft side by side, without changing either (KIT-21).
+    ///
+    /// Both are computed from the same completed activities, races and athlete, so every difference between them comes from
+    /// the plan. The approved plan is the one the sandbox was snapshotted from, which is the one a commit is checked against.
+    ///
+    /// - Parameters:
+    ///   - engine: As for ``simulate(engine:evaluator:today:guardrails:)``.
+    ///   - evaluator: As for ``simulate(engine:evaluator:today:guardrails:)``.
+    ///   - today: As for ``simulate(engine:evaluator:today:guardrails:)``.
+    ///   - guardrails: As for ``simulate(engine:evaluator:today:guardrails:)``.
+    ///   - end: A day both series reach at least, even when nothing is planned that late.
+    ///   - change: What to try on top of the draft. It works on a copy: the draft stays as it is.
+    /// - Returns: The simulation of both.
+    /// - Throws: Whatever `change` throws.
+    public func compare(
+        engine: some SeriesEngine,
+        evaluator: PlanEvaluator,
+        today: Date,
+        guardrails: PlanGuardrails = PlanGuardrails(),
+        through end: Date? = nil,
+        applying change: @Sendable (inout WorkingSet) throws -> Void = { _ in }
+    ) rethrows -> PlanComparison {
+        let draft = diff()
+        var proposed = working
+        try change(&proposed)
+        var approved = baseline
+        // A series stops at its last planned day. Both get the same last day, the later of `end` and anything either plan
+        // holds, so that they cover the same days.
+        let last = ((approved.plans + proposed.plans).map(\.date) + races.map(\.date) + [today]).max() ?? today
+        let rest = StructuredWorkout(name: "Rest", sport: .running, blocks: [])
+        let marker = PlannedActivity(workoutID: rest.id, date: max(end ?? today, last), expectedLoadOverride: 0)
+        approved.plans.append(marker)
+        approved.workouts.append(rest)
+        proposed.plans.append(marker)
+        proposed.workouts.append(rest)
+        return PlanComparison(
+            draft: draft,
+            approved: result(approved, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails),
+            proposed: result(proposed, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails))
+    }
+
+    private func result(
+        _ set: WorkingSet, engine: some SeriesEngine, evaluator: PlanEvaluator, today: Date, guardrails: PlanGuardrails
+    ) -> SimulationResult {
         // The race-day rule matches a race to a series day exactly, and series days are midnights.
         let races = races.map { race -> Race in
             var moved = race
@@ -258,13 +305,13 @@ public actor PlanSandbox {
         }
         let metrics = engine.metrics(
             activities: activities,
-            plans: working.plans,
-            workouts: working.workouts,
+            plans: set.plans,
+            workouts: set.workouts,
             races: races,
             athlete: athlete,
             today: today
         )
-        let evaluation = evaluator.evaluate(metrics, races: races, cycles: working.cycles, guardrails: guardrails)
+        let evaluation = evaluator.evaluate(metrics, races: races, cycles: set.cycles, guardrails: guardrails)
         return SimulationResult(metrics: metrics, evaluation: evaluation)
     }
 

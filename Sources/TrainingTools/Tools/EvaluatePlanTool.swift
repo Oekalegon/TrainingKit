@@ -3,8 +3,8 @@ import TrainingCore
 
 /// `evaluate_plan`: checks the active plan's projected fitness against the guardrails and returns what it finds.
 ///
-/// It reads the committed plan. To check a change before it is committed, the sandbox's `simulate` tool (KIT-21) runs the same
-/// rules on the working copy.
+/// It reads the committed plan. To check a change before it is committed, `simulate_plan_change` (``SimulatePlanChangeTool``)
+/// runs the same rules on the draft and on proposed workouts.
 public struct EvaluatePlanTool: TrainingTool {
     /// The range to report findings for.
     public struct Input: ToolInput {

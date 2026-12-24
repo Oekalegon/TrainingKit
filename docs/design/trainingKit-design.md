@@ -1393,7 +1393,7 @@ Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`train
 | `create_workout(name, sport, blocks)` | Adds to the draft's library |
 | `layout_cycles(raceID, blocks, pattern)` | Runs `CycleLayoutBuilder` into a new plan's draft |
 | `diff_sandbox` | The draft against the current plan, with its findings (read-only) |
-| `simulate` (KIT-21, not built) | Recomputes series + stats + evaluation over the sandbox |
+| `simulate_plan_change` (KIT-21) | Load, CTL, ATL, TSB and findings of the draft, with proposed workouts, against the approved plan; changes nothing |
 
 `commit_sandbox` is deliberately **not** a tool. The app shows the diff and the user commits; the model can only propose.
 

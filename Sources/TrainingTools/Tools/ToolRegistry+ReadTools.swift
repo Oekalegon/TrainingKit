@@ -15,6 +15,7 @@ extension ToolRegistry {
         registry.register(ListRacesTool())
         registry.register(ListCoursesTool())
         registry.register(ListWorkoutsTool())
+        registry.register(GetWorkoutTool())
         registry.register(GetPeriodStatsTool())
         registry.register(GetCycleStatsTool())
         registry.register(EvaluatePlanTool())

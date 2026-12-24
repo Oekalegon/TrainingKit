@@ -121,6 +121,55 @@ struct PlanReadToolsTests {
         }
     }
 
+    @Test("cycle stats nest the cycles with totals, fitness and comparisons (KIT-27)")
+    func cycleStats() async throws {
+        let world = try await makeWorld()
+        try await world.store.upsert((1...60).map { activity(-$0, load: 50) } + [activity(0, load: 50)])
+        let macro = TrainingCycle(level: .macro, phase: .build, name: "Build", dateRange: day(-13, hour: 0)...day(7, hour: 0))
+        let weeks = [(-13, MicroLoadRole.build), (-6, .build), (1, .recovery)].map { offset, role in
+            TrainingCycle(
+                level: .micro, phase: .build, loadRole: role, name: "Week \(offset)",
+                dateRange: day(offset, hour: 0)...day(offset + 6, hour: 0), parentID: macro.id)
+        }
+        try await world.store.upsert([macro] + weeks)
+        try await world.store.upsert([PlannedActivity(workoutID: world.easy.id, date: day(2), expectedLoadOverride: 30)])
+
+        let output = try await GetCycleStatsTool().run(.init(), context: world.context)
+        let root = try #require(output.cycles.first)
+        #expect(output.cycles.count == 1 && !output.truncated && root.id == macro.id && root.includesPlanned)
+        #expect(abs(root.load - 730) < 1e-9 && root.activityCount == 15 && root.bySport?.count == 1)
+        #expect(root.children.map(\.id) == weeks.map(\.id) && root.children[0].bySport == nil)
+        #expect(root.changeVsPrevious == nil && root.children[0].changeVsPrevious == nil)
+        #expect(abs(try #require(root.children[1].changeVsSamePhase).loadFraction) < 1e-9)
+        #expect(abs(try #require(root.children[2].changeVsPrevious).loadFraction - (30.0 / 350 - 1)) < 1e-9)
+        #expect(root.children[2].changeVsSamePhase == nil, "no earlier recovery week")
+        let fitness = try #require(root.children[1].fitness)
+        #expect(fitness.daysCovered == 7 && fitness.ctlGain > 0 && fitness.ctlStart == root.children[0].fitness?.ctlEnd)
+
+        let one = try await GetCycleStatsTool().run(.init(cycleID: weeks[1].id.uuidString), context: world.context)
+        #expect(one.cycles.map(\.id) == [weeks[1].id] && one.cycles[0].changeVsPrevious != nil && one.cycles[0].bySport != nil)
+        await #expect(throws: GetCycleStatsTool.UnknownCycle.self) {
+            try await GetCycleStatsTool().run(.init(cycleID: UUID().uuidString), context: world.context)
+        }
+    }
+
+    @Test("cycle stats leave out the deepest level of a very long plan, and say so")
+    func longCycleStats() async throws {
+        let world = try await makeWorld()
+        let empty = try await GetCycleStatsTool().run(.init(), context: world.context)
+        #expect(empty.cycles.isEmpty && empty.notes.count == 1)
+        let macro = TrainingCycle(level: .macro, phase: .base, name: "Base", dateRange: day(1, hour: 0)...day(700, hour: 0))
+        let weeks = (0..<GetCycleStatsTool.maximumCycles).map {
+            TrainingCycle(
+                level: .micro, phase: .base, name: "W\($0)", dateRange: day($0 * 7 + 1, hour: 0)...day($0 * 7 + 7, hour: 0),
+                parentID: macro.id)
+        }
+        try await world.store.upsert([macro] + weeks)
+        let output = try await GetCycleStatsTool().run(.init(), context: world.context)
+        #expect(output.truncated && output.cycles.map(\.id) == [macro.id] && output.cycles[0].children.isEmpty)
+        #expect(output.notes.contains { $0.contains("next one") })
+    }
+
     @Test("evaluating a plan reports findings in the range only, and a past range works")
     func evaluate() async throws {
         let world = try await makeWorld()
@@ -156,7 +205,7 @@ struct PlanReadToolsTests {
     func registry() {
         let schemas = ToolRegistry.trainingReadTools().schemas()
         #expect(schemas.map(\.name) == [
-            "compare_periods", "evaluate_plan", "explain_metric", "get_activity", "get_athlete_profile", "get_fitness_metrics",
+            "compare_periods", "evaluate_plan", "explain_metric", "get_activity", "get_athlete_profile", "get_cycle_stats", "get_fitness_metrics",
             "get_load_status", "get_period_stats", "list_activities", "list_courses", "list_cycles", "list_planned_activities", "list_races",
             "list_workouts",
         ])

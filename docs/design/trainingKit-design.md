@@ -1301,11 +1301,12 @@ struct PeriodStats: Sendable {
 }
 
 struct CycleStats: Identifiable, Sendable {
-    let id: UUID                          // cycle id
+    var id: UUID                          // cycle id
     let cycle: TrainingCycle
-    let period: PeriodStats
+    let period: PeriodStats               // delta = vs previous cycle of the same level
+    let deltaVsSamePhase: PeriodDelta?    // micros: vs last micro of the same phase and load role
+    let fitness: CycleFitness?            // nil when the series has none of the cycle's days
     let children: [CycleStats]            // meso → its micros, macro → its mesos
-    let fitness: CycleFitness
 }
 
 struct CycleFitness: Sendable {
@@ -1313,23 +1314,24 @@ struct CycleFitness: Sendable {
     let ctlEnd: Double
     var ctlGain: Double { ctlEnd - ctlStart }
     let peakATL: Double
-    let peakMonotony: Double
-    let peakStrain: Double
+    let peakMonotony: Double?
+    let peakStrain: Double?
     let minTSB: Double
     let loadVsPreviousSibling: Double?    // this micro's load / previous micro's load
+    let daysCovered: Int
 }
 
 extension StatisticsCalculator {
     func cycleStats(for cycles: [TrainingCycle], metrics: [FitnessMetrics],
                     activities: [Activity], plans: [PlannedActivity],
-                    workouts: [StructuredWorkout], athlete: AthleteProfile,
+                    workouts: [StructuredWorkout], races: [Race], athlete: AthleteProfile,
                     asOf today: Date) -> [CycleStats]
 }
 ```
 
 `WeeklyStats` is retained as a typealias-style convenience over `PeriodStats` for calendar weeks that aren't part of any cycle, so the weekly view works before the user has set up periodisation.
 
-The delta for a cycle compares against the previous sibling at the same level and, for micros, also exposes "vs last micro of the same phase" — a recovery week is meant to be lower than the build week before it, so the interesting comparison is recovery-to-recovery and build-to-build.
+The delta for a cycle compares against the previous cycle at the same level of the same plan, whatever its parent, and, for micros, also exposes "vs last micro of the same phase" — a recovery week is meant to be lower than the build week before it, so the interesting comparison is recovery-to-recovery and build-to-build.
 
 ### 10.4 Evaluator rules that need cycles
 

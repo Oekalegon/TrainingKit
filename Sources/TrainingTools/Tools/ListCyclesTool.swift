@@ -59,7 +59,7 @@ public struct ListCyclesTool: TrainingTool {
     public static let name = "list_cycles"
     public static let description = """
         The training cycles (macro, meso, micro) of the active plan that overlap a date range: level, phase, load role of a micro, \
-        dates, the cycle each sits in and the race it builds to. For totals over a cycle, call get_period_stats with its dates. \
+        dates, the cycle each sits in and the race it builds to. For totals and fitness of a cycle, call get_cycle_stats with its id. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false

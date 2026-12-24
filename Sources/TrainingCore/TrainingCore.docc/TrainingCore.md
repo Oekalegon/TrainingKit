@@ -224,6 +224,8 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``WeeklyDelta``
 - ``SportWeekStats``
 - ``PeriodStats``
+- ``CycleStats``
+- ``CycleFitness``
 - ``PeriodDelta``
 - ``SportPeriodStats``
 - ``StatisticsCalculator``

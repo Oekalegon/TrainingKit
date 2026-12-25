@@ -54,7 +54,7 @@ public struct EvaluatePlanTool: TrainingTool {
     public static let name = "evaluate_plan"
     public static let description = """
         Checks the active plan's projected fitness in a date range against the training guardrails (form band, monotony, strain, \
-        race-day form) and lists each finding with its day, rule, severity (info, warning, risk), value and threshold. \
+        race-day form, and planned runs from today against the weekday preferences) and lists each finding with its day, rule, severity (info, warning, risk), value and threshold. \
         The athlete decides what to do about them. \
         At most two years, and the earliest 200 findings (truncated says when there are more).
         """
@@ -86,7 +86,11 @@ public struct EvaluatePlanTool: TrainingTool {
             return moved
         }
         let evaluation = PlanEvaluator().evaluate(series, races: dayRaces, cycles: try await cycles)
-        let findings = evaluation.findings.filter { range.contains($0.day) }.map {
+        async let plans = context.stores.activePlannedActivities(in: range.lowerBound...horizon)
+        async let library = context.stores.workoutStore.workouts()
+        let weekdays = PlanEvaluator().weekdayFindings(
+            plans: try await plans, workouts: try await library, athlete: context.athlete, from: max(context.today, range.lowerBound))
+        let findings = (evaluation.findings + weekdays).sorted { $0.day < $1.day }.filter { range.contains($0.day) }.map {
             Finding(
                 day: ToolDay.string($0.day, in: zone), rule: ToolNames.snake($0.rule), severity: ToolNames.snake($0.severity),
                 value: $0.value, threshold: $0.threshold, subject: $0.subject)

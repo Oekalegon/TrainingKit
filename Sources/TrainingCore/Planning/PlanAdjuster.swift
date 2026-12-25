@@ -180,6 +180,8 @@ public struct PlanAdjuster: Sendable {
         case .tsbBand, .strain: return lower + downWeek
         case .longestRun: return lower + drop
         case .hardSessionsPerMicro, .hardSessionSpacing, .monotony: return ease + drop
+        // The day assigner places runs by the availability, so no volume change answers this.
+        case .weekdayPreference: return []
         case .raceDayTSB, .intensityDistribution: return []
         }
     }

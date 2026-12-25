@@ -206,6 +206,20 @@ struct PlanReadToolsTests {
         _ = try JSONEncoder().encode(output)
     }
 
+    @Test("evaluate_plan reports a planned run on a day the athlete can't run")
+    func weekdayPreference() async throws {
+        let world = try await makeWorld()
+        var athlete = world.context.athlete
+        athlete.runAvailability = RunAvailability(slots: [.monday: [.morning]])
+        try await world.store.save(athlete)
+        // 2025-12-23 is a Tuesday.
+        try await world.store.upsert([PlannedActivity(workoutID: world.easy.id, date: day(3))])
+        let context = ToolContext(stores: world.context.stores, sandbox: world.context.sandbox, today: today, athlete: athlete)
+        let output = try await EvaluatePlanTool().run(.init(from: "2025-12-21", to: "2025-12-31"), context: context)
+        let found = output.findings.filter { $0.rule == "weekday_preference" }
+        #expect(found.map(\.day) == ["2025-12-23"] && found.first?.subject == "unavailableDay")
+    }
+
     @Test("case names are snake_case and carry no associated values")
     func names() {
         #expect(ToolNames.snake(PlanRule.raceDayTSB) == "race_day_tsb")

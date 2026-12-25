@@ -46,6 +46,30 @@ struct ReadToolsTests {
         #expect(!json.contains("Test Athlete") && !json.contains("dateOfBirth") && !json.contains("sex"))
     }
 
+    @Test("the profile has each weekday's running availability and run types, the week's first day first")
+    func runningDays() async throws {
+        var (context, _) = try await makeContext()
+        #expect(try await GetAthleteProfileTool().run(NoToolInput(), context: context).runningDays.isEmpty)
+
+        var athlete = context.athlete
+        athlete.weekStartsOn = .monday
+        athlete.runAvailability = RunAvailability(
+            slots: [.tuesday: [.evening, .morning], .friday: [.morning], .sunday: [.morning]],
+            slotOptions: [.tuesday: [.evening: SlotOptions(longRunPossible: false, trackAvailable: true)]],
+            runsPerDay: [.tuesday: 2], dayRunTypes: [.sunday: [.long]], preferablyFree: [.friday])
+        context = ToolContext(stores: context.stores, sandbox: context.sandbox, today: context.today, athlete: athlete)
+        let days = try await GetAthleteProfileTool().run(NoToolInput(), context: context).runningDays
+
+        #expect(days.map(\.weekday) == ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])
+        let monday = days[0], tuesday = days[1], friday = days[4], sunday = days[6]
+        #expect(!monday.available && monday.parts.isEmpty && monday.runs == 0 && monday.allowedRunTypes.isEmpty)
+        #expect(tuesday.parts == ["morning", "evening"] && tuesday.longRunParts == ["morning"] && tuesday.trackParts == ["evening"])
+        #expect(tuesday.runs == 2 && !tuesday.preferablyFree && tuesday.namedRunTypes.isEmpty)
+        #expect(tuesday.allowedRunTypes == ["recovery", "easy", "threshold", "interval"], "the long run is named for Sunday only")
+        #expect(friday.preferablyFree && friday.runs == 1)
+        #expect(sunday.namedRunTypes == ["long"] && sunday.allowedRunTypes.contains("long") && sunday.allowedRunTypes.contains("easy"))
+    }
+
     @Test("activities come newest first, filtered by day range and sport, with the load and how it was worked out")
     func listing() async throws {
         let (context, _) = try await makeContext(activities: [

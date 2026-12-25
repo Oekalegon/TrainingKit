@@ -60,7 +60,7 @@ cannot read the token from there: it takes it from `TRAINING_MCP_TOKEN`.
 The tool set is §11.2 of the design doc, with these names; none of it is registered yet (only the framework exists:
 `ToolRegistry`, `ToolSchema`, `PlanSandbox`).
 
-- **Read** (KIT-15): `get_athlete_profile` (thresholds and zones per sport, the grade-cost curve in use and from when, body mass),
+- **Read** (KIT-15): `get_athlete_profile` (thresholds and zones per sport, the grade-cost curve in use and from when, body mass, and the weekdays the athlete can run on with the run types wanted there, KIT-35),
   `list_activities(range, sport?)` (summaries only, never streams), `get_fitness_metrics(range, resolution)`,
   `get_period_stats`, `get_cycle_stats`, `list_workouts`, `get_workout` (steps, KIT-29), `list_planned_activities(range)`, `list_cycles`, `list_races`, `list_courses`,
   `evaluate_plan(scope)`. Activity detail (zone time, splits) comes from a `get_activity` tool; samples only on request, downsampled.
@@ -133,7 +133,7 @@ plans, to the client they connected.
 
 | Tool | Health and personal fields |
 |---|---|
-| `get_athlete_profile` | heart-rate rest, maximum, threshold and zone method; threshold pace; power thresholds; height; body mass; grade-cost curve; main sport; week start; **time zone** (which places the athlete roughly) |
+| `get_athlete_profile` | heart-rate rest, maximum, threshold and zone method; threshold pace; power thresholds; height; body mass; grade-cost curve; main sport; week start; **time zone** (which places the athlete roughly); **the weekdays and parts of the day the athlete can run**, run types per day, runs per day, track access |
 | `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |

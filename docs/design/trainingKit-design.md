@@ -1401,7 +1401,7 @@ Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`train
 | `start_draft_plan(name, copyCurrent?, targetRaceID?)` / `reset_draft` | Starts the draft as a new plan / drops everything drafted |
 | `add_planned_activity(planned)` / `move_planned_activity` / `remove_planned_activity` | Edits the draft's planned workouts |
 | `create_workout(name, sport, blocks)` | Adds to the draft's library |
-| `layout_cycles(raceID, blocks, pattern, microDays)` | Runs `CycleLayoutBuilder` into a new plan's draft, with micro cycles of 7, 10 or 14 days |
+| `layout_cycles(raceID, blocks, pattern, microDays)` | Runs `CycleLayoutBuilder` into a new plan's draft, with micro cycles of 7, 10 or 14 days; the cycles are named after the plan |
 | `diff_sandbox` | The draft against the current plan, with its findings (read-only) |
 | `simulate_plan_change` (KIT-21) | Load, CTL, ATL, TSB and findings of the draft, with proposed workouts, against the approved plan; changes nothing |
 

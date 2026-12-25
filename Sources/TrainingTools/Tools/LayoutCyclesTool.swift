@@ -84,7 +84,7 @@ public struct LayoutCyclesTool: TrainingTool {
         day, each a phase (such as base, build, peak or taper) and its weeks. pattern is the load pattern of the micro \
         cycles: 3:1 (default), 2:1 or linear. microDays is the length of a micro cycle in days: 7 (default), 10 or 14; with \
         10 or 14, a block's weeks counts micro cycles of that length. from is the first day it may begin, today when left out. \
-        Returns the cycles with their dates, so place workouts to match.
+        The cycles are named after the plan. Returns the cycles with their dates, so place workouts to match.
         """
     public static let isMutating = true
 
@@ -92,7 +92,7 @@ public struct LayoutCyclesTool: TrainingTool {
 
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let notNewPlan = DraftRefused("Cycles are laid out in a new plan's draft only. Call start_draft_plan first.")
-        guard await context.sandbox.newPlan != nil else { throw notNewPlan }
+        guard let planName = await context.sandbox.newPlan?.name else { throw notNewPlan }
         var pattern: MesocycleTemplate
         switch input.pattern ?? "3:1" {
         case "3:1": pattern = .threeToOne
@@ -107,7 +107,7 @@ public struct LayoutCyclesTool: TrainingTool {
             throw DraftRefused("Give 1 to 12 blocks, each with weeks from 1 to 52 micro cycles.")
         }
         let macro = MacroTemplate(
-            name: "Draft",
+            name: planName,
             mesoBlocks: try input.blocks.map {
                 .init(phase: CyclePhase(try DraftSupport.checkName($0.phase)), microCount: $0.weeks)
             })

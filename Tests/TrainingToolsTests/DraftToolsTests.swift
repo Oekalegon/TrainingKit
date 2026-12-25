@@ -147,6 +147,8 @@ struct DraftToolsTests {
         _ = try await StartDraftPlanTool().run(.init(name: "Marathon", targetRaceID: race.id), context: world.context)
         let output = try await LayoutCyclesTool().run(input, context: world.context)
         #expect(output.cycles.contains { $0.level == "macro" } && output.cycles.contains { $0.level == "micro" })
+        // Named after the plan: they stay once it is active, so they mustn't call it a draft.
+        #expect(output.cycles.allSatisfy { $0.name.hasPrefix("Marathon") })
 
         // A later conversation has only the diff to learn the draft's cycles from (KIT-21).
         let read = try await DiffSandboxTool().run(.init(), context: world.context)

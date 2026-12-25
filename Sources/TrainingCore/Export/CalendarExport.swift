@@ -146,7 +146,7 @@ public struct CalendarExport: Sendable, Codable, Hashable {
         /// no linked plan, since recorded activities carry no laps or steps.
         public let steps: [Step]
         /// The planned workout's notes (KIT-37), of a planned entry or of the plan a completed activity fulfilled.
-        /// Absent without notes, and from files written before notes existed.
+        /// `null` without notes, and absent from files written before notes existed.
         public internal(set) var notes: String? = nil
     }
 

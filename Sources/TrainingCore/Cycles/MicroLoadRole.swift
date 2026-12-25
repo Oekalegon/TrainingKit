@@ -26,4 +26,26 @@ public enum MicroLoadRole: String, Sendable, Codable, Hashable, CaseIterable {
     public init(legacyPhase phase: CyclePhase) {
         self = MicroLoadRole(rawValue: phase.id) ?? .build
     }
+
+    /// The form (TSB) zone a micro with this role should end in: training for a build micro, recovery for a recovery
+    /// micro, and race for a taper (or race) micro, which is judged on race day when the race falls inside it.
+    ///
+    /// ``PlanGenerator`` sizes micros towards it, and cycle statistics check micros against it.
+    public var targetTSBZone: TSBZone {
+        switch self {
+        case .build: .training
+        case .recovery: .recovery
+        case .taper, .race: .race
+        }
+    }
+
+    /// The day a micro's form is held against ``targetTSBZone``: its last day, or for a taper (or race) micro the day of
+    /// the first race inside it.
+    func formCheckDay(in range: ClosedRange<Date>, raceDays: [Date], calendar: Calendar) -> Date {
+        let last = calendar.startOfDay(for: range.upperBound)
+        switch self {
+        case .build, .recovery: return last
+        case .taper, .race: return raceDays.filter { range.contains($0) }.min() ?? last
+        }
+    }
 }

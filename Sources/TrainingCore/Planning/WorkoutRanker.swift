@@ -179,13 +179,7 @@ public enum WorkoutRanker {
         let profileTypes: Set<SessionType>? = micro.flatMap { micro in
             resolved?.sessionProfiles[micro.phase].map { Set($0.map(\.sessionType)) }
         }.flatMap { $0.isEmpty ? nil : $0 }
-        let aim: Double? = micro?.loadRole.flatMap { role -> Double? in
-            switch role {
-            case .build: TSBZone.training.midpoint(guardrails: appliedGuardrails)
-            case .recovery: TSBZone.recovery.midpoint(guardrails: appliedGuardrails)
-            case .taper, .race: TSBZone.race.midpoint(guardrails: appliedGuardrails)
-            }
-        }
+        let aim: Double? = micro?.loadRole.flatMap { $0.targetTSBZone.midpoint(guardrails: appliedGuardrails) }
         let endDay = aimDay
 
         struct Scored {

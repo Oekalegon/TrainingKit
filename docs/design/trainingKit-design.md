@@ -1318,6 +1318,10 @@ struct CycleFitness: Sendable {
     let peakMonotony: Double?
     let peakStrain: Double?
     let minTSB: Double
+    let meanTSB: Double
+    let endTSB: Double                    // form of the last day covered
+    let daysInTSBZone: [TSBZone: Int]     // §8 zones, from the guardrails
+    let formCheck: CycleFormCheck?        // micros: form on the last day (race day in a taper) vs the role's zone
     let loadVsPreviousSibling: Double?    // this micro's load / previous micro's load
     let daysCovered: Int
 }
@@ -1326,9 +1330,11 @@ extension StatisticsCalculator {
     func cycleStats(for cycles: [TrainingCycle], metrics: [FitnessMetrics],
                     activities: [Activity], plans: [PlannedActivity],
                     workouts: [StructuredWorkout], races: [Race], athlete: AthleteProfile,
-                    asOf today: Date) -> [CycleStats]
+                    asOf today: Date, guardrails: PlanGuardrails) -> [CycleStats]
 }
 ```
+
+`formCheck` uses `MicroLoadRole.targetTSBZone`, the zones the plan generator sizes micros towards: training for build, recovery for recovery, race for taper (judged on race day when the race is in the micro). It is `nil` for mesos and macros, and while the series is warming up or doesn't reach the judged day.
 
 `WeeklyStats` is retained as a typealias-style convenience over `PeriodStats` for calendar weeks that aren't part of any cycle, so the weekly view works before the user has set up periodisation.
 

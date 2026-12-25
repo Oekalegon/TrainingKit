@@ -165,6 +165,32 @@ struct DraftToolsTests {
         #expect(new.macroCycleID == stored.first { $0.level == .macro }?.id)
     }
 
+    @Test("layout_cycles lays out micro cycles of the asked length, and refuses other lengths")
+    func cycleLength() async throws {
+        let world = try await makeWorld()
+        let race = Race(name: "Marathon", date: day(70), priority: .primary, distanceMeters: 42_195)
+        try await world.store.upsert([race])
+        _ = try await StartDraftPlanTool().run(.init(name: "Marathon", targetRaceID: race.id), context: world.context)
+        let blocks: [LayoutCyclesTool.Input.Block] = [.init(phase: "base", weeks: 5), .init(phase: "taper", weeks: 1)]
+
+        await #expect(throws: DraftRefused.self) {
+            try await LayoutCyclesTool().run(.init(raceID: race.id, blocks: blocks, microDays: 9), context: world.context)
+        }
+        let output = try await LayoutCyclesTool().run(
+            .init(raceID: race.id, blocks: blocks, pattern: "2:1", microDays: 10), context: world.context)
+        let micros = output.cycles.filter { $0.level == "micro" }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        // The first micro may be cut short by the start; the others are whole.
+        let lengths = try micros.dropFirst().map {
+            let from = try #require(formatter.date(from: $0.from))
+            let to = try #require(formatter.date(from: $0.to))
+            return Int(to.timeIntervalSince(from) / 86_400) + 1
+        }
+        #expect(!lengths.isEmpty && lengths.allSatisfy { $0 == 10 })
+        #expect(micros.contains { $0.loadRole == "recovery" })
+    }
+
     @Test("past and completed workouts can't be changed, and a failed call changes nothing")
     func history() async throws {
         let world = try await makeWorld()

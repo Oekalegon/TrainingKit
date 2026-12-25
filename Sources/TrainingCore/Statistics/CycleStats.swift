@@ -48,6 +48,15 @@ public struct CycleFitness: Sendable, Hashable {
     public let peakStrain: Double?
     /// The lowest TSB of a day.
     public let minTSB: Double
+    /// The mean TSB over the days.
+    public let meanTSB: Double
+    /// The TSB of the last day the series has: the form going into that day.
+    public let endTSB: Double
+    /// How many days fall in each ``TSBZone``; a zone with no day has no entry.
+    public let daysInTSBZone: [TSBZone: Int]
+    /// Whether a micro's form matches its load role; `nil` for macro and meso cycles, when the series doesn't have the
+    /// day that is judged, and while the series is still warming up on that day.
+    public let formCheck: CycleFormCheck?
     /// This cycle's load divided by the load of the previous cycle of the same level; `nil` when there is none or it was 0.
     public let loadVsPreviousSibling: Double?
     /// How many of the cycle's days the series has; fewer than the cycle's days when it starts later or ends earlier.
@@ -56,6 +65,7 @@ public struct CycleFitness: Sendable, Hashable {
     /// Creates a cycle's load and fitness.
     public init(
         ctlStart: Double, ctlEnd: Double, peakATL: Double, peakMonotony: Double?, peakStrain: Double?, minTSB: Double,
+        meanTSB: Double, endTSB: Double, daysInTSBZone: [TSBZone: Int], formCheck: CycleFormCheck?,
         loadVsPreviousSibling: Double?, daysCovered: Int
     ) {
         self.ctlStart = ctlStart
@@ -64,8 +74,34 @@ public struct CycleFitness: Sendable, Hashable {
         self.peakMonotony = peakMonotony
         self.peakStrain = peakStrain
         self.minTSB = minTSB
+        self.meanTSB = meanTSB
+        self.endTSB = endTSB
+        self.daysInTSBZone = daysInTSBZone
+        self.formCheck = formCheck
         self.loadVsPreviousSibling = loadVsPreviousSibling
         self.daysCovered = daysCovered
+    }
+}
+
+/// A micro's form against what its load role asks for (``MicroLoadRole/targetTSBZone``).
+public struct CycleFormCheck: Sendable, Hashable {
+    /// The day judged: the micro's last day, or race day for a taper (or race) micro with a race in it.
+    public let day: Date
+    /// The TSB of that day.
+    public let tsb: Double
+    /// The zone the load role asks for.
+    public let aimedZone: TSBZone
+    /// The zone ``tsb`` is in.
+    public let reachedZone: TSBZone
+    /// Whether the form is in the zone the role asks for.
+    public var matches: Bool { aimedZone == reachedZone }
+
+    /// Creates a form check.
+    public init(day: Date, tsb: Double, aimedZone: TSBZone, reachedZone: TSBZone) {
+        self.day = day
+        self.tsb = tsb
+        self.aimedZone = aimedZone
+        self.reachedZone = reachedZone
     }
 }
 
@@ -84,9 +120,10 @@ extension StatisticsCalculator {
     ///   - activities: Completed activities over the cycles.
     ///   - plans: Planned activities over the cycles.
     ///   - workouts: The library workouts `plans` reference.
-    ///   - races: Races to project like planned activities.
+    ///   - races: Races to project like planned activities. A taper micro's form is checked on the day of a race in it.
     ///   - athlete: Supplies the time zone and zone settings.
     ///   - today: The boundary between done and planned days.
+    ///   - guardrails: Where the ``TSBZone`` boundaries come from, as for ``PlanEvaluator``.
     /// - Returns: The cycles with no parent among `cycles`, oldest first, each with its descendants.
     public func cycleStats(
         for cycles: [TrainingCycle],
@@ -96,7 +133,8 @@ extension StatisticsCalculator {
         workouts: [StructuredWorkout],
         races: [Race] = [],
         athlete: AthleteProfile,
-        asOf today: Date
+        asOf today: Date,
+        guardrails: PlanGuardrails = PlanGuardrails()
     ) -> [CycleStats] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = athlete.timeZone
@@ -105,6 +143,7 @@ extension StatisticsCalculator {
                 < ($1.dateRange.lowerBound, $1.dateRange.upperBound, $1.id.uuidString)
         }
         let days = metrics.sorted { $0.day < $1.day }
+        let raceDays = races.map { calendar.startOfDay(for: $0.date) }
 
         var periods: [UUID: PeriodStats] = [:]
         var samePhase: [UUID: PeriodDelta] = [:]
@@ -133,20 +172,30 @@ extension StatisticsCalculator {
             guard let period = periods[cycle.id] else { return nil }
             return CycleStats(
                 cycle: cycle, period: period, deltaVsSamePhase: samePhase[cycle.id],
-                fitness: Self.fitness(over: cycle.dateRange, in: days, loadVsPreviousSibling: loadRatios[cycle.id], calendar: calendar),
+                fitness: Self.fitness(
+                    of: cycle, in: days, raceDays: raceDays, guardrails: guardrails, loadVsPreviousSibling: loadRatios[cycle.id],
+                    calendar: calendar),
                 children: (childrenByParent[cycle.id] ?? []).compactMap(stats))
         }
         return ordered.filter { !($0.parentID.map(ids.contains) ?? false) }.compactMap(stats)
     }
 
     private static func fitness(
-        over range: ClosedRange<Date>, in days: [FitnessMetrics], loadVsPreviousSibling: Double?, calendar: Calendar
+        of cycle: TrainingCycle, in days: [FitnessMetrics], raceDays: [Date], guardrails: PlanGuardrails,
+        loadVsPreviousSibling: Double?, calendar: Calendar
     ) -> CycleFitness? {
+        let range = cycle.dateRange
         let first = calendar.startOfDay(for: range.lowerBound)
         let last = calendar.startOfDay(for: range.upperBound)
         let inside = days.filter { $0.day >= first && $0.day <= last }
         guard let start = inside.first, let end = inside.last else { return nil }
         let before = days.last { $0.day < first }
+        let formCheck = cycle.loadRole.flatMap { role -> CycleFormCheck? in
+            let day = role.formCheckDay(in: first...last, raceDays: raceDays, calendar: calendar)
+            guard let judged = inside.first(where: { $0.day == day }), !judged.isWarmingUp else { return nil }
+            return CycleFormCheck(
+                day: day, tsb: judged.tsb, aimedZone: role.targetTSBZone, reachedZone: judged.tsbZone(guardrails: guardrails))
+        }
         return CycleFitness(
             ctlStart: before?.ctl ?? start.ctl,
             ctlEnd: end.ctl,
@@ -154,6 +203,10 @@ extension StatisticsCalculator {
             peakMonotony: inside.map(\.monotony).filter(\.isFinite).max(),
             peakStrain: inside.map(\.strain).filter(\.isFinite).max(),
             minTSB: inside.map(\.tsb).min() ?? end.tsb,
+            meanTSB: inside.map(\.tsb).reduce(0, +) / Double(inside.count),
+            endTSB: end.tsb,
+            daysInTSBZone: inside.reduce(into: [:]) { $0[$1.tsbZone(guardrails: guardrails), default: 0] += 1 },
+            formCheck: formCheck,
             loadVsPreviousSibling: loadVsPreviousSibling,
             daysCovered: inside.count)
     }

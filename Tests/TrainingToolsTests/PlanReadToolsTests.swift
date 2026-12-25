@@ -145,6 +145,10 @@ struct PlanReadToolsTests {
         #expect(root.children[2].changeVsSamePhase == nil, "no earlier recovery week")
         let fitness = try #require(root.children[1].fitness)
         #expect(fitness.daysCovered == 7 && fitness.ctlGain > 0 && fitness.ctlStart == root.children[0].fitness?.ctlEnd)
+        let zones = fitness.daysInTSBZone
+        #expect([zones.injuryRisk, zones.training, zones.recovery, zones.race, zones.detraining].compactMap(\.self).reduce(0, +) == 7)
+        #expect(fitness.meanTSB >= fitness.minTSB && fitness.endTSB >= fitness.minTSB)
+        #expect(root.fitness?.formCheck == nil, "a macro has no load role")
 
         let one = try await GetCycleStatsTool().run(.init(cycleID: weeks[1].id.uuidString), context: world.context)
         #expect(one.cycles.map(\.id) == [weeks[1].id] && one.cycles[0].changeVsPrevious != nil && one.cycles[0].bySport != nil)

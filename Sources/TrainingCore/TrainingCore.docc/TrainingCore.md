@@ -226,6 +226,7 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``PeriodStats``
 - ``CycleStats``
 - ``CycleFitness``
+- ``CycleFormCheck``
 - ``PeriodDelta``
 - ``SportPeriodStats``
 - ``StatisticsCalculator``

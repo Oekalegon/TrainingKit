@@ -300,15 +300,8 @@ public struct PlanGenerator: PlanCandidateProvider {
     ) -> (day: Date, tsb: Double, zone: TSBZone, guardrails: PlanGuardrails)? {
         // The evaluator's guardrails: the paradigm's overrides applied, as `PlanEvaluator` does.
         let guardrails = paradigm.resolved(for: request.targetRace).guardrailOverrides.applied(to: request.guardrails)
-        let zone: TSBZone
-        var day = calendar.startOfDay(for: micro.dateRange.upperBound)
-        switch micro.loadRole {
-        case .build: zone = .training
-        case .recovery: zone = .recovery
-        case .taper, .race:
-            zone = .race
-            if let raceDay = raceDays.filter({ micro.dateRange.contains($0) }).min() { day = raceDay }
-        }
+        let zone = micro.loadRole.targetTSBZone
+        let day = micro.loadRole.formCheckDay(in: micro.dateRange, raceDays: raceDays, calendar: calendar)
         return zone.midpoint(guardrails: guardrails).map { (day, $0, zone, guardrails) }
     }
 

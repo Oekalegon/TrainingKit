@@ -34,6 +34,27 @@ public struct GetCycleStatsTool: TrainingTool {
         public var loadFraction: Double?
     }
 
+    /// How many days fall in each form (TSB) zone; a zone with no day is left out.
+    public struct FormZoneDays: Codable, Sendable, Equatable {
+        public var injuryRisk: Int?
+        public var training: Int?
+        public var recovery: Int?
+        public var race: Int?
+        public var detraining: Int?
+    }
+
+    /// A micro's form against what its load role asks for.
+    public struct FormCheck: Codable, Sendable, Equatable {
+        /// The day judged, `yyyy-MM-dd`: the last day, or race day for a taper micro with a race in it.
+        public var day: String
+        public var tsb: Double
+        /// `training` for a build micro, `recovery` for a recovery micro, `race` for a taper micro.
+        public var aimedZone: String
+        /// `injury_risk`, `training`, `recovery`, `race` or `detraining`.
+        public var reachedZone: String
+        public var matches: Bool
+    }
+
     /// Load and fitness over a cycle.
     public struct Fitness: Codable, Sendable, Equatable {
         public var ctlStart: Double
@@ -41,6 +62,12 @@ public struct GetCycleStatsTool: TrainingTool {
         public var ctlGain: Double
         public var peakATL: Double
         public var minTSB: Double
+        public var meanTSB: Double
+        /// The form on the last day covered.
+        public var endTSB: Double
+        public var daysInTSBZone: FormZoneDays
+        /// Only on micros with a load role.
+        public var formCheck: FormCheck?
         public var peakMonotony: Double?
         public var peakStrain: Double?
         /// How many of the cycle's days these cover.
@@ -95,14 +122,16 @@ public struct GetCycleStatsTool: TrainingTool {
     public static let description = """
         Totals and fitness of a training cycle of the active plan, with the same for every cycle inside it (a macro's mesos, a \
         meso's micros): distance, duration, load, activity count, longest activity, easy share, CTL at the start and end, peak \
-        ATL, lowest TSB, and the change against the previous cycle of the same level (a micro also against the last one of the \
+        ATL, lowest, mean and end form (TSB), days in each form zone, whether a micro's form matches its load role (a build micro \
+        should end in the training zone, a recovery micro in the recovery zone, a taper micro in the race zone on race day; \
+        formCheck), and the change against the previous cycle of the same level (a micro also against the last one of the \
         same phase and load role). Without cycleID: the outermost cycle containing today, else the next one, else the last. \
         Past days count what was done, days after today what is planned. Use it, not your own sums.
         """
     public static let isMutating = false
 
     /// The most cycles returned; past it the deepest levels are left out.
-    public static let maximumCycles = 80
+    public static let maximumCycles = 70
 
     public init() {}
 
@@ -134,6 +163,10 @@ public struct GetCycleStatsTool: TrainingTool {
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",
             "Planned distance and duration are estimated from the pace model, not from past runs.",
             "CTL is fitness (42-day average load), ATL fatigue (7-day), TSB form; days after today are projections.",
+            "Form zones by TSB: injury_risk below -30, training -30 to -10, recovery -10 to 5, race 5 to 25, detraining from 25; "
+                + "daysInTSBZone leaves out zones with no day.",
+            "formCheck judges one day, the last (race day in a taper with a race); it is left out for mesos and macros, and when "
+                + "fitness is still warming up or the series doesn't reach that day.",
             "A change is left out when the earlier cycle had none of that figure.",
         ]
         let chosen: [CycleStats]
@@ -222,11 +255,23 @@ public struct GetCycleStatsTool: TrainingTool {
             fitness: stats.fitness.map {
                 Fitness(
                     ctlStart: rounded($0.ctlStart, 1), ctlEnd: rounded($0.ctlEnd, 1), ctlGain: rounded($0.ctlGain, 1),
-                    peakATL: rounded($0.peakATL, 1), minTSB: rounded($0.minTSB, 1),
+                    peakATL: rounded($0.peakATL, 1), minTSB: rounded($0.minTSB, 1), meanTSB: rounded($0.meanTSB, 1),
+                    endTSB: rounded($0.endTSB, 1), daysInTSBZone: formZoneDays($0.daysInTSBZone),
+                    formCheck: $0.formCheck.map {
+                        FormCheck(
+                            day: ToolDay.string($0.day, in: zone), tsb: rounded($0.tsb, 1), aimedZone: ToolNames.snake($0.aimedZone),
+                            reachedZone: ToolNames.snake($0.reachedZone), matches: $0.matches)
+                    },
                     peakMonotony: $0.peakMonotony.map { rounded($0, 2) }, peakStrain: $0.peakStrain.map { rounded($0, 0) },
                     daysCovered: $0.daysCovered)
             },
             children: depth > 0 ? stats.children.map { cycle($0, depth: depth - 1, detailed: false, zone: zone) } : [])
+    }
+
+    private static func formZoneDays(_ days: [TSBZone: Int]) -> FormZoneDays {
+        FormZoneDays(
+            injuryRisk: days[.injuryRisk], training: days[.training], recovery: days[.recovery], race: days[.race],
+            detraining: days[.detraining])
     }
 
     /// ``PeriodDelta`` gives 0 for a change from nothing, which would read as "the same": those figures are left out. The

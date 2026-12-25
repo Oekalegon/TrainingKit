@@ -93,7 +93,7 @@ unchanged copy of the current plan.
 **Tools.** `start_draft_plan`, `reset_draft`, `create_workout`, `add_planned_activity` (up to 100 a call),
 `move_planned_activity` (day, workout or load; a new day leaves its micro-cycle to the date, a new workout drops the
 hand-set load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
-current plan's cycle history is never rewritten) and `diff_sandbox`, which reads the draft back, its cycles with their
+current plan's cycle history is never rewritten; its micro cycles are 7, 10 or 14 days long) and `diff_sandbox`, which reads the draft back, its cycles with their
 phase and load role included, so that a later conversation can pick the draft up. Each change returns what
 `PlanEvaluator` finds from today on; the longest-run and paradigm rules are not run. The read tools keep showing
 the approved plan.

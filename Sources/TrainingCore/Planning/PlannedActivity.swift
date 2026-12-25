@@ -23,6 +23,15 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     /// The ``Course`` this workout is run on, or `nil` for none (IOS-156). Courses don't sync through iCloud, so a
     /// device may not have the course yet: a missing course reads as none. A plan stored without the field has none.
     public var courseID: UUID?
+    /// Free-text instructions for this day, for what the workout's steps can't say (KIT-37), or `nil` for none. They
+    /// belong to the planned day, not to the shared library workout. A plan stored without the field has none.
+    public var notes: String?
+
+    /// `notes` without surrounding white space and line breaks, or `nil` when nothing remains: how notes are stored.
+    public static func normalizedNotes(_ notes: String?) -> String? {
+        guard let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
 
     /// Creates a planned activity.
     ///
@@ -35,6 +44,7 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     ///   - cycleID: The micro-cycle this plan belongs to; derived from `date` when `nil`.
     ///   - planID: The training plan this belongs to, if any.
     ///   - courseID: The course it is run on, if any.
+    ///   - notes: Instructions for the day, if any; stored as ``normalizedNotes(_:)`` gives them.
     public init(
         id: UUID = UUID(),
         workoutID: UUID,
@@ -43,7 +53,8 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         completedActivityID: UUID? = nil,
         cycleID: UUID? = nil,
         planID: UUID? = nil,
-        courseID: UUID? = nil
+        courseID: UUID? = nil,
+        notes: String? = nil
     ) {
         self.id = id
         self.workoutID = workoutID
@@ -53,5 +64,6 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         self.cycleID = cycleID
         self.planID = planID
         self.courseID = courseID
+        self.notes = Self.normalizedNotes(notes)
     }
 }

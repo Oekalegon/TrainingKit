@@ -191,7 +191,8 @@ public struct CalendarImportPlanner: Sendable {
                 }
                 if let fromTemplate { templates.commit(fromTemplate.templateFileID) }
                 newPlans.append(PlannedActivity(
-                    workoutID: workoutID, date: date, expectedLoadOverride: loadOverride(for: entry, workout: workout, athlete: athlete)
+                    workoutID: workoutID, date: date, expectedLoadOverride: loadOverride(for: entry, workout: workout, athlete: athlete),
+                    notes: entry.notes
                 ))
             }
         }

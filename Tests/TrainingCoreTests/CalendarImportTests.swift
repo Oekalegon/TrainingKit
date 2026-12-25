@@ -49,6 +49,16 @@ struct CalendarImportTests {
         #expect(result.report == CalendarImportReport(added: 1, skippedDuplicates: 0, skippedPast: 0, rejected: []))
     }
 
+    @Test("a planned workout's notes survive the export and import")
+    func notesRoundTrip() throws {
+        let workout = try hillSprints()
+        let file = export(plans: [PlannedActivity(workoutID: workout.id, date: day(4), notes: "Drive up first")], workouts: [workout])
+
+        let result = plan(try CalendarExport.decode(from: file.jsonData()))
+
+        #expect(result.plans.first?.notes == "Drive up first")
+    }
+
     @Test("a file written before venues, with sport indoorRunning, imports as running indoors, even on an open template")
     func legacyIndoorRunningFile() throws {
         let workout = try BuiltInWorkoutTemplates.easyRun.instantiate()

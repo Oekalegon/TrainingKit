@@ -197,7 +197,8 @@ public struct CalendarExportBuilder: Sendable {
             durationSeconds: activity.duration,
             distanceMeters: activity.distanceMeters,
             plan: expected,
-            steps: workout.map { steps(of: $0, athlete: athlete, before: activity.start, excluding: activity.id) } ?? []
+            steps: workout.map { steps(of: $0, athlete: athlete, before: activity.start, excluding: activity.id) } ?? [],
+            notes: plan?.notes
         )
     }
 
@@ -224,7 +225,8 @@ public struct CalendarExportBuilder: Sendable {
             durationSeconds: expected.durationSeconds,
             distanceMeters: expected.distanceMeters,
             plan: nil,
-            steps: steps(of: workout, athlete: athlete, before: plan.date, excluding: nil)
+            steps: steps(of: workout, athlete: athlete, before: plan.date, excluding: nil),
+            notes: plan.notes
         )
     }
 

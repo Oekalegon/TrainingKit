@@ -198,6 +198,20 @@ struct DraftToolsTests {
         await #expect(throws: DraftRefused.self) { try await LayoutCyclesTool().run(input, context: world.context) }
     }
 
+    @Test("a drafted run on a day the athlete can't run is a finding in the draft and in what_if")
+    func weekdayPreference() async throws {
+        let world = try await makeWorld()
+        var athlete = world.context.athlete
+        athlete.runAvailability = RunAvailability(slots: [.monday: [.morning]])
+        try await world.store.save(athlete)
+        let sandbox = try await PlanSandbox(snapshotOf: world.stores, range: day(-60)...day(200))
+        let simulated = await sandbox.simulate(engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: today)
+        let found = simulated.evaluation.findings.filter { $0.rule == .weekdayPreference }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = athlete.timeZone
+        #expect(!found.isEmpty && found.allSatisfy { calendar.component(.weekday, from: $0.day) != Weekday.monday.rawValue })
+    }
+
     @Test("past and completed workouts can't be changed, and a failed call changes nothing")
     func history() async throws {
         let world = try await makeWorld()

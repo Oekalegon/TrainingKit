@@ -322,7 +322,9 @@ public actor PlanSandbox {
             athlete: athlete,
             today: today
         )
-        let evaluation = evaluator.evaluate(metrics, races: races, cycles: set.cycles, guardrails: guardrails)
+        let base = evaluator.evaluate(metrics, races: races, cycles: set.cycles, guardrails: guardrails)
+        let weekdays = evaluator.weekdayFindings(plans: set.plans, workouts: set.workouts, athlete: athlete, from: today)
+        let evaluation = PlanEvaluation(findings: (base.findings + weekdays).sorted { $0.day < $1.day })
         return SimulationResult(metrics: metrics, evaluation: evaluation)
     }
 

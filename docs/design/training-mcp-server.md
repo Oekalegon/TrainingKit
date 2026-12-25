@@ -95,7 +95,7 @@ unchanged copy of the current plan.
 hand-set load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
 current plan's cycle history is never rewritten; its micro cycles are 7, 10 or 14 days long) and `diff_sandbox`, which reads the draft back, its cycles with their
 phase and load role included, so that a later conversation can pick the draft up. Each change returns what
-`PlanEvaluator` finds from today on; the longest-run and paradigm rules are not run. The read tools keep showing
+`PlanEvaluator` finds from today on, including planned runs that don't fit the weekday preferences (`weekdayPreference`, KIT-36); the longest-run and paradigm rules are not run. The read tools keep showing
 the approved plan.
 
 **What if (KIT-21).** `simulate_plan_change` compares the approved plan with the draft, plus workouts added (a day with a

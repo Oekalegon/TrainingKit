@@ -1,6 +1,8 @@
 /// Which guardrail a ``PlanFinding`` came from.
 ///
-/// The first four run on `[FitnessMetrics]` alone; ``longestRun`` reads the `sessions`
+/// ``weekdayPreference`` comes from ``PlanEvaluator/weekdayFindings(plans:workouts:athlete:from:)``, which
+/// needs the planned activities and the athlete. Of the others, the first four run on `[FitnessMetrics]`
+/// alone; ``longestRun`` reads the `sessions`
 /// parameter of ``PlanEvaluator/evaluate(_:races:cycles:guardrails:sessions:paradigm:targetRace:)`` and finds
 /// nothing without them. The last three are the paradigm rules: they run only when a
 /// ``TrainingParadigm`` is supplied, and the two that read micros also need `cycles`.
@@ -32,4 +34,7 @@ public enum PlanRule: Sendable, Codable, Hashable {
     /// More hard sessions in a micro than ``TrainingParadigm/maxHardSessionsPerMicro`` allows for
     /// its length. A ``Severity/risk``.
     case hardSessionsPerMicro
+    /// A planned run that doesn't fit the athlete's ``RunAvailability``; ``PlanFinding/subject`` says how.
+    /// A ``Severity/warning``.
+    case weekdayPreference
 }

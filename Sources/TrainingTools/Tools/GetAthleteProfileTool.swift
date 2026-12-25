@@ -117,8 +117,9 @@ public struct GetAthleteProfileTool: TrainingTool {
             runningDays: Self.runningDays(athlete),
             notes: [
                 "runningDays is what the athlete set for planning: put a run only on an available day, a type only on a day that "
-                    + "allows it, a long run only in longRunParts, and use a preferablyFree day last. The draft tools don't check "
-                    + "this. An empty list means nothing is set, so ask. How many runs a week the athlete wants isn't given here.",
+                    + "allows it, a long run only in longRunParts, and use a preferablyFree day last. The draft tools report "
+                    + "weekdayPreference findings for all but preferablyFree. "
+                    + "An empty list means nothing is set, so ask. How many runs a week the athlete wants isn't given here.",
                 "Run types are not the same words as a workout's sessionType: threshold is a tempo session, and threshold and interval "
                     + "are the two hard types, so count other hard sessions such as hill_repeats as one of them.",
                 "Heart rate is in beats per minute, pace in seconds per kilometre, power in watts, body mass in kilograms.",

@@ -159,12 +159,14 @@ public struct GetCycleStatsTool: TrainingTool {
             for: cycles, metrics: metrics, activities: activities, plans: plans, workouts: workouts, races: races,
             athlete: context.athlete, asOf: context.today)
 
+        let guardrails = PlanGuardrails()
         var notes = [
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",
             "Planned distance and duration are estimated from the pace model, not from past runs.",
             "CTL is fitness (42-day average load), ATL fatigue (7-day), TSB form; days after today are projections.",
-            "Form zones by TSB: injury_risk below -30, training -30 to -10, recovery -10 to 5, race 5 to 25, detraining from 25; "
-                + "daysInTSBZone leaves out zones with no day.",
+            "Form zones by TSB: injury_risk below -30, training -30 to -10, recovery -10 to \(Int(guardrails.minTSBOnRaceDay)), race "
+                + "\(Int(guardrails.minTSBOnRaceDay)) to \(Int(guardrails.maxTSBOnRaceDay)), detraining from there. daysInTSBZone leaves "
+                + "out zones with no day. Form in the first 42 days of the athlete's history is still warming up.",
             "formCheck judges one day, the last (race day in a taper with a race); it is left out for mesos and macros, and when "
                 + "fitness is still warming up or the series doesn't reach that day.",
             "A change is left out when the earlier cycle had none of that figure.",

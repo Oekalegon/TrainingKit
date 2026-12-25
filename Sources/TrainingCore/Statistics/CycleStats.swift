@@ -2,7 +2,7 @@ import Foundation
 
 /// What a training cycle added up to, with the same for the cycles inside it (design doc §10.3).
 ///
-/// Computed by ``StatisticsCalculator/cycleStats(for:metrics:activities:plans:workouts:races:athlete:asOf:)``.
+/// Computed by ``StatisticsCalculator/cycleStats(for:metrics:activities:plans:workouts:races:athlete:asOf:guardrails:)``.
 public struct CycleStats: Identifiable, Sendable, Hashable {
     /// The cycle.
     public let cycle: TrainingCycle
@@ -80,28 +80,6 @@ public struct CycleFitness: Sendable, Hashable {
         self.formCheck = formCheck
         self.loadVsPreviousSibling = loadVsPreviousSibling
         self.daysCovered = daysCovered
-    }
-}
-
-/// A micro's form against what its load role asks for (``MicroLoadRole/targetTSBZone``).
-public struct CycleFormCheck: Sendable, Hashable {
-    /// The day judged: the micro's last day, or race day for a taper (or race) micro with a race in it.
-    public let day: Date
-    /// The TSB of that day.
-    public let tsb: Double
-    /// The zone the load role asks for.
-    public let aimedZone: TSBZone
-    /// The zone ``tsb`` is in.
-    public let reachedZone: TSBZone
-    /// Whether the form is in the zone the role asks for.
-    public var matches: Bool { aimedZone == reachedZone }
-
-    /// Creates a form check.
-    public init(day: Date, tsb: Double, aimedZone: TSBZone, reachedZone: TSBZone) {
-        self.day = day
-        self.tsb = tsb
-        self.aimedZone = aimedZone
-        self.reachedZone = reachedZone
     }
 }
 

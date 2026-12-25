@@ -1376,7 +1376,7 @@ Read-only:
 
 | Tool | Returns |
 |---|---|
-| `get_athlete_profile` | HR rest/max, zones, pace model, week start |
+| `get_athlete_profile` | HR rest/max, zones, pace model, week start, running availability per weekday |
 | `list_activities(range, sport?)` | `ActivitySummary` list (no raw HR samples — too large, no value to the model) |
 | `get_fitness_metrics(range, resolution: daily\|weekly)` | `FitnessMetrics` series, projected flag included |
 | `get_period_stats(range)` / `get_cycle_stats(cycleID?)` | `PeriodStats` / nested `CycleStats` |

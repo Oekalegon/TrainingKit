@@ -71,7 +71,7 @@ struct CalendarExportTests {
     func fulfilledPlanRidesAlong() throws {
         let tempo = workout(templateID: tempoTemplate.id)
         let activity = run(on: 1)
-        let plan = PlannedActivity(workoutID: tempo.id, date: day(1), completedActivityID: activity.id)
+        let plan = PlannedActivity(workoutID: tempo.id, date: day(1), completedActivityID: activity.id, notes: "Drive up first")
 
         let entries = build(activities: [activity], plans: [plan], workouts: [tempo]).days[1].activities
 
@@ -80,6 +80,7 @@ struct CalendarExportTests {
         #expect(entry.status == .completed)
         #expect(entry.name == "Tempo 3 × 8 min")
         #expect(entry.template == "Tempo Run")
+        #expect(entry.notes == "Drive up first")
         let planned = try #require(entry.plan)
         #expect(planned.name == "Tempo 3 × 8 min")
         #expect(planned.trimpSource == .estimated)

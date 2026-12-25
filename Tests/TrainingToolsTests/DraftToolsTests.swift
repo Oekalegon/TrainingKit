@@ -107,11 +107,15 @@ struct DraftToolsTests {
     func newPlanIsPromoted() async throws {
         let world = try await makeWorld()
         _ = try await StartDraftPlanTool().run(.init(name: "Spring"), context: world.context)
+        let nextID = world.next.id
+        try await world.sandbox.edit(asOf: today) { draft in
+            for index in draft.plans.indices where draft.plans[index].id == nextID { draft.plans[index].notes = "Strides" }
+        }
         _ = try await RemovePlannedActivityTool().run(.init(ids: [world.later.id]), context: world.context)
         let diff = await world.sandbox.diff()
         #expect(diff.newPlan?.name == "Spring")
         #expect(diff.plans.removed == [world.later], "past and completed workouts aren't shown as removed")
-        #expect(diff.plans.added.isEmpty && diff.plans.modified.isEmpty)
+        #expect(diff.plans.added.isEmpty)
         #expect(try await world.store.trainingPlans().count == 1)
 
         try await world.sandbox.commit(to: world.stores, expectedRevision: diff.revision, today: today)
@@ -124,6 +128,7 @@ struct DraftToolsTests {
         #expect(stored.filter { $0.planID == world.current.id }.count == 3, "the old plan keeps its workouts")
         let copies = stored.filter { $0.planID == new.id }
         #expect(copies.map(\.date) == [world.next.date] && copies.first?.id != world.next.id)
+        #expect(copies.first?.notes == "Strides")
         #expect(try await world.stores.activePlannedActivities(in: day(0)...day(200)).map(\.planID) == [new.id])
     }
 

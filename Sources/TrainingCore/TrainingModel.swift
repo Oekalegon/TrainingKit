@@ -276,6 +276,24 @@ public final class TrainingModel {
         await recompute(asOf: today)
     }
 
+    /// Sets the notes of the planned activity with id `id`, or takes them off with `nil` or blank text (KIT-37), and
+    /// reloads ``plans``. Nothing else of the plan changes, so the series isn't recomputed. A completed workout's
+    /// notes can be changed too. A no-op if `id` doesn't exist in the store.
+    ///
+    /// - Parameters:
+    ///   - notes: The instructions for the day; stored as ``PlannedActivity/normalizedNotes(_:)`` gives them.
+    ///   - id: The planned activity.
+    /// - Throws: Whatever the stores throw.
+    public func setNotes(_ notes: String?, forPlan id: UUID) async throws {
+        let notes = PlannedActivity.normalizedNotes(notes)
+        guard var plan = try await stores.planStore.plan(id: id), plan.notes != notes else { return }
+        plan.notes = notes
+        try await stores.planStore.upsert([plan])
+        if let loadedRange {
+            plans = try await stores.activePlannedActivities(in: loadedRange)
+        }
+    }
+
     /// Removes the library workout with id `id` if no plan in the store references it, reloads
     /// ``workouts`` and recomputes (MVP2-41) — the cleanup after a plan is repointed at a freshly
     /// instantiated copy of its workout, so the old one doesn't linger unreferenced.

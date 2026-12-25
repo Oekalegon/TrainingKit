@@ -145,6 +145,9 @@ public struct CalendarExport: Sendable, Codable, Hashable {
         /// which are what was intended, not what was recorded. Empty for a completed activity with
         /// no linked plan, since recorded activities carry no laps or steps.
         public let steps: [Step]
+        /// The planned workout's notes (KIT-37), of a planned entry or of the plan a completed activity fulfilled.
+        /// `null` without notes, and absent from files written before notes existed.
+        public internal(set) var notes: String? = nil
     }
 
     /// One step of a planned workout.
@@ -296,7 +299,7 @@ extension CalendarExport.Metrics {
 extension CalendarExport.Entry {
     private enum CodingKeys: String, CodingKey {
         case status, start, name, sport, venue, template, templateID, parameterValues, sourceID, intensity, trimp, trimpSource
-        case durationSeconds, distanceMeters, plan, steps
+        case durationSeconds, distanceMeters, plan, steps, notes
     }
 
     /// Decodes an entry, reading a missing `steps` as empty so files written before steps were
@@ -319,6 +322,7 @@ extension CalendarExport.Entry {
         distanceMeters = try container.decodeIfPresent(Double.self, forKey: .distanceMeters)
         plan = try container.decodeIfPresent(CalendarExport.PlannedValues.self, forKey: .plan)
         steps = try container.decodeIfPresent([CalendarExport.Step].self, forKey: .steps) ?? []
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -339,6 +343,7 @@ extension CalendarExport.Entry {
         try container.encode(distanceMeters, forKey: .distanceMeters)
         try container.encode(plan, forKey: .plan)
         try container.encode(steps, forKey: .steps)
+        try container.encode(notes, forKey: .notes)
     }
 }
 

@@ -492,7 +492,8 @@ public actor PlanSandbox {
         let plans = draft.plans.map { planned in
             PlannedActivity(
                 workoutID: planned.workoutID, date: planned.date, expectedLoadOverride: planned.expectedLoadOverride,
-                cycleID: planned.cycleID.flatMap { cycleIDs[$0] }, planID: plan.id, courseID: planned.courseID)
+                cycleID: planned.cycleID.flatMap { cycleIDs[$0] }, planID: plan.id, courseID: planned.courseID,
+                notes: planned.notes)
         }
         var stored = plan
         // The first macro-cycle still running or to come; a copy also holds those of earlier seasons.

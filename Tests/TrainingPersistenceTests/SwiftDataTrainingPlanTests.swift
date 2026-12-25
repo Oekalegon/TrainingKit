@@ -105,7 +105,7 @@ struct SwiftDataTrainingPlanTests {
         let proposed = workout()
         let macro = TrainingCycle(level: .macro, phase: .base, name: "Macro", dateRange: day(0)...day(13))
         let candidate = PlanCandidate(
-            cycles: [macro], plannedActivities: [PlannedActivity(workoutID: proposed.id, date: day(2))],
+            cycles: [macro], plannedActivities: [PlannedActivity(workoutID: proposed.id, date: day(2), notes: "Strides")],
             workouts: [proposed], sessions: [], metrics: []
         )
         let proposal = PlanProposal(
@@ -117,7 +117,7 @@ struct SwiftDataTrainingPlanTests {
         #expect(try await store.trainingPlan(id: draft.id)?.status == .draft)
         #expect(try await store.workout(id: proposed.id) != nil)
         #expect(try await model.cycles(ofPlan: draft.id, in: day(-1)...day(20)).count == 1)
-        #expect(try await model.plannedActivities(ofPlan: draft.id, in: day(-1)...day(20)).count == 1)
+        #expect(try await model.plannedActivities(ofPlan: draft.id, in: day(-1)...day(20)).map(\.notes) == ["Strides"])
 
         let active = try await model.commit(proposal, named: "Active", activate: true, asOf: day(0))
         let plans = try await store.trainingPlans()

@@ -94,7 +94,8 @@ extension TrainingModel {
         let activities = stamped.plannedActivities.map { activity in
             PlannedActivity(
                 workoutID: activity.workoutID, date: activity.date, expectedLoadOverride: activity.expectedLoadOverride,
-                cycleID: activity.cycleID.flatMap { newCycleIDs[$0] }, planID: draft.id, courseID: activity.courseID
+                cycleID: activity.cycleID.flatMap { newCycleIDs[$0] }, planID: draft.id, courseID: activity.courseID,
+                notes: activity.notes
             )
         }
         draft.macroCycleID = draft.macroCycleID.flatMap { newCycleIDs[$0] }

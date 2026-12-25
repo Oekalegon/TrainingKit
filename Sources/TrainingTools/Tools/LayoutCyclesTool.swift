@@ -39,7 +39,8 @@ public struct LayoutCyclesTool: TrainingTool {
 
         public static let example = Input(
             raceID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-            blocks: [Block(phase: "base", weeks: 8), Block(phase: "taper", weeks: 2)], pattern: "3:1", from: "2027-01-04", microDays: 7)
+            blocks: [Block(phase: "base", weeks: 8), Block(phase: "taper", weeks: 2)], pattern: "3:1", from: "2027-01-04",
+            microDays: 7)
     }
 
     /// One cycle of the layout.
@@ -82,8 +83,8 @@ public struct LayoutCyclesTool: TrainingTool {
         making that race the plan's target. Call start_draft_plan first. blocks are in time order, the last one ending on race \
         day, each a phase (such as base, build, peak or taper) and its weeks. pattern is the load pattern of the micro \
         cycles: 3:1 (default), 2:1 or linear. microDays is the length of a micro cycle in days: 7 (default), 10 or 14; with \
-        10 or 14, a block's weeks counts micro cycles of that length. from is the first day it may begin, today when left out. Returns the cycles with their dates, \
-        so place workouts to match.
+        10 or 14, a block's weeks counts micro cycles of that length. from is the first day it may begin, today when left out. \
+        Returns the cycles with their dates, so place workouts to match.
         """
     public static let isMutating = true
 
@@ -103,7 +104,7 @@ public struct LayoutCyclesTool: TrainingTool {
         guard [7, 10, 14].contains(microDays) else { throw DraftRefused("microDays is 7, 10 or 14.") }
         pattern.microLengthDays = microDays
         guard (1...12).contains(input.blocks.count), input.blocks.allSatisfy({ (1...52).contains($0.weeks) }) else {
-            throw DraftRefused("Give 1 to 12 blocks of 1 to 52 weeks.")
+            throw DraftRefused("Give 1 to 12 blocks, each with weeks from 1 to 52 micro cycles.")
         }
         let macro = MacroTemplate(
             name: "Draft",

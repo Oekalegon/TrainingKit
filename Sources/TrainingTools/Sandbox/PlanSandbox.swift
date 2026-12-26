@@ -185,6 +185,7 @@ public actor PlanSandbox {
     }
 
     /// Replaces the cycles of a new plan's draft and points the plan at the race they build to, in one step.
+    /// A paradigm a copy took over is dropped: its rules belong to the layout that is replaced.
     ///
     /// - Parameters:
     ///   - cycles: The new cycles.
@@ -197,6 +198,7 @@ public actor PlanSandbox {
         guard !isClosed else { throw PlanSandboxError.closed }
         guard newPlan != nil else { return false }
         newPlan?.targetRaceID = targetRaceID
+        newPlan?.paradigm = nil
         working.cycles = cycles
         // A workout's cycle follows from its date once the old cycles are gone.
         for index in working.plans.indices { working.plans[index].cycleID = nil }

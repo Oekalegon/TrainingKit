@@ -27,6 +27,25 @@ struct PlanSandboxTests {
         return (store, stores, athlete)
     }
 
+    @Test("a copy of the current plan keeps its paradigm until its cycles are laid out anew")
+    func copyKeepsParadigm() async throws {
+        let (store, _, _) = try await makeStores()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store, trainingPlanStore: store
+        )
+        try await store.upsertTrainingPlan(TrainingPlan(name: "Now", status: .active, paradigm: .triphasic))
+        let sandbox = try await PlanSandbox(snapshotOf: stores)
+
+        try await sandbox.startNewPlan(named: "Copy", copyingCurrent: true, today: day(0))
+        #expect(await sandbox.newPlan?.paradigm == .triphasic)
+        try await sandbox.layOut([], targetRaceID: UUID(), today: day(0))
+        #expect(await sandbox.newPlan?.paradigm == nil)
+
+        try await sandbox.startNewPlan(named: "Empty", copyingCurrent: false, today: day(0))
+        #expect(await sandbox.newPlan?.paradigm == nil)
+    }
+
     @Test("init throws without a saved athlete profile")
     func initThrowsWithoutAthlete() async throws {
         let store = InMemoryStore()

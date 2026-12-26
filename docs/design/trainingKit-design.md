@@ -1039,6 +1039,7 @@ struct StatisticsCalculator: Sendable {
   - An `.open` step takes the **recency-weighted median** time (the weights `LinkedActivityRefinedEstimator` uses for TRIMP: a run's weight halves for every 60 days it is older than the newest run) the same step (same block/step position) took in earlier runs of the same workout, else of workouts from the same template; a run of the same workout that lasted less than 75% of the workout's fixed steps (everything but its open steps, whose length is what's being learned; a session cut short) is skipped, and when none of the workout's runs is usable the template's are, else `WorkoutDurationEstimator.defaultOpenStepDuration`.
   - Paces are moving paces at both levels: stretches slower than 0.5 m/s (stops) count towards neither. An open step's learned duration is elapsed time, stops included. Ages for the recency weight count from the newest usable activity, not the plan date, so a workout planned weeks ahead isn't forecast less confidently.
   - With no match and no open-step evidence the projection is exactly the `PaceModel` one. Each step keeps its target zone; only the duration of distance and open steps changes, and with it their time in that zone. Load estimates (`TRIMPPlanEstimator`) still use `WorkoutDurationEstimator`.
+  - **Range (KIT-34).** Per zone, the weighted standard deviation of the matches' speeds (matches with at least 60 s in the zone, at least two of them; a zone without takes the mean of the others), as a fraction of their mean and at most 30 %. `WorkoutProjection.distanceRangeMeters` and `durationRange` apply it to every step at once, as on a slow or a fast day: timed and open steps vary in distance, distance steps in duration. Open steps' own durations are not varied.
   - The calendar export uses the same forecast (`CalendarExportBuilder.paceHistory`).
 - `WeeklyDelta.distanceFraction` is the "10 % rule" number; `PlanEvaluator` (§8.2) can add a `maxWeeklyDistanceIncrease` guardrail on it — it's a cruder signal than CTL ramp but runners recognise it.
 - Rolling views (4-week averages, monthly, year-to-date) are derived from `[WeeklyStats]` in the app rather than being separate calculators.
@@ -1395,7 +1396,7 @@ Read-only:
 | `get_period_stats(range)` / `get_cycle_stats(cycleID?)` | `PeriodStats` / nested `CycleStats` |
 | `list_workouts(sport?)` | Library, step structure summarised |
 | `get_workout(workoutIDs?, plannedIDs?, draft?)` | Steps, targets and template parameter values (KIT-29) |
-| `list_planned_activities(range)` | Plans with expected load |
+| `list_planned_activities(range)`, `get_workout` | Plans with an estimate per session: distance, duration and load, with a range (KIT-34) |
 | `list_cycles(range)` | Cycle tree |
 | `list_races` | Upcoming races/goals |
 | `evaluate_plan(scope: committed\|sandbox)` | `PlanEvaluation` findings, grouped by rule |
@@ -1411,6 +1412,8 @@ Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`train
 | `set_notes(cycles?, planned?)` (KIT-39) | Writes notes on the draft's cycles and planned workouts, moving nothing; up to 500 characters each, an empty string removes them |
 | `diff_sandbox` | The draft against the current plan, with its findings (read-only) |
 | `simulate_plan_change` (KIT-21) | Load, CTL, ATL, TSB and findings of the draft, with proposed workouts, against the approved plan; changes nothing |
+
+**Session estimates (KIT-34).** `list_planned_activities` and `get_workout` give each session's distance, duration and load, forecast as the app does: paces from the last 180 days of activities (`PaceHistory`, cut off at the plan's date), at today's fitness. `basis` says whether earlier workouts or only the pace table were used. The pace table holds running paces, so another sport has a distance only when earlier workouts give one, and strength work has none. `get_period_stats` and `get_cycle_stats` use the same forecast, so sessions add up to them. Every tool that estimates planned load, the fitness series and the draft assessment included, uses `LinkedActivityRefinedEstimator` over all completed plans. A page of `list_planned_activities` holds 60 by default.
 
 **Notes (KIT-39).** `list_cycles`, `list_planned_activities`, `diff_sandbox` and `layout_cycles` return notes. `add_planned_activity` and `move_planned_activity` take them, and `layout_cycles` takes the season's (on the macro cycle) and each block's (on its first meso cycle). Like every other change they are drafted, and the athlete approves them in the Mac app. The tool descriptions ask for short reasoning, not the steps again.
 

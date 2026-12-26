@@ -35,7 +35,8 @@ enum ToolForecast {
 
 /// What one planned session is expected to amount to.
 public struct SessionEstimate: Codable, Sendable, Equatable {
-    /// The expected distance; left out for strength sessions and without heart-rate zones.
+    /// The expected distance; left out for strength sessions, without heart-rate zones, and for a sport other than
+    /// running that only the pace table (a running one) could forecast.
     public var distanceMeters: Double?
     /// The distance on a slower and on a faster day; left out when too few past workouts say.
     public var distanceMinMeters: Double?
@@ -72,7 +73,13 @@ struct SessionEstimator {
         let projection = StatisticsCalculator().projection(
             for: workout, athlete: athlete, paceHistory: paceHistory, before: date, excluding: activityID)
         let load = loadOverride ?? estimator.excludingReferences(onOrAfter: date).estimatedLoad(for: workout, athlete: athlete).value
-        let hasDistance = workout.sport != .strength
+        // The pace table holds running paces: it says nothing about a ride or a swim, or the distance of strength work.
+        let hasDistance: Bool
+        switch workout.sport {
+        case .running: hasDistance = true
+        case .strength, .coreStrengthTraining: hasDistance = false
+        case .cycling, .swimming, .walking, .rowing, .hiking, .other: hasDistance = projection.matchedActivityCount > 0
+        }
         func whole(_ value: Double) -> Double { value.rounded() }
         // A session of timed steps takes the same time on a slow and a fast day: no range then.
         let durations = projection.durationRange.flatMap { whole($0.lowerBound) < whole($0.upperBound) ? $0 : nil }

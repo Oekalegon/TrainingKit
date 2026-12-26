@@ -42,6 +42,45 @@ struct SessionEstimateTests {
         return (context, easy)
     }
 
+    @Test("a distance step varies in duration, not in distance")
+    func distanceStep() async throws {
+        let (context, _) = try await makeContext(activities: [run(daysAgo: 3, speed: 2.5), run(daysAgo: 6, speed: 3.0)])
+        let long = StructuredWorkout(
+            name: "Long", sport: .running,
+            blocks: [WorkoutBlock(steps: [WorkoutStep(kind: .work, goal: .distance(5_000), target: .heartRateZone(2))])])
+        let estimate = try await SessionEstimator(context).estimate(long, on: day(1))
+        #expect(estimate.distanceMinMeters == 5_000 && estimate.distanceMaxMeters == 5_000)
+        let shortest = try #require(estimate.durationMinSeconds)
+        let longest = try #require(estimate.durationMaxSeconds)
+        #expect(shortest < estimate.durationSeconds && estimate.durationSeconds < longest)
+    }
+
+    @Test("a ride has no distance from the running pace table, and strength work has none at all")
+    func otherSports() async throws {
+        let (context, easy) = try await makeContext(activities: [])
+        let estimator = try await SessionEstimator(context)
+        for sport in [Sport.cycling, .strength, .coreStrengthTraining] {
+            let workout = StructuredWorkout(name: "Other", sport: sport, blocks: easy.blocks)
+            let estimate = estimator.estimate(workout, on: day(1))
+            #expect(estimate.distanceMeters == nil && estimate.durationSeconds == 1_800)
+        }
+    }
+
+    @Test("completed plans refine the load, but not the estimate of their own day")
+    func refinedLoad() async throws {
+        var done = run(daysAgo: 3, speed: 2.5)
+        let (empty, easy) = try await makeContext(activities: [])
+        let base = try await SessionEstimator(empty).estimate(easy, on: day(1)).load
+        let plan = PlannedActivity(workoutID: easy.id, date: day(-3), completedActivityID: done.id)
+        done.linkedPlanID = plan.id
+        try await empty.stores.activityStore.upsert([done])
+        try await empty.stores.planStore.upsert([plan])
+        let estimator = try await SessionEstimator(empty)
+        // 140 bpm throughout scores differently from the zone's midpoint the plan is estimated at.
+        #expect(estimator.estimate(easy, on: day(1)).load != base)
+        #expect(estimator.estimate(easy, on: day(-3), excluding: done.id).load == base)
+    }
+
     private func listed(_ context: ToolContext) async throws -> SessionEstimate {
         let output = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-20", to: "2025-12-27"), context: context)
         return try #require(output.planned.first?.estimate)

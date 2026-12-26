@@ -137,9 +137,9 @@ plans, to the client they connected.
 | `list_activities`, `get_activity` | id, day, sport, **title**, duration, distance, average heart rate, load, zone time; in detail also perceived effort, elevation gain and loss, cadence, temperature, power decoupling, kilometre splits, workout steps, best efforts |
 | `get_activity` with `streams` | heart rate and speed, averaged into at most 500 points each |
 | `get_fitness_metrics`, `get_load_status`, `get_period_stats`, `compare_periods`, `evaluate_plan` | load, fitness, fatigue, form, totals and findings (a finding can name a race) |
-| `get_workout` | workout **names**, purpose and session type, the steps (durations, distances, targets, with heart rates from the athlete's zones), template **parameter names** and values; the day of a planned workout |
+| `get_workout` | workout **names**, purpose and session type, the steps (durations, distances, targets, with heart rates from the athlete's zones), template **parameter names** and values; the day of a planned workout; an estimate of distance, duration and load from earlier activities |
 | `get_cycle_stats` | the same totals and fitness per training cycle, with **cycle names** |
-| `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads; races also their course and race-day target |
+| `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads; for planned workouts an estimate of distance, duration and load from earlier activities; races also their course and race-day target |
 | `list_courses`, `add_race`, `update_race` | course ids, **names** and lengths (never the line); the race saved, as `list_races` gives it |
 | `simulate_plan_change` | projected load, fitness, fatigue and form, findings, and the drafted plan's name |
 | `diff_sandbox` and the draft tools' results | the same of the draft, and its findings |

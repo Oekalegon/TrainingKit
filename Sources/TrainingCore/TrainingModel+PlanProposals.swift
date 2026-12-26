@@ -88,7 +88,7 @@ extension TrainingModel {
             TrainingCycle(
                 id: newCycleIDs[cycle.id] ?? UUID(), level: cycle.level, phase: cycle.phase, loadRole: cycle.loadRole,
                 name: cycle.name, dateRange: cycle.dateRange, parentID: cycle.parentID.flatMap { newCycleIDs[$0] },
-                targetRaceID: cycle.targetRaceID, planID: draft.id
+                targetRaceID: cycle.targetRaceID, planID: draft.id, notes: cycle.notes
             )
         }
         let activities = stamped.plannedActivities.map { activity in

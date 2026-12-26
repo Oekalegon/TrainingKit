@@ -376,6 +376,24 @@ public final class TrainingModel {
         await recompute(asOf: today)
     }
 
+    /// Sets the notes of the cycle with id `id`, or takes them off with `nil` or blank text (KIT-38), and reloads
+    /// ``cycles``. Nothing else of the cycle changes, so the series isn't recomputed. A no-op if `id` doesn't exist in
+    /// the store.
+    ///
+    /// - Parameters:
+    ///   - notes: Why the cycle is shaped as it is; stored as ``TrainingCycle/normalizedNotes(_:)`` gives them.
+    ///   - id: The cycle, of any level and of any plan.
+    /// - Throws: Whatever the stores throw.
+    public func setNotes(_ notes: String?, forCycle id: UUID) async throws {
+        let notes = TrainingCycle.normalizedNotes(notes)
+        guard var cycle = try await stores.cycleStore.cycle(id: id), cycle.notes != notes else { return }
+        cycle.notes = notes
+        try await stores.cycleStore.upsert([cycle])
+        if let loadedRange {
+            cycles = try await stores.activeCycles(in: loadedRange)
+        }
+    }
+
     /// Upserts `race` into ``RaceStore``, reloads races from the store, and recomputes.
     ///
     /// If `load(in:asOf:)` hasn't been called yet, this falls back to a range covering just

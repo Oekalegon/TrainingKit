@@ -487,7 +487,7 @@ public actor PlanSandbox {
             TrainingCycle(
                 id: cycleIDs[cycle.id] ?? UUID(), level: cycle.level, phase: cycle.phase, loadRole: cycle.loadRole,
                 name: cycle.name, dateRange: cycle.dateRange, parentID: cycle.parentID.flatMap { cycleIDs[$0] },
-                targetRaceID: cycle.targetRaceID, planID: plan.id)
+                targetRaceID: cycle.targetRaceID, planID: plan.id, notes: cycle.notes)
         }
         let plans = draft.plans.map { planned in
             PlannedActivity(

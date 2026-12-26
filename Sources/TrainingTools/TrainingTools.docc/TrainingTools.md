@@ -47,6 +47,7 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 - ``MovePlannedActivityTool``
 - ``RemovePlannedActivityTool``
 - ``LayoutCyclesTool``
+- ``SetNotesTool``
 - ``DiffSandboxTool``
 
 ### Adding and changing races (KIT-26)

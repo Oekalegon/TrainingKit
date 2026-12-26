@@ -42,6 +42,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var isCompleted: Bool
         public var cycleID: UUID?
         public var planID: UUID?
+        /// Instructions or reasoning for this day.
+        public var notes: String?
     }
 
     /// What the tool returns.
@@ -60,7 +62,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let name = "list_planned_activities"
     public static let description = """
         The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
-        type), a hand-set load if any, and whether it has been completed. For the load a plan adds, use get_fitness_metrics; for the steps of a workout, get_workout. \
+        type), a hand-set load if any, its notes, and whether it has been completed. For the load a plan adds, use get_fitness_metrics; for the steps of a workout, get_workout. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
@@ -84,7 +86,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID, workoutName: workout?.name,
                 sport: workout.map { ToolSport.name($0.sport) }, purpose: workout.map { ToolNames.snake($0.purpose) },
                 sessionType: workout?.sessionType.map { ToolNames.snake($0) }, expectedLoadOverride: plan.expectedLoadOverride,
-                isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID)
+                isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID,
+                notes: plan.notes)
         }
         return Output(from: input.from, to: input.to, planned: items, matched: found.count,
             truncated: page.nextOffset != nil, nextOffset: page.nextOffset)

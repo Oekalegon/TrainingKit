@@ -422,6 +422,78 @@ struct DraftToolsTests {
         #expect(await world.sandbox.workouts.contains { $0.id == made })
     }
 
+    @Test("notes are drafted on cycles and planned workouts, read back, and written only on approval")
+    func notes() async throws {
+        let world = try await makeWorld()
+        let cycle = TrainingCycle(level: .meso, phase: .base, name: "Base", dateRange: day(-7)...day(20), planID: world.current.id)
+        try await world.store.upsert([cycle])
+        let sandbox = try await PlanSandbox(snapshotOf: world.stores, range: day(-60)...day(200))
+        let context = ToolContext(stores: world.stores, sandbox: sandbox, today: today, athlete: world.context.athlete)
+
+        let set = try await SetNotesTool().run(
+            .init(cycles: [.init(id: cycle.id, notes: " Aerobic base. ")], planned: [.init(id: world.next.id, notes: "Easy.")]),
+            context: context)
+        #expect(set == .init(cycles: 1, planned: 1))
+        let read = try await DiffSandboxTool().run(.init(), context: context)
+        #expect(read.cycles.first?.notes == "Aerobic base.")
+        #expect(read.planned.first { $0.id == world.next.id }?.notes == "Easy.")
+        // The read tools show the approved plan until then.
+        let listed = try await ListCyclesTool().run(.init(from: "2025-12-01", to: "2026-01-31"), context: context)
+        #expect(listed.cycles.first?.notes == nil)
+
+        try await sandbox.commit(to: world.stores, today: today)
+        #expect(try await world.store.cycles(in: day(-60)...day(200)).first?.notes == "Aerobic base.")
+        #expect(try await world.store.plan(id: world.next.id)?.notes == "Easy.")
+    }
+
+    @Test("moving keeps the notes unless new ones are given, and an empty string removes them")
+    func moveNotes() async throws {
+        let world = try await makeWorld()
+        _ = try await MovePlannedActivityTool().run(.init(id: world.next.id, notes: "Easy."), context: world.context)
+        _ = try await MovePlannedActivityTool().run(.init(id: world.next.id, date: "2025-12-22"), context: world.context)
+        #expect(await world.sandbox.plans.first { $0.id == world.next.id }?.notes == "Easy.")
+        _ = try await MovePlannedActivityTool().run(.init(id: world.next.id, notes: ""), context: world.context)
+        #expect(await world.sandbox.plans.first { $0.id == world.next.id }?.notes == nil)
+    }
+
+    @Test("notes that are too long, and a cycle the draft lacks, are refused with nothing changed")
+    func notesRefused() async throws {
+        let world = try await makeWorld()
+        let long = String(repeating: "a", count: DraftSupport.maximumNotesLength + 1)
+        await #expect(throws: (any Error).self) {
+            try await SetNotesTool().run(.init(planned: [.init(id: world.next.id, notes: long)]), context: world.context)
+        }
+        await #expect(throws: (any Error).self) {
+            try await SetNotesTool().run(
+                .init(cycles: [.init(id: UUID(), notes: "x")], planned: [.init(id: world.next.id, notes: "x")]),
+                context: world.context)
+        }
+        #expect(await world.sandbox.diff().isEmpty)
+    }
+
+    @Test("layout_cycles keeps the season's notes on the macro and a block's on its first meso, through approval")
+    func layoutNotes() async throws {
+        let world = try await makeWorld()
+        let race = Race(name: "Marathon", date: day(70), priority: .primary, distanceMeters: 42_195)
+        try await world.store.upsert([race])
+        _ = try await StartDraftPlanTool().run(.init(name: "Marathon", targetRaceID: race.id), context: world.context)
+        let output = try await LayoutCyclesTool().run(
+            .init(
+                raceID: race.id,
+                blocks: [.init(phase: "base", weeks: 8, notes: "Volume."), .init(phase: "taper", weeks: 2, notes: "Freshen.")],
+                notes: "One peak."),
+            context: world.context)
+        #expect(output.cycles.first { $0.level == "macro" }?.notes == "One peak.")
+        // The base block splits into two meso cycles; only its first carries the block's notes.
+        let mesos = output.cycles.filter { $0.level == "meso" }.sorted { $0.from < $1.from }
+        #expect(mesos.map(\.notes) == ["Volume.", nil, "Freshen."])
+        #expect(output.cycles.filter { $0.level == "micro" }.allSatisfy { $0.notes == nil })
+
+        try await world.sandbox.commit(to: world.stores, today: today)
+        let stored = try await world.store.cycles(in: day(-60)...day(200))
+        #expect(Set(stored.compactMap(\.notes)) == ["One peak.", "Volume.", "Freshen."])
+    }
+
     @Test("the draft tools are registered with the read tools, and none commits")
     func registry() {
         let schemas = ToolRegistry.trainingTools().schemas()
@@ -429,9 +501,9 @@ struct DraftToolsTests {
         #expect(
             mutating == [
                 "start_draft_plan", "reset_draft", "create_workout", "add_planned_activity", "move_planned_activity",
-                "remove_planned_activity", "layout_cycles",
+                "remove_planned_activity", "layout_cycles", "set_notes",
             ])
-        #expect(schemas.count == ToolRegistry.trainingReadTools().schemas().count + 9)
+        #expect(schemas.count == ToolRegistry.trainingReadTools().schemas().count + 10)
         #expect(!schemas.contains { $0.name.contains("commit") || $0.name.contains("approve") })
     }
 }

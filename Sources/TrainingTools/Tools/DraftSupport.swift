@@ -38,6 +38,19 @@ public enum DraftSupport {
     /// How far ahead of today the draft reaches: the fitness series walks every day up to the last one planned.
     public static let maximumDaysAhead = 730
 
+    /// The longest note a tool writes. Short enough that lists of them stay under the limit on a result's size; a note
+    /// the athlete typed in the app may be longer, and is read as it is.
+    public static let maximumNotesLength = 500
+
+    /// The notes `text` asks for: trimmed, and `nil` (no notes) when blank.
+    static func checkNotes(_ text: String) throws -> String? {
+        let notes = PlannedActivity.normalizedNotes(text)
+        guard (notes?.count ?? 0) <= maximumNotesLength else {
+            throw DraftRefused("Keep notes to \(maximumNotesLength) characters: the reasoning, not the steps.")
+        }
+        return notes
+    }
+
     static func assessment(_ context: ToolContext) async -> Assessment {
         let result = await context.sandbox.simulate(
             engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: context.today)

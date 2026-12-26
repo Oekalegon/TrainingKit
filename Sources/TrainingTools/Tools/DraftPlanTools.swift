@@ -90,11 +90,14 @@ public struct AddPlannedActivityTool: TrainingTool {
             public var workoutID: UUID
             /// A load in TRIMP units to use in place of the estimate.
             public var expectedLoad: Double?
+            /// Why this workout is on this day, or what to watch for.
+            public var notes: String?
 
-            public init(date: String, workoutID: UUID, expectedLoad: Double? = nil) {
+            public init(date: String, workoutID: UUID, expectedLoad: Double? = nil, notes: String? = nil) {
                 self.date = date
                 self.workoutID = workoutID
                 self.expectedLoad = expectedLoad
+                self.notes = notes
             }
         }
 
@@ -106,7 +109,9 @@ public struct AddPlannedActivityTool: TrainingTool {
         }
 
         public static let example = Input(planned: [
-            Entry(date: "2027-01-04", workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, expectedLoad: 60)
+            Entry(
+                date: "2027-01-04", workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, expectedLoad: 60,
+                notes: "Keep it easy: tomorrow is the long run.")
         ])
     }
 
@@ -120,7 +125,8 @@ public struct AddPlannedActivityTool: TrainingTool {
     public static let name = "add_planned_activity"
     public static let description = """
         Plans workouts in the draft, up to 100 in one call, from today to two years ahead. expectedLoad is a TRIMP load that \
-        replaces the estimate; leave it out unless the athlete gives one. Nothing changes for the athlete until they approve the draft in the \
+        replaces the estimate; leave it out unless the athlete gives one. In notes, say briefly why the workout is there or what \
+        to watch for, not the steps again. Nothing changes for the athlete until they approve the draft in the \
         Mac app. Returns the new ids and what the guardrails find in the draft.
         """
     public static let isMutating = true
@@ -135,7 +141,8 @@ public struct AddPlannedActivityTool: TrainingTool {
             try DraftSupport.checkLoad(entry.expectedLoad)
             return PlannedActivity(
                 workoutID: entry.workoutID, date: try DraftSupport.upcomingDay(entry.date, context),
-                expectedLoadOverride: entry.expectedLoad)
+                expectedLoadOverride: entry.expectedLoad,
+                notes: try entry.notes.map { try DraftSupport.checkNotes($0) } ?? nil)
         }
         try await context.sandbox.edit(asOf: context.today) { draft in
             let known = Set(draft.workouts.map(\.id))
@@ -159,17 +166,21 @@ public struct MovePlannedActivityTool: TrainingTool {
         public var workoutID: UUID?
         /// A load in TRIMP units to use in place of the estimate.
         public var expectedLoad: Double?
+        /// New notes for the day; an empty string removes them.
+        public var notes: String?
 
-        public init(id: UUID, date: String? = nil, workoutID: UUID? = nil, expectedLoad: Double? = nil) {
+        public init(id: UUID, date: String? = nil, workoutID: UUID? = nil, expectedLoad: Double? = nil, notes: String? = nil) {
             self.id = id
             self.date = date
             self.workoutID = workoutID
             self.expectedLoad = expectedLoad
+            self.notes = notes
         }
 
         public static let example = Input(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, date: "2027-01-05",
-            workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000002"), expectedLoad: 60)
+            workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000002"), expectedLoad: 60,
+            notes: "Moved after the recovery day.")
     }
 
     /// What the tool returns.
@@ -181,7 +192,8 @@ public struct MovePlannedActivityTool: TrainingTool {
     public static let name = "move_planned_activity"
     public static let description = """
         Changes a planned workout in the draft: its day, which workout it is, or its expected load (TRIMP). Another workout \
-        drops the old hand-set load unless you give expectedLoad. Completed and past workouts can't be changed. Nothing changes for the athlete until they approve the draft.
+        drops the old hand-set load unless you give expectedLoad. Notes stay unless you give new ones, so \
+        replace them when they no longer fit. Completed and past workouts can't be changed. Nothing changes for the athlete until they approve the draft.
         """
     public static let isMutating = true
 
@@ -190,6 +202,7 @@ public struct MovePlannedActivityTool: TrainingTool {
     public func run(_ input: Input, context: ToolContext) async throws -> Output {
         let day = try input.date.map { try DraftSupport.upcomingDay($0, context) }
         try DraftSupport.checkLoad(input.expectedLoad)
+        let notes = try input.notes.map { try DraftSupport.checkNotes($0) }
         let today = DraftSupport.start(of: context.today, context)
         try await context.sandbox.edit(asOf: context.today) { draft in
             let index = try DraftSupport.editableIndex(of: input.id, in: draft.plans, today: today)
@@ -210,6 +223,7 @@ public struct MovePlannedActivityTool: TrainingTool {
                 draft.plans[index].cycleID = nil
             }
             if let load = input.expectedLoad { draft.plans[index].expectedLoadOverride = load }
+            if let notes { draft.plans[index].notes = notes }
         }
         return Output(id: input.id, assessment: await DraftSupport.assessment(context))
     }
@@ -259,6 +273,79 @@ public struct RemovePlannedActivityTool: TrainingTool {
     }
 }
 
+/// `set_notes`: writes the notes of cycles and planned workouts in the draft, changing nothing else (KIT-39).
+public struct SetNotesTool: TrainingTool {
+    /// The notes to set.
+    public struct Input: ToolInput {
+        /// The notes of one cycle or planned workout.
+        public struct Entry: Codable, Sendable {
+            public var id: UUID
+            /// The whole of the new notes; an empty string removes them.
+            public var notes: String
+
+            public init(id: UUID, notes: String) {
+                self.id = id
+                self.notes = notes
+            }
+        }
+
+        /// Cycle ids from `list_cycles` or `diff_sandbox`.
+        public var cycles: [Entry]?
+        /// Planned workout ids from `list_planned_activities` or `diff_sandbox`.
+        public var planned: [Entry]?
+
+        public init(cycles: [Entry]? = nil, planned: [Entry]? = nil) {
+            self.cycles = cycles
+            self.planned = planned
+        }
+
+        public static let example = Input(
+            cycles: [Entry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, notes: "Recovery: absorb the block.")],
+            planned: [Entry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, notes: "Practise race fuelling.")])
+    }
+
+    /// What the tool returns.
+    public struct Output: Codable, Sendable, Equatable {
+        public var cycles: Int
+        public var planned: Int
+    }
+
+    public static let name = "set_notes"
+    public static let description = """
+        Writes notes on cycles and planned workouts in the draft, without moving or laying out anything, up to 100 in one call. \
+        A cycle's notes say why it is shaped as it is (focus, load, step-up or recovery, how it serves the goal); a planned \
+        workout's say why it is there or what to watch for, not its steps. Keep them to a sentence or two. The new text \
+        replaces the old, which the athlete may have written: read it first and keep what still holds. Completed and past \
+        workouts can't be changed. Nothing changes for the athlete until they approve the draft in the Mac app.
+        """
+    public static let isMutating = true
+
+    public init() {}
+
+    public func run(_ input: Input, context: ToolContext) async throws -> Output {
+        let cycles = try (input.cycles ?? []).map { (id: $0.id, notes: try DraftSupport.checkNotes($0.notes)) }
+        let planned = try (input.planned ?? []).map { (id: $0.id, notes: try DraftSupport.checkNotes($0.notes)) }
+        let count = cycles.count + planned.count
+        guard count > 0, count <= DraftSupport.maximumItems else {
+            throw DraftRefused("Give 1 to \(DraftSupport.maximumItems) notes.")
+        }
+        let today = DraftSupport.start(of: context.today, context)
+        try await context.sandbox.edit(asOf: planned.isEmpty ? nil : context.today) { draft in
+            for entry in cycles {
+                guard let index = draft.cycles.firstIndex(where: { $0.id == entry.id }) else {
+                    throw DraftRefused("The draft has no cycle \(entry.id.uuidString). Use diff_sandbox to see what it holds.")
+                }
+                draft.cycles[index].notes = entry.notes
+            }
+            for entry in planned {
+                let index = try DraftSupport.editableIndex(of: entry.id, in: draft.plans, today: today)
+                draft.plans[index].notes = entry.notes
+            }
+        }
+        return Output(cycles: cycles.count, planned: planned.count)
+    }
+}
+
 /// `diff_sandbox`: reads the draft back.
 public struct DiffSandboxTool: TrainingTool {
     /// The days whose planned workouts to list.
@@ -287,6 +374,7 @@ public struct DiffSandboxTool: TrainingTool {
         public var workoutName: String?
         /// `added`, `changed`, `completed` or `unchanged` against the current plan.
         public var status: String
+        public var notes: String?
     }
 
     /// What the tool returns.
@@ -319,8 +407,8 @@ public struct DiffSandboxTool: TrainingTool {
 
     public static let name = "diff_sandbox"
     public static let description = """
-        The draft against the current plan: what it adds, changes and removes, its planned workouts and cycles (level, phase and \
-        load role) in a range (from today by default), and what the guardrails find. Read it before telling the athlete what the \
+        The draft against the current plan: what it adds, changes and removes, its planned workouts and cycles (level, phase, \
+        load role) with their notes in a range (from today by default), and what the guardrails find. Read it before telling the athlete what the \
         draft holds. A long list of workouts comes in pages: pass nextOffset as offset. When cyclesTruncated, ask again with a \
         later from for the cycles after.
         """
@@ -344,7 +432,7 @@ public struct DiffSandboxTool: TrainingTool {
         func item(_ plan: PlannedActivity, _ status: String) -> Item {
             Item(
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID,
-                workoutName: names[plan.workoutID], status: status)
+                workoutName: names[plan.workoutID], status: status, notes: plan.notes)
         }
         let found = plans.filter { plan in plan.date >= from && to.map { plan.date <= $0 } ?? true }
             .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }

@@ -24,6 +24,10 @@ struct PlannedWorkoutProjector: Sendable {
         let timeInZone: TimeInZone
         /// How many earlier activities the paces were forecast from; 0 for the pace model alone.
         var matchedActivityCount = 0
+        /// The distance and duration at the slower and faster end of the matches' paces; `nil` when
+        /// too few matches say how much the pace varies.
+        var distanceRangeMeters: ClosedRange<Double>? = nil
+        var durationRange: ClosedRange<TimeInterval>? = nil
     }
 
     /// One step of a workout, with its projected duration and distance.
@@ -40,6 +44,8 @@ struct PlannedWorkoutProjector: Sendable {
         /// no heart-rate zone settings to pick a pace by. (``project(workout:athlete:)`` then leaves
         /// the workout's total distance `nil` as a whole.)
         let distanceMeters: Double?
+        /// How much the speed varied between the matched activities, as a fraction; `nil` when unknown.
+        var speedSpread: Double? = nil
     }
 
     /// Every step of `workout` with its block repetitions expanded, each with its projected
@@ -113,15 +119,36 @@ struct PlannedWorkoutProjector: Sendable {
         var totalDuration: TimeInterval = 0
         var totalDistance: Double = 0
         var seconds: [Int: TimeInterval] = [:]
+        // At the slower end a distance step takes longer and a timed one covers less; the steps move
+        // together, as they would on a slow or a fast day.
+        var slow = (seconds: 0.0, meters: 0.0)
+        var fast = (seconds: 0.0, meters: 0.0)
+        var hasSpread = false
         let stepForecast = forecast(workout: workout, athlete: athlete, history: history, before: cutoff, excluding: excludedActivityID)
         for projection in stepForecast.steps {
             totalDuration += projection.duration
             totalDistance += projection.distanceMeters ?? 0
             seconds[projection.zone ?? 3, default: 0] += projection.duration
+            let spread = projection.speedSpread ?? 0
+            if projection.speedSpread != nil { hasSpread = true }
+            let meters = projection.distanceMeters ?? 0
+            if case .distance = projection.step.goal {
+                slow.seconds += projection.duration / (1 - spread)
+                fast.seconds += projection.duration / (1 + spread)
+                slow.meters += meters
+                fast.meters += meters
+            } else {
+                slow.seconds += projection.duration
+                fast.seconds += projection.duration
+                slow.meters += meters * (1 - spread)
+                fast.meters += meters * (1 + spread)
+            }
         }
         return Projection(
             distanceMeters: totalDistance, duration: totalDuration, timeInZone: TimeInZone(seconds: seconds),
-            matchedActivityCount: stepForecast.matchedActivityCount
+            matchedActivityCount: stepForecast.matchedActivityCount,
+            distanceRangeMeters: hasSpread ? slow.meters...fast.meters : nil,
+            durationRange: hasSpread ? fast.seconds...slow.seconds : nil
         )
     }
 }

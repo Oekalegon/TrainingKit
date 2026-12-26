@@ -155,14 +155,14 @@ public struct GetCycleStatsTool: TrainingTool {
         async let workouts = context.stores.workoutStore.workouts()
         async let races = context.stores.raceStore.races(in: span)
         let metrics = try await ToolSeries.metrics(through: span, context: context)
-        let roots = try await StatisticsCalculator().cycleStats(
+        let roots = try await StatisticsCalculator(estimator: ToolForecast.estimator(context)).cycleStats(
             for: cycles, metrics: metrics, activities: activities, plans: plans, workouts: workouts, races: races,
-            athlete: context.athlete, asOf: context.today)
+            athlete: context.athlete, asOf: context.today, paceHistory: ToolForecast.paceHistory(context))
 
         let guardrails = PlanGuardrails()
         var notes = [
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",
-            "Planned distance and duration are estimated from the pace model, not from past runs.",
+            "Planned distance, duration and load are forecast from earlier workouts, at today's fitness: no gain over the plan is assumed.",
             "CTL is fitness (42-day average load), ATL fatigue (7-day), TSB form; days after today are projections.",
             "Form zones by TSB: injury_risk below -30, training -30 to -10, recovery -10 to \(Int(guardrails.minTSBOnRaceDay)), race "
                 + "\(Int(guardrails.minTSBOnRaceDay)) to \(Int(guardrails.maxTSBOnRaceDay)), detraining from there. daysInTSBZone leaves "

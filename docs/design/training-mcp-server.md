@@ -95,7 +95,7 @@ unchanged copy of the current plan.
 hand-set load), `remove_planned_activity`, `layout_cycles` (a new plan's draft only, so the
 current plan's cycle history is never rewritten; its micro cycles are 7, 10 or 14 days long) and `diff_sandbox`, which reads the draft back, its cycles with their
 phase and load role included, so that a later conversation can pick the draft up. Each change returns what
-`PlanEvaluator` finds from today on, including planned runs that don't fit the weekday preferences (`weekdayPreference`, KIT-36); the longest-run and paradigm rules are not run. The read tools keep showing
+`PlanEvaluator` finds from today on, including planned runs that don't fit the weekday preferences (`weekdayPreference`, KIT-36). The longest-run rule and, for a plan that stores its paradigm, the paradigm rules run too (KIT-31). The read tools keep showing
 the approved plan.
 
 **What if (KIT-21).** `simulate_plan_change` compares the approved plan with the draft, plus workouts added (a day with a
@@ -170,7 +170,7 @@ system log (category `Tools`).
 morning value (the previous day's CTL minus ATL); a weekly row carries `daysIncluded` so a partial week is visible. TrainingApp needs
 no change.
 
-**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series; the longest-run and paradigm rules need planned sessions and a paradigm and are not run by any tool. Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
+**Then (KIT-15, second slice):** `list_planned_activities`, `list_cycles`, `list_races`, `list_workouts`, `get_period_stats` and `evaluate_plan`. All read the committed stores, so planned activities and cycles are those of the active plan. `evaluate_plan` runs the guardrail rules on the projected series. Since KIT-31 it, the draft findings and `simulate_plan_change` also run the longest-run rule and the paradigm rules: the planned runs from today on, with the runs done in the look-back before it, and the paradigm the plan stores (none: no paradigm rules; the paradigm's guardrail overrides apply too). Intensity distribution is checked for micro-cycles that begin after today, and a hard-session count of the micro-cycle under way is dated today. Case names are `snake_case` (`ToolNames.snake`), only for enums without associated values. **Then (KIT-15, third slice):** `get_activity` (id from `list_activities`): summary, load, zone time, kilometre splits from the speed samples, workout steps and best efforts. `heart_rate` and `speed` streams come only when named in `streams`, averaged into at most `maxPoints` buckets (100 default, 500 most). No route, location or notes.
 
 **Workout steps (KIT-29):** `get_workout` takes `workoutIDs`, `plannedIDs` or both, at most 30 together, and returns each
 workout once however often it is planned: its blocks and repetitions, each step's kind, duration or distance (neither is an open

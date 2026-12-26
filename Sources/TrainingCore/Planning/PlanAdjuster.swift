@@ -112,7 +112,8 @@ public struct PlanAdjuster: Sendable {
             outcome: outcome,
             today: today,
             targetRaceID: targetRace?.id,
-            calibrationWarning: paradigm?.calibrationWarning(for: targetRace)
+            calibrationWarning: paradigm?.calibrationWarning(for: targetRace),
+            paradigm: paradigm
         )
     }
 

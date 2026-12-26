@@ -21,6 +21,10 @@ public struct TrainingPlan: Identifiable, Sendable, Codable, Hashable {
     public var createdDate: Date
     /// The day the plan was cancelled; set while ``status`` is ``PlanStatus/cancelled``, `nil` otherwise.
     public var cancelledDate: Date?
+    /// The paradigm the plan was made with, as it was then, with the athlete's own spacing of hard sessions applied;
+    /// `nil` for a plan made by hand, or before paradigms were stored. What ``PlanEvaluator`` needs for its
+    /// paradigm rules.
+    public var paradigm: TrainingParadigm?
 
     /// Creates a training plan.
     ///
@@ -32,6 +36,7 @@ public struct TrainingPlan: Identifiable, Sendable, Codable, Hashable {
     ///   - targetRaceID: The race the plan builds towards, if any.
     ///   - createdDate: When the plan was created; defaults to now.
     ///   - cancelledDate: The day the plan was cancelled, for a ``PlanStatus/cancelled`` plan.
+    ///   - paradigm: The paradigm the plan was made with, if any.
     public init(
         id: UUID = UUID(),
         name: String,
@@ -39,7 +44,8 @@ public struct TrainingPlan: Identifiable, Sendable, Codable, Hashable {
         macroCycleID: UUID? = nil,
         targetRaceID: UUID? = nil,
         createdDate: Date = .now,
-        cancelledDate: Date? = nil
+        cancelledDate: Date? = nil,
+        paradigm: TrainingParadigm? = nil
     ) {
         self.id = id
         self.name = name
@@ -48,6 +54,25 @@ public struct TrainingPlan: Identifiable, Sendable, Codable, Hashable {
         self.targetRaceID = targetRaceID
         self.createdDate = createdDate
         self.cancelledDate = cancelledDate
+        self.paradigm = paradigm
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, status, macroCycleID, targetRaceID, createdDate, cancelledDate, paradigm
+    }
+
+    /// Decodes a plan. A paradigm that cannot be read (written by a newer version) reads as none, so it
+    /// never hides the plan.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        status = try container.decode(PlanStatus.self, forKey: .status)
+        macroCycleID = try container.decodeIfPresent(UUID.self, forKey: .macroCycleID)
+        targetRaceID = try container.decodeIfPresent(UUID.self, forKey: .targetRaceID)
+        createdDate = try container.decode(Date.self, forKey: .createdDate)
+        cancelledDate = try container.decodeIfPresent(Date.self, forKey: .cancelledDate)
+        paradigm = (try? container.decodeIfPresent(TrainingParadigm.self, forKey: .paradigm)) ?? nil
     }
 }
 

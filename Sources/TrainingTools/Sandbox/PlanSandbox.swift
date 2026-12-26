@@ -47,6 +47,8 @@ public actor PlanSandbox {
     private var newPlanStart: Date?
     /// The race the active plan built towards at the snapshot.
     private var baselineTargetRaceID: UUID?
+    /// The paradigm the active plan was made with, at the snapshot.
+    private var baselineParadigm: TrainingParadigm?
     /// The earliest day a dated change was made on, so a commit can tell that drafted days have passed since.
     private var draftedOn: Date?
     private var activities: [Activity]
@@ -81,6 +83,7 @@ public actor PlanSandbox {
         baseline = snapshot.working
         baselinePlanID = snapshot.planID
         baselineTargetRaceID = snapshot.targetRaceID
+        baselineParadigm = snapshot.paradigm
         activities = snapshot.activities
         athlete = snapshot.athlete
         self.races = races
@@ -91,6 +94,7 @@ public actor PlanSandbox {
         var working: WorkingSet
         var planID: UUID?
         var targetRaceID: UUID?
+        var paradigm: TrainingParadigm?
         var activities: [Activity]
         var athlete: AthleteProfile
     }
@@ -108,7 +112,7 @@ public actor PlanSandbox {
 
         return try await Snapshot(
             working: WorkingSet(plans: plans, workouts: workouts, cycles: cycles),
-            planID: plan?.id, targetRaceID: plan?.targetRaceID, activities: activities, athlete: athlete)
+            planID: plan?.id, targetRaceID: plan?.targetRaceID, paradigm: plan?.paradigm, activities: activities, athlete: athlete)
     }
 
     /// Takes a fresh snapshot while there is nothing to approve, so that a draft doesn't build on a plan that has moved on.
@@ -132,6 +136,7 @@ public actor PlanSandbox {
         baseline = snapshot.working
         baselinePlanID = snapshot.planID
         baselineTargetRaceID = snapshot.targetRaceID
+        baselineParadigm = snapshot.paradigm
         activities = snapshot.activities
         athlete = snapshot.athlete
         self.races = races
@@ -235,7 +240,7 @@ public actor PlanSandbox {
         let start = startOfDay(today)
         newPlan = TrainingPlan(
             name: name, status: .draft, targetRaceID: targetRaceID ?? (copyingCurrent ? baselineTargetRaceID : nil),
-            createdDate: today)
+            createdDate: today, paradigm: copyingCurrent ? baselineParadigm : nil)
         newPlanStart = start
         working = baseline
         working.plans = copyingCurrent ? replaceable(baseline.plans, from: start) : []

@@ -43,7 +43,7 @@ public struct GetPeriodStatsTool: TrainingTool {
         public var includesPlanned: Bool
         /// How many activities (and planned workouts, for days after today) the range holds.
         public var activityCount: Int
-        /// The total distance in meters; planned distance is estimated from the pace model.
+        /// The total distance in meters; planned distance is estimated from earlier workouts.
         public var distanceMeters: Double
         /// The total duration in seconds.
         public var durationSeconds: Double
@@ -84,9 +84,9 @@ public struct GetPeriodStatsTool: TrainingTool {
         async let plans = context.stores.activePlannedActivities(in: range)
         async let workouts = context.stores.workoutStore.workouts()
         async let races = context.stores.raceStore.races(in: range)
-        let stats = try await StatisticsCalculator().periodStats(
+        let stats = try await StatisticsCalculator(estimator: ToolForecast.estimator(context)).periodStats(
             activities: activities, plans: plans, workouts: workouts, races: races, athlete: context.athlete, range: range,
-            asOf: context.today, previous: nil)
+            asOf: context.today, previous: nil, paceHistory: ToolForecast.paceHistory(context))
         let zones = Self.zoneSeconds(stats.timeInZone)
         let easy = zones.count >= 5 && zones.reduce(0, +) > 0 ? (zones[0] + zones[1]) / zones.reduce(0, +) : nil
         let sports = stats.bySport.values
@@ -98,7 +98,7 @@ public struct GetPeriodStatsTool: TrainingTool {
             }
         var notes = [
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",
-            "Planned distance and duration are estimated from the pace model, not from past runs.",
+            "Planned distance, duration and load are forecast from earlier workouts, at today's fitness: no gain over the plan is assumed.",
         ]
         if stats.isProjected { notes.append("The range reaches past today, so part of these totals is planned.") }
         return Output(

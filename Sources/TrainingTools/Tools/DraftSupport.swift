@@ -52,8 +52,10 @@ public enum DraftSupport {
     }
 
     static func assessment(_ context: ToolContext) async -> Assessment {
+        // Without the completed plans the draft is still assessed, at the unrefined loads.
+        let estimator: any PlannedLoadEstimator = (try? await ToolForecast.estimator(context)) ?? TRIMPPlanEstimator()
         let result = await context.sandbox.simulate(
-            engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: context.today)
+            engine: DefaultSeriesEngine(estimator: estimator), evaluator: PlanEvaluator(), today: context.today)
         let today = start(of: context.today, context)
         let findings = result.evaluation.findings.filter { $0.day >= today }
         func rank(_ severity: Severity) -> Int {

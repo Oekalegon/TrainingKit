@@ -138,7 +138,7 @@ public struct SimulatePlanChangeTool: TrainingTool {
 
         // A tried day after the range still belongs to the series, but the rows stop at `to`.
         let comparison = try await context.sandbox.compare(
-            engine: DefaultSeriesEngine(), evaluator: PlanEvaluator(), today: context.today, through: requestedEnd ?? from
+            engine: DefaultSeriesEngine(estimator: ToolForecast.estimator(context)), evaluator: PlanEvaluator(), today: context.today, through: requestedEnd ?? from
         ) { draft in
             for id in removed {
                 draft.plans.remove(at: try DraftSupport.editableIndex(of: id, in: draft.plans, today: today))

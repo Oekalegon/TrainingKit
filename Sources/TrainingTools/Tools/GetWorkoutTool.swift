@@ -94,6 +94,8 @@ public struct GetWorkoutTool: TrainingTool {
         /// The template's parameter values the workout was made with, when it was made from a template.
         public var parameters: [Parameter]?
         public var blocks: [Block]
+        /// The estimate were it done today; only for workouts asked for by id.
+        public var estimate: SessionEstimate?
     }
 
     /// A planned workout asked for by id; its steps are in `workouts` under `workoutID`.
@@ -106,6 +108,8 @@ public struct GetWorkoutTool: TrainingTool {
         public var inDraft: Bool?
         /// Set with ``Workout/zonesOn``, when the zones on this day give other heart rates than today's.
         public var zonesOn: String?
+        /// The expected distance, duration and load on that day.
+        public var estimate: SessionEstimate?
     }
 
     /// What the tool returns.
@@ -119,7 +123,8 @@ public struct GetWorkoutTool: TrainingTool {
     public static let name = "get_workout"
     public static let description = """
         The steps of workouts: blocks with repetitions, each step's kind, duration or distance (neither means open) and target, \
-        and the template parameter values. Give workoutIDs, plannedIDs or both, at most 30 ids in one call; a workout used \
+        the template parameter values, and an estimate of distance, duration and load (for planned ids on the planned entry, \
+        for workout ids on the workout, as if done today). Give workoutIDs, plannedIDs or both, at most 30 ids in one call; a workout used \
         several times is returned once. Heart rates of zone targets are those of the zones on the planned day (today for workoutIDs); where they differ from \
         today's, the planned workout and its entry in workouts carry the same zonesOn. Pass draft true to read \
         planned workouts as the draft has them.
@@ -177,6 +182,7 @@ public struct GetWorkoutTool: TrainingTool {
         }
 
         var workouts: [Workout] = []
+        let estimator = try await SessionEstimator(context)
         // Adds the workout as its zone targets read on `date`, once for each different outcome.
         func add(_ id: UUID, on date: Date) -> String? {
             guard let source = library[id] else { return nil }
@@ -188,11 +194,19 @@ public struct GetWorkoutTool: TrainingTool {
             workouts.append(item)
             return item.zonesOn
         }
-        for id in workoutIDs { _ = add(id, on: context.today) }
+        for id in workoutIDs {
+            _ = add(id, on: context.today)
+            if let source = library[id], let index = workouts.firstIndex(where: { $0.id == id }) {
+                workouts[index].estimate = estimator.estimate(source, on: context.today)
+            }
+        }
         let planned = found.map { plan, fromDraft in
             Planned(
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID,
-                inDraft: fromDraft ? true : nil, zonesOn: add(plan.workoutID, on: plan.date))
+                inDraft: fromDraft ? true : nil, zonesOn: add(plan.workoutID, on: plan.date),
+                estimate: library[plan.workoutID].map {
+                    estimator.estimate($0, on: plan.date, loadOverride: plan.expectedLoadOverride, excluding: plan.completedActivityID)
+                })
         }
         return Output(planned: planned, workouts: workouts, missing: missing)
     }

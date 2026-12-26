@@ -102,6 +102,7 @@ extension StatisticsCalculator {
     ///   - athlete: Supplies the time zone and zone settings.
     ///   - today: The boundary between done and planned days.
     ///   - guardrails: Where the ``TSBZone`` boundaries come from, as for ``PlanEvaluator``.
+    ///   - paceHistory: Earlier activities to forecast the plans' distance and duration from.
     /// - Returns: The cycles with no parent among `cycles`, oldest first, each with its descendants.
     public func cycleStats(
         for cycles: [TrainingCycle],
@@ -112,7 +113,8 @@ extension StatisticsCalculator {
         races: [Race] = [],
         athlete: AthleteProfile,
         asOf today: Date,
-        guardrails: PlanGuardrails = PlanGuardrails()
+        guardrails: PlanGuardrails = PlanGuardrails(),
+        paceHistory: PaceHistory = .empty
     ) -> [CycleStats] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = athlete.timeZone
@@ -133,7 +135,7 @@ extension StatisticsCalculator {
             let previous = previousByLevel[level]
             let period = periodStats(
                 activities: activities, plans: plans, workouts: workouts, races: races, athlete: athlete, range: cycle.dateRange,
-                asOf: today, previous: previous)
+                asOf: today, previous: previous, paceHistory: paceHistory)
             periods[cycle.id] = period
             previousByLevel[level] = period
             if let previous, previous.totalLoad > 0 { loadRatios[cycle.id] = period.totalLoad / previous.totalLoad }

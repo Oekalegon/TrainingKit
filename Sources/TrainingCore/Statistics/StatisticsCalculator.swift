@@ -496,7 +496,8 @@ public struct StatisticsCalculator: Sendable {
         )
         return WorkoutProjection(
             distanceMeters: projected.distanceMeters, duration: projected.duration,
-            matchedActivityCount: projected.matchedActivityCount
+            matchedActivityCount: projected.matchedActivityCount,
+            distanceRangeMeters: projected.distanceRangeMeters, durationRange: projected.durationRange
         )
     }
 

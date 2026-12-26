@@ -28,7 +28,7 @@ enum ToolSeries {
         async let workouts = context.stores.workoutStore.workouts()
         // The lower bound can't be today when the range lies in the past: a closed range must not run backwards.
         async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...horizon)
-        return try await DefaultSeriesEngine().metrics(
+        return try await DefaultSeriesEngine(estimator: ToolForecast.estimator(context)).metrics(
             activities: activities, plans: plans, workouts: workouts, races: races, athlete: context.athlete, today: context.today)
     }
 }

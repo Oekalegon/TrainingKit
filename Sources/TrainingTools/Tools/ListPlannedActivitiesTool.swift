@@ -9,7 +9,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var from: String
         /// The last day, `yyyy-MM-dd`, included.
         public var to: String
-        /// The most planned workouts to return, at most 100, which is also the default.
+        /// The most planned workouts to return, at most 100; 60 when left out.
         public var limit: Int?
         /// How many to skip: the `nextOffset` of the page before.
         public var offset: Int?
@@ -36,7 +36,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         /// Why the workout is done, for example `general`, `max_hr_test`; and the session type (`easy`, `long`, ...) when set.
         public var purpose: String?
         public var sessionType: String?
-        /// A load the athlete set by hand, in TRIMP units; otherwise the load is estimated by the series, not here.
+        /// A load the athlete set by hand, in TRIMP units.
         public var expectedLoadOverride: Double?
         /// Whether an activity has completed it.
         public var isCompleted: Bool
@@ -44,6 +44,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var planID: UUID?
         /// Instructions or reasoning for this day.
         public var notes: String?
+        /// The expected distance, duration and load; `nil` when the workout is no longer in the library.
+        public var estimate: SessionEstimate?
     }
 
     /// What the tool returns.
@@ -62,13 +64,16 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let name = "list_planned_activities"
     public static let description = """
         The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
-        type), a hand-set load if any, its notes, and whether it has been completed. For the load a plan adds, use get_fitness_metrics; for the steps of a workout, get_workout. \
+        type), a hand-set load if any, its notes, whether it has been completed, and an estimate of distance, duration and load \
+        (with a range, forecast from the athlete's earlier workouts at today's fitness; basis says when only the pace table was available). For the steps of a workout, get_workout. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
 
     /// The most items returned.
     public static let maximumItems = 100
+    /// The items in a page when no limit is given: with their estimates and notes, 100 can pass the result's size limit.
+    public static let defaultItems = 60
 
     public init() {}
 
@@ -79,7 +84,8 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         async let library = context.stores.workoutStore.workouts()
         let workouts = Dictionary(try await library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let found = try await plans.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
-        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.maximumItems, maximum: Self.maximumItems)
+        let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.defaultItems, maximum: Self.maximumItems)
+        let estimator = try await SessionEstimator(context)
         let items = page.items.map { plan -> Item in
             let workout = workouts[plan.workoutID]
             return Item(
@@ -87,7 +93,10 @@ public struct ListPlannedActivitiesTool: TrainingTool {
                 sport: workout.map { ToolSport.name($0.sport) }, purpose: workout.map { ToolNames.snake($0.purpose) },
                 sessionType: workout?.sessionType.map { ToolNames.snake($0) }, expectedLoadOverride: plan.expectedLoadOverride,
                 isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID,
-                notes: plan.notes)
+                notes: plan.notes,
+                estimate: workout.map {
+                    estimator.estimate($0, on: plan.date, loadOverride: plan.expectedLoadOverride, excluding: plan.completedActivityID)
+                })
         }
         return Output(from: input.from, to: input.to, planned: items, matched: found.count,
             truncated: page.nextOffset != nil, nextOffset: page.nextOffset)

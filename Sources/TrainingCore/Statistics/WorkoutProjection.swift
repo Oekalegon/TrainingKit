@@ -13,6 +13,11 @@ public struct WorkoutProjection: Sendable, Hashable {
     /// How many earlier activities the paces were forecast from (see ``PaceHistory``); `0` when
     /// the projection rests on ``AthleteProfile/paceModel`` alone.
     public let matchedActivityCount: Int
+    /// The distance at the slower and faster end of the matched activities' paces; `nil` when too few
+    /// of them say how much the pace varies.
+    public let distanceRangeMeters: ClosedRange<Double>?
+    /// The duration at the faster and slower end of those paces; `nil` as ``distanceRangeMeters``.
+    public let durationRange: ClosedRange<TimeInterval>?
 
     /// Creates a workout projection.
     ///
@@ -20,9 +25,16 @@ public struct WorkoutProjection: Sendable, Hashable {
     ///   - distanceMeters: The expected distance, if it could be derived.
     ///   - duration: The expected duration in seconds.
     ///   - matchedActivityCount: How many earlier activities the paces were forecast from.
-    public init(distanceMeters: Double?, duration: TimeInterval, matchedActivityCount: Int = 0) {
+    ///   - distanceRangeMeters: The distance at the slower and faster paces, if known.
+    ///   - durationRange: The duration at the faster and slower paces, if known.
+    public init(
+        distanceMeters: Double?, duration: TimeInterval, matchedActivityCount: Int = 0,
+        distanceRangeMeters: ClosedRange<Double>? = nil, durationRange: ClosedRange<TimeInterval>? = nil
+    ) {
         self.distanceMeters = distanceMeters
         self.duration = duration
         self.matchedActivityCount = matchedActivityCount
+        self.distanceRangeMeters = distanceRangeMeters
+        self.durationRange = durationRange
     }
 }

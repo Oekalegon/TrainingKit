@@ -278,7 +278,7 @@ struct PlanReadToolsTests {
         let plans = (0..<(ListPlannedActivitiesTool.maximumItems + 5)).map { PlannedActivity(workoutID: world.easy.id, date: day($0 % 200 + 1)) }
         try await world.store.upsert(plans)
         let planned = try await ListPlannedActivitiesTool().run(.init(from: "2025-12-21", to: "2027-01-01"), context: world.context)
-        #expect(planned.planned.count == ListPlannedActivitiesTool.maximumItems && planned.truncated)
+        #expect(planned.planned.count == ListPlannedActivitiesTool.defaultItems && planned.truncated)
         #expect(planned.planned.map(\.date) == planned.planned.map(\.date).sorted())
     }
 

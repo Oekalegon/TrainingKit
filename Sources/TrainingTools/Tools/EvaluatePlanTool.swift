@@ -25,7 +25,7 @@ public struct EvaluatePlanTool: TrainingTool {
     public struct Finding: Codable, Sendable, Equatable {
         /// The day it applies to, `yyyy-MM-dd`.
         public var day: String
-        /// The rule, for example `tsb_band`, `monotony`, `strain`, `race_day_tsb`.
+        /// The rule, for example `tsb_band`, `race_day_tsb`, `longest_run`, `hard_session_spacing`.
         public var rule: String
         /// `info`, `warning` or `risk`.
         public var severity: String
@@ -54,7 +54,7 @@ public struct EvaluatePlanTool: TrainingTool {
     public static let name = "evaluate_plan"
     public static let description = """
         Checks the active plan's projected fitness in a date range against the training guardrails (form band, monotony, strain, \
-        race-day form, and planned runs from today against the weekday preferences) and lists each finding with its day, rule, severity (info, warning, risk), value and threshold. \
+        race-day form, longest-run increase, the plan's paradigm rules on intensity and hard sessions, and planned runs from today against the weekday preferences) and lists each finding with its day, rule, severity (info, warning, risk), value and threshold. \
         The athlete decides what to do about them. \
         At most two years, and the earliest 200 findings (truncated says when there are more).
         """
@@ -72,8 +72,8 @@ public struct EvaluatePlanTool: TrainingTool {
         guard days <= GetFitnessMetricsTool.maximumDays else {
             throw GetFitnessMetricsTool.RangeTooLong(days: days, maximum: GetFitnessMetricsTool.maximumDays)
         }
+        let start = DraftSupport.start(of: context.today, context)
         let series = try await ToolSeries.metrics(through: range, context: context)
-        async let cycles = context.stores.activeCycles(in: range)
         let horizon = ToolSeries.horizon(after: range.upperBound, today: context.today)
         async let races = context.stores.raceStore.races(in: min(context.today, range.lowerBound)...horizon)
         // The race-day rule matches a race to a series day exactly, and series days are midnights: a race stored with a time of
@@ -85,11 +85,20 @@ public struct EvaluatePlanTool: TrainingTool {
             moved.date = calendar.startOfDay(for: race.date)
             return moved
         }
-        let evaluation = PlanEvaluator().evaluate(series, races: dayRaces, cycles: try await cycles)
-        async let plans = context.stores.activePlannedActivities(in: range.lowerBound...horizon)
+        // The planned runs and their micro-cycles are read from today, whatever the range: the rules compare across it.
+        async let plans = context.stores.activePlannedActivities(in: min(start, range.lowerBound)...horizon)
         async let library = context.stores.workoutStore.workouts()
+        async let allCycles = context.stores.activeCycles(in: min(start, range.lowerBound)...horizon)
+        let plan = try await context.stores.trainingPlanStore?.trainingPlans().canonicalActivePlan
+        let check = PlanRuleCheck(
+            plans: try await plans, workouts: try await library, cycles: try await allCycles, paradigm: plan?.paradigm,
+            targetRace: dayRaces.first { $0.id == plan?.targetRaceID }, athlete: context.athlete, today: context.today)
+        let done = try await context.stores.activityStore.activityListItems(in: check.runsSince()...start.addingTimeInterval(86_400))
+            .filter { $0.sport == .running }
+        let evaluation = check.evaluate(
+            with: PlanEvaluator(), metrics: series, races: dayRaces, done: done.map { (start: $0.start, duration: $0.duration) })
         let weekdays = PlanEvaluator().weekdayFindings(
-            plans: try await plans, workouts: try await library, athlete: context.athlete, from: max(context.today, range.lowerBound))
+            plans: check.plans, workouts: check.workouts, athlete: context.athlete, from: max(context.today, range.lowerBound))
         let findings = (evaluation.findings + weekdays).sorted { $0.day < $1.day }.filter { range.contains($0.day) }.map {
             Finding(
                 day: ToolDay.string($0.day, in: zone), rule: ToolNames.snake($0.rule), severity: ToolNames.snake($0.severity),
@@ -97,9 +106,12 @@ public struct EvaluatePlanTool: TrainingTool {
         }
         let projected = series.filter { range.contains($0.day) && $0.isProjected }.count
         var notes = [
-            "The longest-run and paradigm rules need the planned sessions and a training paradigm; they are not run here.",
+            "The longest-run and paradigm rules report on the planned runs from today on only, and intensity distribution only on micro-cycles that begin after today.",
             "Rules run on the projected series (get_fitness_metrics); the first 42 days of the athlete's history are skipped as warm-up.",
         ]
+        if check.paradigm == nil {
+            notes.append("The plan stores no training paradigm, so the paradigm rules (intensity distribution, hard-session spacing and count) are not run.")
+        }
         if projected == 0 {
             notes.insert("No day of this range is projected from a plan, so nothing was checked: no findings does not mean the plan is fine.", at: 0)
         }

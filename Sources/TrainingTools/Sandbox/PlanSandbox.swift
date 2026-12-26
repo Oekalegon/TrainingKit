@@ -268,7 +268,7 @@ public actor PlanSandbox {
         today: Date,
         guardrails: PlanGuardrails = PlanGuardrails()
     ) -> SimulationResult {
-        result(working, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails)
+        result(working, of: draftedPlan, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails)
     }
 
     /// Simulates the approved plan and a variant of the draft side by side, without changing either (KIT-21).
@@ -308,12 +308,18 @@ public actor PlanSandbox {
         proposed.workouts.append(rest)
         return PlanComparison(
             draft: draft,
-            approved: result(approved, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails),
-            proposed: result(proposed, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails))
+            approved: result(approved, of: (baselineParadigm, baselineTargetRaceID), engine: engine, evaluator: evaluator, today: today, guardrails: guardrails),
+            proposed: result(proposed, of: draftedPlan, engine: engine, evaluator: evaluator, today: today, guardrails: guardrails))
+    }
+
+    /// The paradigm and target race the draft's rules go by.
+    private var draftedPlan: (paradigm: TrainingParadigm?, targetRaceID: UUID?) {
+        if let newPlan { return (newPlan.paradigm, newPlan.targetRaceID) }
+        return (baselineParadigm, baselineTargetRaceID)
     }
 
     private func result(
-        _ set: WorkingSet, engine: some SeriesEngine, evaluator: PlanEvaluator, today: Date, guardrails: PlanGuardrails
+        _ set: WorkingSet, of plan: (paradigm: TrainingParadigm?, targetRaceID: UUID?), engine: some SeriesEngine, evaluator: PlanEvaluator, today: Date, guardrails: PlanGuardrails
     ) -> SimulationResult {
         // The race-day rule matches a race to a series day exactly, and series days are midnights.
         let races = races.map { race -> Race in
@@ -329,7 +335,13 @@ public actor PlanSandbox {
             athlete: athlete,
             today: today
         )
-        let base = evaluator.evaluate(metrics, races: races, cycles: set.cycles, guardrails: guardrails)
+        let check = PlanRuleCheck(
+            plans: set.plans, workouts: set.workouts, cycles: set.cycles, paradigm: plan.paradigm,
+            targetRace: races.first { $0.id == plan.targetRaceID }, athlete: athlete, today: today)
+        let base = check.evaluate(
+            with: evaluator, metrics: metrics, races: races,
+            done: activities.filter { $0.sport == .running }.map { (start: $0.start, duration: $0.duration) },
+            guardrails: guardrails)
         let weekdays = evaluator.weekdayFindings(plans: set.plans, workouts: set.workouts, athlete: athlete, from: today)
         let evaluation = PlanEvaluation(findings: (base.findings + weekdays).sorted { $0.day < $1.day })
         return SimulationResult(metrics: metrics, evaluation: evaluation)

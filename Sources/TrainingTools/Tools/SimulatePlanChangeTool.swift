@@ -280,7 +280,7 @@ public struct SimulatePlanChangeTool: TrainingTool {
             "A planned workout's load is estimated (TRIMP) unless a load was set by hand; races add their expected load.",
             "CTL is a 42-day and ATL a 7-day weighted average of daily load; TSB on a day is the previous day's CTL minus its ATL.",
             "The approved plan and the recorded activities are as they were when this draft, or this call's snapshot, was taken.",
-            "Guardrails run on form (TSB), monotony, strain, race-day form and the weekday preferences. The longest-run and paradigm rules are not run.",
+            "Guardrails run on form (TSB), monotony, strain, race-day form, longest-run increase and the weekday preferences. The paradigm rules run only for a plan that stores its paradigm.",
         ]
         if addsToday {
             assumptions.append("A workout added today doesn't count when an activity is already recorded today.")

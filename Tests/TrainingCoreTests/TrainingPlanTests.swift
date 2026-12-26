@@ -239,7 +239,7 @@ struct TrainingPlanTests {
         let original = try await model.createTrainingPlan(named: "Marathon", status: .active, asOf: day(0))
         try await model.load(in: day(-10)...day(30), asOf: day(0))
         let macroCycle = macro(day(0)...day(20), planID: original.id)
-        let meso = TrainingCycle(level: .meso, phase: .base, name: "Meso", dateRange: day(0)...day(10), parentID: macroCycle.id, planID: original.id)
+        let meso = TrainingCycle(level: .meso, phase: .base, name: "Meso", dateRange: day(0)...day(10), parentID: macroCycle.id, planID: original.id, notes: "Hills")
         try await model.add([macroCycle, meso], asOf: day(0))
         try await model.add(PlannedActivity(workoutID: w.id, date: day(3), planID: original.id, notes: "Strides"), asOf: day(0))
         try await model.add(PlannedActivity(workoutID: w.id, date: day(-3), planID: original.id), asOf: day(0)) // past
@@ -254,6 +254,7 @@ struct TrainingPlanTests {
         #expect(copiedPlans.first?.notes == "Strides")
         let copiedCycles = try await model.cycles(ofPlan: copy.id, in: day(0)...day(30))
         #expect(copiedCycles.count == 2)
+        #expect(copiedCycles.first { $0.level == .meso }?.notes == "Hills")
         let copiedMacro = try #require(copiedCycles.first { $0.level == .macro })
         #expect(copiedCycles.first { $0.level == .meso }?.parentID == copiedMacro.id)
         #expect(copiedMacro.id != macroCycle.id)

@@ -29,6 +29,14 @@ public struct TrainingCycle: Identifiable, Sendable, Codable, Hashable {
     /// ``TrainingModel`` adopts those into a plan. Sibling cycles only have to avoid overlapping
     /// within the same plan, so two plans can lay out the same weeks differently.
     public var planID: UUID?
+    /// Free-text notes on why the cycle is shaped as it is (KIT-38): its focus, load, step-up or recovery, and how it
+    /// serves the goal. `nil` for none; a cycle stored without the field has none.
+    public var notes: String?
+
+    /// `notes` as stored: without surrounding white space and line breaks, or `nil` when nothing remains.
+    public static func normalizedNotes(_ notes: String?) -> String? {
+        PlannedActivity.normalizedNotes(notes)
+    }
 
     /// Creates a training cycle.
     ///
@@ -44,6 +52,7 @@ public struct TrainingCycle: Identifiable, Sendable, Codable, Hashable {
     ///   - parentID: The parent cycle this one nests inside, if any.
     ///   - targetRaceID: The race this cycle targets, if any.
     ///   - planID: The training plan this cycle belongs to, if any.
+    ///   - notes: Notes on the cycle, if any; stored as ``normalizedNotes(_:)`` gives them.
     public init(
         id: UUID = UUID(),
         level: CycleLevel,
@@ -53,7 +62,8 @@ public struct TrainingCycle: Identifiable, Sendable, Codable, Hashable {
         dateRange: ClosedRange<Date>,
         parentID: UUID? = nil,
         targetRaceID: UUID? = nil,
-        planID: UUID? = nil
+        planID: UUID? = nil,
+        notes: String? = nil
     ) {
         self.id = id
         self.level = level
@@ -64,10 +74,11 @@ public struct TrainingCycle: Identifiable, Sendable, Codable, Hashable {
         self.parentID = parentID
         self.targetRaceID = targetRaceID
         self.planID = planID
+        self.notes = Self.normalizedNotes(notes)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, level, phase, loadRole, name, dateRange, parentID, targetRaceID, planID
+        case id, level, phase, loadRole, name, dateRange, parentID, targetRaceID, planID, notes
     }
 
     /// Decodes a cycle, including payloads written before the load role existed. For those, a
@@ -85,6 +96,7 @@ public struct TrainingCycle: Identifiable, Sendable, Codable, Hashable {
         parentID = try container.decodeIfPresent(UUID.self, forKey: .parentID)
         targetRaceID = try container.decodeIfPresent(UUID.self, forKey: .targetRaceID)
         planID = try container.decodeIfPresent(UUID.self, forKey: .planID)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
         if let stored = try container.decodeIfPresent(MicroLoadRole.self, forKey: .loadRole) {
             loadRole = stored
         } else if level == .micro {

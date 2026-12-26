@@ -146,7 +146,7 @@ extension TrainingModel {
             TrainingCycle(
                 id: newCycleIDs[cycle.id] ?? UUID(), level: cycle.level, phase: cycle.phase, loadRole: cycle.loadRole,
                 name: cycle.name, dateRange: cycle.dateRange, parentID: cycle.parentID.flatMap { newCycleIDs[$0] },
-                targetRaceID: cycle.targetRaceID, planID: copy.id
+                targetRaceID: cycle.targetRaceID, planID: copy.id, notes: cycle.notes
             )
         }
         let copiedPlans = try await stores.planStore.plans(in: from...Date.distantFuture)

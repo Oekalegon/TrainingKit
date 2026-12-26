@@ -37,6 +37,7 @@ extension ToolRegistry {
         registry.register(MovePlannedActivityTool())
         registry.register(RemovePlannedActivityTool())
         registry.register(LayoutCyclesTool())
+        registry.register(SetNotesTool())
         registry.register(DiffSandboxTool())
         registry.register(SimulatePlanChangeTool())
         return registry

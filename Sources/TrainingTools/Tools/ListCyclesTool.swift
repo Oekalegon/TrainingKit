@@ -41,6 +41,8 @@ public struct ListCyclesTool: TrainingTool {
         public var parentID: UUID?
         public var targetRaceID: UUID?
         public var planID: UUID?
+        /// Why the cycle is shaped as it is.
+        public var notes: String?
     }
 
     /// What the tool returns.
@@ -59,7 +61,7 @@ public struct ListCyclesTool: TrainingTool {
     public static let name = "list_cycles"
     public static let description = """
         The training cycles (macro, meso, micro) of the active plan that overlap a date range: level, phase, load role of a micro, \
-        dates, the cycle each sits in and the race it builds to. For totals and fitness of a cycle, call get_cycle_stats with its id. \
+        dates, the cycle each sits in, the race it builds to and its notes on why it is shaped that way. For totals and fitness of a cycle, call get_cycle_stats with its id. \
         A long list comes in pages: pass nextOffset as offset.
         """
     public static let isMutating = false
@@ -82,7 +84,8 @@ public struct ListCyclesTool: TrainingTool {
             Item(
                 id: $0.id, level: ToolNames.snake($0.level), phase: $0.phase.id, loadRole: $0.loadRole.map { ToolNames.snake($0) },
                 name: $0.name, from: ToolDay.string($0.dateRange.lowerBound, in: zone), to: ToolDay.string($0.dateRange.upperBound, in: zone),
-                parentID: $0.parentID, targetRaceID: $0.targetRaceID, planID: $0.planID)
+                parentID: $0.parentID, targetRaceID: $0.targetRaceID, planID: $0.planID,
+                notes: $0.notes)
         }
         return Output(from: input.from, to: input.to, cycles: items, matched: found.count,
             truncated: page.nextOffset != nil, nextOffset: page.nextOffset)

@@ -49,6 +49,10 @@ struct HistoricalPaceEstimator: Sendable {
     var maximumMatches = 12
     /// The least share of time-in-zone an activity must have in common with the planned workout.
     var minimumZoneOverlap = 0.5
+    /// The least time a match must have in a zone for its pace there to count towards the zone's spread.
+    var minimumSpreadSeconds: Double = 60
+    /// The widest spread reported, as a fraction of the speed.
+    var maximumSpread = 0.3
 
     /// The forecast for every step of a workout.
     struct Forecast: Sendable {
@@ -128,6 +132,7 @@ struct HistoricalPaceEstimator: Sendable {
         let contributors = Set(matches.map(\.observation.activityID)).union(open.activityIDs)
 
         let zoneSpeeds = self.zoneSpeeds(matches: matches, zonePriors: zonePriors)
+        let spreads = self.speedSpreads(matches: matches)
         let steps = planned.map { plannedStep -> PlannedWorkoutProjector.StepProjection in
             let zonePrior = zonePriors[plannedStep.paceZone] ?? 1
             // The step's own prior relative to its zone (a distance step whose pace the duration
@@ -150,7 +155,8 @@ struct HistoricalPaceEstimator: Sendable {
             }
             return PlannedWorkoutProjector.StepProjection(
                 block: plannedStep.expanded.position.block, repetition: plannedStep.expanded.repetition,
-                step: step, duration: duration, zone: plannedStep.zone, distanceMeters: distance
+                step: step, duration: duration, zone: plannedStep.zone, distanceMeters: distance,
+                speedSpread: spreads[plannedStep.paceZone]
             )
         }
         return Forecast(steps: steps, matchedActivityCount: contributors.count)
@@ -245,6 +251,27 @@ struct HistoricalPaceEstimator: Sendable {
         }
         let rising = Self.nonDecreasing(speeds, weights: weights)
         return Dictionary(uniqueKeysWithValues: rising.enumerated().map { ($0.offset + 1, $0.element) })
+    }
+
+    /// How much the pace in each zone differed between the matches, as a fraction of their mean speed: the
+    /// weighted standard deviation over the matches with at least ``minimumSpreadSeconds`` in the zone. A zone
+    /// with fewer than two such matches takes the mean spread of the others; empty when no zone has two.
+    private func speedSpreads(matches: [Match]) -> [Int: Double] {
+        var spreads: [Int: Double] = [:]
+        for zone in 1...5 {
+            let samples = matches.compactMap { match -> (speed: Double, weight: Double)? in
+                guard let sample = match.observation.zones[zone], sample.seconds >= minimumSpreadSeconds else { return nil }
+                return (sample.meters / sample.seconds, match.weight * sample.seconds)
+            }
+            let total = samples.reduce(0) { $0 + $1.weight }
+            guard samples.count >= 2, total > 0 else { continue }
+            let mean = samples.reduce(0) { $0 + $1.speed * $1.weight } / total
+            let variance = samples.reduce(0) { $0 + $1.weight * ($1.speed - mean) * ($1.speed - mean) } / total
+            if mean > 0 { spreads[zone] = min(variance.squareRoot() / mean, maximumSpread) }
+        }
+        guard !spreads.isEmpty else { return [:] }
+        let typical = spreads.values.reduce(0, +) / Double(spreads.count)
+        return Dictionary(uniqueKeysWithValues: (1...5).map { ($0, spreads[$0] ?? typical) })
     }
 
     /// Speed (m/s) for one planned step: earlier steps of the same kind and zone, weighted by their

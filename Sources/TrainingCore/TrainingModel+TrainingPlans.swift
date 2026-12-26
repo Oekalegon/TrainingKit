@@ -140,7 +140,8 @@ extension TrainingModel {
             status: .draft,
             macroCycleID: original.macroCycleID.flatMap { newCycleIDs[$0] },
             targetRaceID: original.targetRaceID,
-            createdDate: today
+            createdDate: today,
+            paradigm: original.paradigm
         )
         let copiedCycles = cycles.map { cycle in
             TrainingCycle(

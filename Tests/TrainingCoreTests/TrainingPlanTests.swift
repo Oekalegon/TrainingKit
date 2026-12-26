@@ -34,6 +34,30 @@ struct TrainingPlanTests {
 
     // MARK: - Stored payloads
 
+    @Test("a plan keeps its paradigm, and one stored without it, or with an unreadable one, still decodes")
+    func paradigmPayload() throws {
+        let plan = TrainingPlan(name: "Marathon", paradigm: .triphasic)
+        let data = try JSONEncoder().encode(plan)
+        #expect(try JSONDecoder().decode(TrainingPlan.self, from: data) == plan)
+
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for unreadable in [nil, ["phases": []] as [String: Any]?] {
+            json["paradigm"] = unreadable
+            let decoded = try JSONDecoder().decode(TrainingPlan.self, from: JSONSerialization.data(withJSONObject: json))
+            #expect(decoded.id == plan.id)
+            #expect(decoded.paradigm == nil)
+        }
+    }
+
+    @Test("a duplicated plan keeps the paradigm")
+    func duplicateKeepsParadigm() async throws {
+        let (_, model) = makeModel()
+        let plan = TrainingPlan(name: "Marathon", paradigm: .triphasic)
+        try await model.save(plan, asOf: day(0))
+        let copy = try await model.duplicateTrainingPlan(id: plan.id, asOf: day(0))
+        #expect(copy.paradigm == .triphasic)
+    }
+
     @Test("a planned activity and a cycle stored before plans existed decode with no plan")
     func legacyPayloadsDecode() throws {
         func stripped<T: Codable>(_ value: T) throws -> T {

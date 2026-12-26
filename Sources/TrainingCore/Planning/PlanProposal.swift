@@ -37,6 +37,8 @@ public struct PlanProposal: Sendable, Codable, Hashable {
     /// `nil` otherwise. A notice for the app to show next to ``warnings``; it never affects
     /// ``isAcceptable``.
     public var calibrationWarning: CalibrationWarning?
+    /// The paradigm the plan was built and evaluated with, kept on the plan it becomes.
+    public var paradigm: TrainingParadigm?
 
     /// Creates a proposal.
     ///
@@ -50,6 +52,7 @@ public struct PlanProposal: Sendable, Codable, Hashable {
     ///   - today: The current day.
     ///   - targetRaceID: The race the plan builds towards; defaults to `nil`.
     ///   - calibrationWarning: The warning that the numbers are not calibrated for the race; defaults to `nil`.
+    ///   - paradigm: The paradigm the plan was built with; defaults to `nil`.
     public init(
         candidate: PlanCandidate,
         evaluation: PlanEvaluation,
@@ -59,7 +62,8 @@ public struct PlanProposal: Sendable, Codable, Hashable {
         outcome: Outcome,
         today: Date,
         targetRaceID: UUID? = nil,
-        calibrationWarning: CalibrationWarning? = nil
+        calibrationWarning: CalibrationWarning? = nil,
+        paradigm: TrainingParadigm? = nil
     ) {
         self.candidate = candidate
         self.evaluation = evaluation
@@ -70,6 +74,7 @@ public struct PlanProposal: Sendable, Codable, Hashable {
         self.today = today
         self.targetRaceID = targetRaceID
         self.calibrationWarning = calibrationWarning
+        self.paradigm = paradigm
     }
 
     /// `false` when any finding is a ``Severity/risk``; warnings never make a proposal unacceptable.
@@ -94,7 +99,8 @@ public struct PlanProposal: Sendable, Codable, Hashable {
             status: .draft,
             macroCycleID: candidate.cycles.first { $0.level == .macro }?.id,
             targetRaceID: targetRaceID,
-            createdDate: today
+            createdDate: today,
+            paradigm: paradigm
         )
     }
 

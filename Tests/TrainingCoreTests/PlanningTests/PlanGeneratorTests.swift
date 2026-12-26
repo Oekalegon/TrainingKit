@@ -58,6 +58,16 @@ struct PlanGeneratorTests {
         proposal.candidate.cycles.filter { $0.level == .micro }
     }
 
+    @Test("the proposal's plan carries the paradigm with the athlete's own spacing of hard sessions")
+    func proposalKeepsParadigm() async throws {
+        var preferences = threeRuns
+        preferences.minDaysBetweenHardSessions = 3
+        let proposal = try await PlanGenerator.generate(request(race: race(micros: 16), preferences: preferences))
+        var expected = TrainingParadigm.triphasic
+        expected.minDaysBetweenHardSessions = 3
+        #expect(proposal.draftPlan(named: "Plan").paradigm == expected)
+    }
+
     @Test("a 16-week triphasic marathon plan splits its phase blocks into meso-cycles of seven-day micros ending on race day")
     func triphasicMarathonStructure() async throws {
         let race = race(micros: 16)

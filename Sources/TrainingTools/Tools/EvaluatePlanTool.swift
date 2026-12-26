@@ -25,7 +25,7 @@ public struct EvaluatePlanTool: TrainingTool {
     public struct Finding: Codable, Sendable, Equatable {
         /// The day it applies to, `yyyy-MM-dd`.
         public var day: String
-        /// The rule, for example `tsb_band`, `monotony`, `strain`, `race_day_tsb`.
+        /// The rule, for example `tsb_band`, `race_day_tsb`, `longest_run`, `hard_session_spacing`.
         public var rule: String
         /// `info`, `warning` or `risk`.
         public var severity: String
@@ -93,7 +93,7 @@ public struct EvaluatePlanTool: TrainingTool {
         let check = PlanRuleCheck(
             plans: try await plans, workouts: try await library, cycles: try await allCycles, paradigm: plan?.paradigm,
             targetRace: dayRaces.first { $0.id == plan?.targetRaceID }, athlete: context.athlete, today: context.today)
-        let done = try await context.stores.activityStore.activityListItems(in: check.runsSince...max(context.today, start.addingTimeInterval(86_400)))
+        let done = try await context.stores.activityStore.activityListItems(in: check.runsSince()...start.addingTimeInterval(86_400))
             .filter { $0.sport == .running }
         let evaluation = check.evaluate(
             with: PlanEvaluator(), metrics: series, races: dayRaces, done: done.map { (start: $0.start, duration: $0.duration) })
@@ -106,7 +106,7 @@ public struct EvaluatePlanTool: TrainingTool {
         }
         let projected = series.filter { range.contains($0.day) && $0.isProjected }.count
         var notes = [
-            "The longest-run and paradigm rules run on the planned runs from today on; intensity distribution only for micro-cycles that begin after today.",
+            "The longest-run and paradigm rules report on the planned runs from today on only, and intensity distribution only on micro-cycles that begin after today.",
             "Rules run on the projected series (get_fitness_metrics); the first 42 days of the athlete's history are skipped as warm-up.",
         ]
         if check.paradigm == nil {

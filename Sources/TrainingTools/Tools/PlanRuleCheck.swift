@@ -27,8 +27,10 @@ struct PlanRuleCheck {
     }
 
     /// The first moment a completed run counts for the longest-run rule: its look-back before today.
-    var runsSince: Date {
-        let guardrails = paradigm?.resolved(for: targetRace).guardrailOverrides.applied(to: PlanGuardrails()) ?? PlanGuardrails()
+    ///
+    /// - Parameter guardrails: The thresholds, before the paradigm's overrides.
+    func runsSince(guardrails: PlanGuardrails = PlanGuardrails()) -> Date {
+        let guardrails = paradigm?.resolved(for: targetRace).guardrailOverrides.applied(to: guardrails) ?? guardrails
         let start = calendar.startOfDay(for: today)
         return calendar.date(byAdding: .day, value: -guardrails.longestRunLookBackDays, to: start) ?? start
     }
@@ -37,7 +39,7 @@ struct PlanRuleCheck {
     ///   - evaluator: The evaluator to run.
     ///   - metrics: The projected series.
     ///   - races: The races, each at the start of its day.
-    ///   - done: The completed runs, from ``runsSince`` on.
+    ///   - done: The completed runs, from ``runsSince(guardrails:)`` on.
     ///   - guardrails: The thresholds, before the paradigm's overrides.
     /// - Returns: The findings, in chronological order.
     func evaluate(
@@ -46,15 +48,24 @@ struct PlanRuleCheck {
     ) -> PlanEvaluation {
         let calendar = calendar
         let start = calendar.startOfDay(for: today)
-        let found = evaluator.evaluate(
-            metrics, races: races, cycles: cycles, guardrails: guardrails, sessions: sessions(done: done),
+        let since = runsSince(guardrails: guardrails)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        var found = evaluator.evaluate(
+            metrics, races: races, cycles: cycles, guardrails: guardrails, sessions: sessions(done: done, since: since, before: tomorrow),
             paradigm: paradigm, targetRace: targetRace
         ).findings
+        // A run done today counts for the days after it, but must not be reported as if it were still planned: today's
+        // longest-run finding comes from the runs done before today and the planned ones.
+        found.removeAll { $0.rule == .longestRun && $0.day == start }
+        found += evaluator.evaluate(
+            [], races: [], guardrails: guardrails, sessions: sessions(done: done, since: since, before: start),
+            paradigm: paradigm, targetRace: targetRace
+        ).findings.filter { $0.rule == .longestRun && $0.day == start }
         let current = cycles.first {
             $0.level == .micro && calendar.startOfDay(for: $0.dateRange.lowerBound) <= start
                 && start <= calendar.startOfDay(for: $0.dateRange.upperBound)
         }
-        // A run done today is compared against, but is not itself something to report: only planned days are.
+        // Done runs are compared against, but only planned days are something to report.
         let planned = Set(plans.filter { $0.completedActivityID == nil && $0.date >= start }.map { calendar.startOfDay(for: $0.date) })
         let kept = found.compactMap { finding -> PlanFinding? in
             switch finding.rule {
@@ -79,15 +90,13 @@ struct PlanRuleCheck {
         return PlanEvaluation(findings: kept.sorted { $0.day < $1.day })
     }
 
-    /// The runs the rules compare: those done since ``runsSince``, each as easy with its whole duration, and the planned
-    /// runs from today that nothing has completed.
-    private func sessions(done: [(start: Date, duration: TimeInterval)]) -> [PlanSession] {
+    /// The runs the rules compare: those done from `since` to before `end`, each as easy with its whole duration, and the
+    /// planned runs from today that nothing has completed.
+    private func sessions(done: [(start: Date, duration: TimeInterval)], since: Date, before end: Date) -> [PlanSession] {
         let calendar = calendar
         let start = calendar.startOfDay(for: today)
-        let since = runsSince
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: start) ?? start
         let recent = done
-            .filter { $0.start >= since && $0.start < tomorrow }
+            .filter { $0.start >= since && $0.start < end }
             .map { PlanSession(day: calendar.startOfDay(for: $0.start), seconds: $0.duration, intensity: .low, speed: .slow) }
         let classifier = PlannedIntensityClassifier()
         let byID = Dictionary(workouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

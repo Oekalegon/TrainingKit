@@ -63,10 +63,37 @@ struct PlanRuleToolsTests {
 
     @Test("a run done today counts for the longest run")
     func doneToday() async throws {
-        let store = try await makeContext(paradigm: nil, longOn: 1, doneOn: [-5])
-        try await store.stores.activityStore.upsert([Activity(source: .manual, sport: .running, start: day(0, hour: 7), duration: 9_000)])
-        let output = try await evaluate(store)
+        let context = try await makeContext(paradigm: nil, longOn: 1, doneOn: [-5])
+        try await context.stores.activityStore.upsert([Activity(source: .manual, sport: .running, start: day(0, hour: 7), duration: 9_000)])
+        let output = try await evaluate(context)
         #expect(!output.findings.contains { $0.rule == "longest_run" })
+    }
+
+    @Test("a long run done today is not reported because a planned run is on the same day")
+    func doneAndPlannedToday() async throws {
+        let context = try await makeContext(paradigm: nil, hardOn: [0])
+        try await context.stores.activityStore.upsert([Activity(source: .manual, sport: .running, start: day(0, hour: 7), duration: 9_000)])
+        let output = try await evaluate(context)
+        #expect(!output.findings.contains { $0.rule == "longest_run" })
+    }
+
+    @Test("a long run planned today is reported")
+    func plannedToday() async throws {
+        let context = try await makeContext(paradigm: nil, longOn: 0)
+        let output = try await evaluate(context)
+        #expect(output.findings.filter { $0.rule == "longest_run" }.map(\.day) == ["2025-12-20"])
+    }
+
+    @Test("a longer look-back in the guardrails reaches further back for done runs")
+    func lookBack() async throws {
+        let context = try await makeContext(paradigm: nil, longOn: 2, doneOn: [-40])
+        var guardrails = PlanGuardrails()
+        let engine = DefaultSeriesEngine(estimator: TRIMPPlanEstimator())
+        let short = await context.sandbox.simulate(engine: engine, evaluator: PlanEvaluator(), today: today, guardrails: guardrails)
+        #expect(!short.evaluation.findings.contains { $0.rule == .longestRun })
+        guardrails.longestRunLookBackDays = 60
+        let long = await context.sandbox.simulate(engine: engine, evaluator: PlanEvaluator(), today: today, guardrails: guardrails)
+        #expect(long.evaluation.findings.contains { $0.rule == .longestRun })
     }
 
     @Test("the plan's paradigm rules run on the sessions still to come")

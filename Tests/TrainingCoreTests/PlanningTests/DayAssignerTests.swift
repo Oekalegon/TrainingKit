@@ -77,6 +77,13 @@ struct DayAssignerTests {
         #expect(offsets(result, .long).isEmpty)
     }
 
+    @Test("a day that names the long run is preferred over an earlier day that names nothing")
+    func namedLongDayPreferred() {
+        var avail = availability(allWeek)
+        avail.setRunTypes([.long], on: .sunday)
+        #expect(offsets(assign(avail, hard: 0, long: 1), .long) == [6])
+    }
+
     @Test("a session no day allows is runTypeNotAllowed, not noFreeDay")
     func typeNotAllowed() {
         var avail = availability([.monday])

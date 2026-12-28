@@ -55,7 +55,8 @@ public struct GetAthleteProfileTool: TrainingTool {
             public var preferablyFree: Bool
             /// The run types the athlete named for this day: `recovery`, `easy`, `long`, `threshold`, `interval`.
             public var namedRunTypes: [String]
-            /// Every run type that may go on this day: the named ones and the types no day names.
+            /// Every run type that may go on this day: all of them when the day names none, otherwise the named ones and the
+            /// types no day names.
             public var allowedRunTypes: [String]
         }
 

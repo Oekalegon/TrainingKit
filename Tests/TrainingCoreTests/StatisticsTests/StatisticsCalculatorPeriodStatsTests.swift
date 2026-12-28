@@ -72,6 +72,23 @@ struct StatisticsCalculatorPeriodStatsTests {
         #expect(stats.longestActivityDistanceMeters == 40000)
     }
 
+    @Test("longest distance and longest time can come from different activities")
+    func longestDistanceIsNotThatOfLongestTime() {
+        let day = Date(timeIntervalSince1970: 0)
+        let activities = [
+            activity(sport: .running, start: day, distanceMeters: 16000, duration: 5400),
+            activity(sport: .running, start: day.addingTimeInterval(7200), distanceMeters: 11000, duration: 7200),
+            activity(sport: .cycling, start: day.addingTimeInterval(18000), distanceMeters: 40000, duration: 3600),
+        ]
+
+        let stats = calculator.periodStats(activities: activities, plans: [], workouts: [], athlete: athlete, range: day...day, asOf: day, previous: nil)
+
+        #expect(stats.longestActivityTime == 7200)
+        #expect(stats.longestActivityDistanceMeters == 40000)
+        #expect(stats.bySport[.running]?.longestActivityDistanceMeters == 16000)
+        #expect(stats.bySport[.cycling]?.longestActivityDistanceMeters == 40000)
+    }
+
     @Test("an athlete on .lactateThreshold with no LTHR set reports empty time in zone, not a crash")
     func missingLactateThresholdReportsEmptyTimeInZone() {
         let athlete = AthleteProfile.fixture(lactateThresholdHeartRateBPM: nil, zoneMethod: .lactateThreshold)

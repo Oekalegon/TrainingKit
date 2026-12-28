@@ -28,7 +28,7 @@ public struct WeeklyStats: Identifiable, Sendable, Hashable {
     public let activityCount: Int
     /// The longest single activity's duration in the week, or 0 if there were none.
     public let longestActivityTime: TimeInterval
-    /// The longest single activity's distance in the week, or `nil` if none reported one.
+    /// The furthest single activity's distance in the week, which need not be the one that lasted longest, or `nil` if none reported one.
     public let longestActivityDistanceMeters: Double?
     /// The change versus the previous week, or `nil` for the first week in the series.
     public let delta: WeeklyDelta?
@@ -48,7 +48,7 @@ public struct WeeklyStats: Identifiable, Sendable, Hashable {
     ///     contributed.
     ///   - longestActivityTime: The longest single activity's duration in the week, or 0 if there
     ///     were none.
-    ///   - longestActivityDistanceMeters: The longest single activity's distance in the week, or
+    ///   - longestActivityDistanceMeters: The furthest single activity's distance in the week, or
     ///     `nil` if none reported one.
     ///   - delta: The change versus the previous week, or `nil` for the first week in the series.
     public init(

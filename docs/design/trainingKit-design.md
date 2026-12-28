@@ -1010,7 +1010,7 @@ struct WeeklyStats: Identifiable, Sendable {
     let timeInZone: TimeInZone
     let activityCount: Int
     let longestActivityTime: TimeInterval
-    let longestActivityDistanceMeters: Double?
+    let longestActivityDistanceMeters: Double?  // furthest, not necessarily the longest by time
     let delta: WeeklyDelta?               // vs previous week, nil for first week
 }
 
@@ -1306,7 +1306,7 @@ struct PeriodStats: Sendable {
     let timeInZone: TimeInZone
     let activityCount: Int
     let longestActivityTime: TimeInterval
-    let longestActivityDistanceMeters: Double?
+    let longestActivityDistanceMeters: Double?  // furthest, not necessarily the longest by time
     let delta: PeriodDelta?               // vs previous period of the same level
 }
 

@@ -33,6 +33,8 @@ public struct GetPeriodStatsTool: TrainingTool {
         public var activityCount: Int
         /// Seconds in each heart-rate zone, zone 1 first; empty without heart rate.
         public var secondsInHeartRateZone: [Double]
+        /// The furthest single activity in this sport, in meters; `nil` when none has a distance.
+        public var longestActivityDistanceMeters: Double?
     }
 
     /// What the tool returns.
@@ -51,7 +53,7 @@ public struct GetPeriodStatsTool: TrainingTool {
         public var load: Double
         /// The longest single activity, in seconds.
         public var longestActivitySeconds: Double
-        /// The longest single activity, in meters; `nil` when none has a distance.
+        /// The furthest single activity of any sport, in meters; `nil` when none has a distance.
         public var longestActivityDistanceMeters: Double?
         /// Seconds in each heart-rate zone, zone 1 first; empty without heart rate.
         public var secondsInHeartRateZone: [Double]
@@ -65,7 +67,7 @@ public struct GetPeriodStatsTool: TrainingTool {
     public static let name = "get_period_stats"
     public static let description = """
         Totals over a date range, such as a week, a cycle or a season: distance, duration, training load, activity count, longest \
-        activity, time in heart-rate zones and the same by sport. Past days count what was done, days after today what is planned \
+        activity by time and by distance (per sport too), time in heart-rate zones and the same by sport. Past days count what was done, days after today what is planned \
         (includesPlanned says which). Use it, not your own sums.
         """
     public static let isMutating = false
@@ -94,7 +96,8 @@ public struct GetPeriodStatsTool: TrainingTool {
             .map {
                 SportTotals(
                     sport: ToolSport.name($0.sport), distanceMeters: $0.distanceMeters, durationSeconds: $0.time, load: $0.load,
-                    activityCount: $0.activityCount, secondsInHeartRateZone: Self.zoneSeconds($0.timeInZone))
+                    activityCount: $0.activityCount, secondsInHeartRateZone: Self.zoneSeconds($0.timeInZone),
+                    longestActivityDistanceMeters: $0.longestActivityDistanceMeters)
             }
         var notes = [
             "Load is TRIMP. Plans before today that were not done are missed and never counted.",

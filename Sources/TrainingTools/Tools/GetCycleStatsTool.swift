@@ -25,6 +25,8 @@ public struct GetCycleStatsTool: TrainingTool {
         /// Training load in TRIMP units.
         public var load: Double
         public var activityCount: Int
+        /// The furthest single activity in this sport, in meters; `nil` when none has a distance.
+        public var longestActivityDistanceMeters: Double?
     }
 
     /// The change against an earlier cycle, as fractions: 0.1 is 10% more. A figure is left out when the earlier cycle had none.
@@ -239,7 +241,8 @@ public struct GetCycleStatsTool: TrainingTool {
                 SportTotals(
                     sport: ToolSport.name($0.sport), distanceMeters: rounded($0.distanceMeters, 0), durationSeconds: rounded($0.time, 0),
                     load: rounded($0.load, 1),
-                    activityCount: $0.activityCount)
+                    activityCount: $0.activityCount,
+                    longestActivityDistanceMeters: $0.longestActivityDistanceMeters.map { rounded($0, 0) })
             }
         return Cycle(
             id: stats.id, level: ToolNames.snake(stats.cycle.level), phase: stats.cycle.phase.id,

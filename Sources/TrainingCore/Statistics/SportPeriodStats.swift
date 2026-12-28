@@ -14,6 +14,8 @@ public struct SportPeriodStats: Sendable, Hashable {
     public let timeInZone: TimeInZone
     /// How many activities (actual or, for a projected period, planned) contributed.
     public let activityCount: Int
+    /// The furthest single activity's distance in this sport, or `nil` if none reported one.
+    public let longestActivityDistanceMeters: Double?
 
     /// Creates a per-sport period statistic.
     ///
@@ -25,13 +27,16 @@ public struct SportPeriodStats: Sendable, Hashable {
     ///   - timeInZone: Seconds spent in each heart-rate zone across this sport's activities.
     ///   - activityCount: How many activities (actual or, for a projected period, planned)
     ///     contributed.
+    ///   - longestActivityDistanceMeters: The furthest single activity's distance in this sport,
+    ///     or `nil` if none reported one.
     public init(
         sport: Sport,
         distanceMeters: Double,
         time: TimeInterval,
         load: Double,
         timeInZone: TimeInZone,
-        activityCount: Int
+        activityCount: Int,
+        longestActivityDistanceMeters: Double? = nil
     ) {
         self.sport = sport
         self.distanceMeters = distanceMeters
@@ -39,6 +44,7 @@ public struct SportPeriodStats: Sendable, Hashable {
         self.load = load
         self.timeInZone = timeInZone
         self.activityCount = activityCount
+        self.longestActivityDistanceMeters = longestActivityDistanceMeters
     }
 }
 

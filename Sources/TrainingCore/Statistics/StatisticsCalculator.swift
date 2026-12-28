@@ -220,7 +220,9 @@ public struct StatisticsCalculator: Sendable {
         let bySport = bySport(itemsBySport)
 
         let allItems = itemsBySport.values.flatMap { $0 }
-        let longest = allItems.max { $0.time < $1.time }
+        // Each is its own maximum: the longest by time is not necessarily the furthest.
+        let longestTime = allItems.map(\.time).max() ?? 0
+        let longestDistance = allItems.compactMap(\.distanceMeters).max()
 
         let current = PeriodStats(
             range: range,
@@ -231,8 +233,8 @@ public struct StatisticsCalculator: Sendable {
             totalLoad: allItems.reduce(0) { $0 + $1.load },
             timeInZone: allItems.reduce(TimeInZone()) { $0 + $1.timeInZone },
             activityCount: allItems.count,
-            longestActivityTime: longest?.time ?? 0,
-            longestActivityDistanceMeters: longest?.distanceMeters,
+            longestActivityTime: longestTime,
+            longestActivityDistanceMeters: longestDistance,
             delta: nil
         )
 
@@ -407,7 +409,8 @@ public struct StatisticsCalculator: Sendable {
                 time: items.reduce(0) { $0 + $1.time },
                 load: items.reduce(0) { $0 + $1.load },
                 timeInZone: items.reduce(TimeInZone()) { $0 + $1.timeInZone },
-                activityCount: items.count
+                activityCount: items.count,
+                longestActivityDistanceMeters: items.compactMap(\.distanceMeters).max()
             )
         }
         return result

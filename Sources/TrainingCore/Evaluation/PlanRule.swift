@@ -18,7 +18,8 @@ public enum PlanRule: Sendable, Codable, Hashable {
     /// Any day's TSB against ``PlanGuardrails/minAcceptableTSB``/``PlanGuardrails/maxAcceptableTSB``
     /// — unlike ``raceDayTSB``, checked every day, not just race days: the direct freshness/fatigue
     /// signal (TSB = CTL − ATL), independent of whether the plan has any known phase (build,
-    /// recovery, taper) to judge it against.
+    /// recovery, taper) to judge it against. Low form is a ``Severity/risk`` on a day with training and a ``Severity/warning``
+    /// on a rest day or a day with only short recovery running; high form is a warning.
     case tsbBand
     /// A run longer than the longest run of the previous 28 days by more than
     /// ``PlanGuardrails/maxLongestRunIncreaseFraction``. A ``Severity/risk``.

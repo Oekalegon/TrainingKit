@@ -459,7 +459,7 @@ public struct PlanGenerator: PlanCandidateProvider {
             let secondOfDay = doubleDays.contains(run.day) && Self.hardTypes.contains(run.runType) && built.hardDays.contains(run.day)
             let session = result.session
             built.sessions.append(secondOfDay
-                ? PlanSession(day: session.day, seconds: session.seconds, intensity: session.intensity, speed: session.speed, isLongRun: session.isLongRun, isBlockSession: true)
+                ? PlanSession(day: session.day, seconds: session.seconds, intensity: session.intensity, speed: session.speed, isLongRun: session.isLongRun, isBlockSession: true, isRecoveryRun: session.isRecoveryRun)
                 : session)
             built.templates.append(result.templateID)
             if let reason = result.unresolvedReason {

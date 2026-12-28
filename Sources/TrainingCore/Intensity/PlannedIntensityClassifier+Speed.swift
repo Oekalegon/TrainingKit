@@ -31,7 +31,8 @@ extension PlannedIntensityClassifier {
             seconds: plannedSteps(workout, athlete: athlete).reduce(0) { $0 + $1.seconds },
             intensity: assess(workout, athlete: athlete).category,
             speed: speedLevel(of: workout, athlete: athlete),
-            isLongRun: workout.isLongRun
+            isLongRun: workout.isLongRun,
+            isRecoveryRun: workout.isRecoveryRun
         )
     }
 }

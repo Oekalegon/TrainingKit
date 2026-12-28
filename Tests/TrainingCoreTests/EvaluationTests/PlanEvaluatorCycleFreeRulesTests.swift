@@ -63,6 +63,34 @@ struct PlanEvaluatorCycleFreeRulesTests {
         #expect(!evaluation.findings.contains { $0.rule == .tsbBand })
     }
 
+    @Test("low TSB on a rest day is a warning, not a risk")
+    func tsbBandOnRestDays() {
+        let metrics = [metric(0, tsb: -40, load: 0), metric(1, tsb: 30, load: 0)]
+
+        let findings = evaluator.evaluate(metrics, races: []).findings.filter { $0.rule == .tsbBand }
+
+        #expect(findings.map(\.day) == [day(0), day(1)])
+        #expect(findings.map(\.severity) == [.warning, .warning])
+    }
+
+    @Test("low TSB is a warning on a short recovery run, and a risk on a long one or with another run")
+    func tsbBandAllowsShortRecoveryRuns() {
+        let metrics = (0..<4).map { metric($0, tsb: -40) }
+        func session(_ offset: Int, minutes: Double, recovery: Bool = true) -> PlanSession {
+            PlanSession(day: day(offset), seconds: minutes * 60, intensity: .low, speed: .slow, isRecoveryRun: recovery)
+        }
+        let sessions = [
+            session(0, minutes: 45),
+            session(1, minutes: 46),
+            session(2, minutes: 30), session(2, minutes: 30, recovery: false),
+            session(3, minutes: 30), session(3, minutes: 30),
+        ]
+
+        let findings = evaluator.evaluate(metrics, races: [], sessions: sessions).findings.filter { $0.rule == .tsbBand }
+
+        #expect(findings.map(\.severity) == [.warning, .risk, .risk, .risk])
+    }
+
     // MARK: - Duplicate days
 
     @Test("two metrics entries sharing a day don't crash evaluate")

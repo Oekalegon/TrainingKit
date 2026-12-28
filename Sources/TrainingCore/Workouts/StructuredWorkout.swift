@@ -45,6 +45,8 @@ public struct StructuredWorkout: Identifiable, Sendable, Codable, Hashable {
     /// ``PlanSession/isLongRun`` comes from (MVP5-139): see
     /// ``PlannedIntensityClassifier/session(on:for:athlete:)``.
     public var isLongRun: Bool { sessionType == .long }
+    /// Whether this is a recovery run: a run whose ``sessionType`` is ``SessionType/recovery``.
+    public var isRecoveryRun: Bool { sport == .running && sessionType == .recovery }
 
     /// Creates a structured workout.
     ///

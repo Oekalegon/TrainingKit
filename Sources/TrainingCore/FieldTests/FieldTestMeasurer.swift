@@ -50,13 +50,14 @@ public struct FieldTestMeasurer: Sendable {
     ///   - workout: The workout of that plan; its ``StructuredWorkout/purpose`` says what to measure.
     ///   - settings: The athlete's heart-rate settings in effect on the activity's date, for the
     ///     value on record and the resting heart rate.
-    /// - Returns: The result, or `nil` when `workout` isn't a test (``WorkoutPurpose/general``).
+    /// - Returns: The result, or `nil` when `workout` isn't a heart-rate test.
     /// - Throws: ``FieldTestError`` when the test can't be measured.
     public func measure(
         _ activity: Activity, workout: StructuredWorkout, settings: HeartRateZoneSettings?
     ) throws(FieldTestError) -> FieldTestResult? {
         switch workout.purpose {
-        case .general:
+        // The performance tests (TRN-54) don't measure a heart-rate setting; their results are TRN-57.
+        case .general, .climbTimeTrial, .timeTrial3K, .timeTrial5K, .driftRun:
             return nil
         case .maxHRTest:
             guard let peak = detector.sustainedPeak(in: activity.heartRate) else { throw .noHeartRate }

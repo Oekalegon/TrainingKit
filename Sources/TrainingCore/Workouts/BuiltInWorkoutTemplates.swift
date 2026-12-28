@@ -326,6 +326,104 @@ public enum BuiltInWorkoutTemplates {
         purpose: .lthrTest
     )
 
+    /// A climb time trial (TRN-54), purpose ``WorkoutPurpose/climbTimeTrial``: an open warmup to the foot of
+    /// the climb, the climb as fast as possible (RPE 9), and an open cooldown. All three steps are open,
+    /// because the climb and the way there differ from athlete to athlete: press lap at the foot and
+    /// again at the top. Run the same climb each time.
+    public static let climbTimeTrial = WorkoutTemplate(
+        id: UUID(uuidString: "8F5D6E4E-6E0E-4B8B-9C1A-9E6F9F1C1A1C")!,
+        name: "Climb time trial",
+        titleName: "Climb Test",
+        sport: .running,
+        parameters: [],
+        blocks: [
+            TemplateBlock(steps: [
+                TemplateStep(kind: .warmup, goal: .open, target: .heartRateZone(1)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .work, goal: .open, target: .rpe(9)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .cooldown, goal: .open, target: .heartRateZone(1)),
+            ]),
+        ],
+        purpose: .climbTimeTrial,
+        sessionType: .tempo
+    )
+
+    /// A 3 km time trial (TRN-54), purpose ``WorkoutPurpose/timeTrial3K``: a 15-minute Zone 1 warmup, the
+    /// 3 km as fast as possible (RPE 9, paced evenly), and a 10-minute Zone 1 cooldown. There are no
+    /// parameters, since changing the distance changes the test. Run it on the same flat course each time.
+    public static let timeTrial3K = WorkoutTemplate(
+        id: UUID(uuidString: "8F5D6E4E-6E0E-4B8B-9C1A-9E6F9F1C1A1D")!,
+        name: "3 km time trial",
+        titleName: "3K Test",
+        sport: .running,
+        parameters: [],
+        blocks: [
+            TemplateBlock(steps: [
+                TemplateStep(kind: .warmup, goal: .time(.fixed(15 * 60)), target: .heartRateZone(1)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .work, goal: .distance(.fixed(3000)), target: .rpe(9)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .cooldown, goal: .time(.fixed(10 * 60)), target: .heartRateZone(1)),
+            ]),
+        ],
+        purpose: .timeTrial3K,
+        sessionType: .tempo
+    )
+
+    /// A 5 km time trial (TRN-54), purpose ``WorkoutPurpose/timeTrial5K``: a 15-minute Zone 1 warmup, the
+    /// 5 km as fast as possible (RPE 9, paced evenly), and a 10-minute Zone 1 cooldown. There are no
+    /// parameters, since changing the distance changes the test. Run it on the same flat course each time.
+    public static let timeTrial5K = WorkoutTemplate(
+        id: UUID(uuidString: "8F5D6E4E-6E0E-4B8B-9C1A-9E6F9F1C1A1E")!,
+        name: "5 km time trial",
+        titleName: "5K Test",
+        sport: .running,
+        parameters: [],
+        blocks: [
+            TemplateBlock(steps: [
+                TemplateStep(kind: .warmup, goal: .time(.fixed(15 * 60)), target: .heartRateZone(1)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .work, goal: .distance(.fixed(5000)), target: .rpe(9)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .cooldown, goal: .time(.fixed(10 * 60)), target: .heartRateZone(1)),
+            ]),
+        ],
+        purpose: .timeTrial5K,
+        sessionType: .tempo
+    )
+
+    /// A drift run (TRN-54), purpose ``WorkoutPurpose/driftRun``: a 15-minute Zone 1 warmup, then `duration`
+    /// (60 minutes, up to 90) steady in Zone 2. It ends on the steady part, since a cooldown would add
+    /// nothing to the measurement. Run it on the same loop each time, with a chest strap.
+    public static let driftRun = WorkoutTemplate(
+        id: UUID(uuidString: "8F5D6E4E-6E0E-4B8B-9C1A-9E6F9F1C1A1F")!,
+        name: "Drift run",
+        titleName: "Drift Test",
+        sport: .running,
+        parameters: [
+            WorkoutTemplateParameter(
+                key: "duration", name: "Steady duration", unit: .minutes, defaultValue: 60 * 60, range: 45 * 60...90 * 60
+            ),
+        ],
+        blocks: [
+            TemplateBlock(steps: [
+                TemplateStep(kind: .warmup, goal: .time(.fixed(15 * 60)), target: .heartRateZone(1)),
+            ]),
+            TemplateBlock(steps: [
+                TemplateStep(kind: .work, goal: .time(.parameter("duration")), target: .heartRateZone(2)),
+            ]),
+        ],
+        purpose: .driftRun,
+        sessionType: .long
+    )
+
     /// Fast Finish Run (MVP2-106): an easy run that finishes faster than it started.
     ///
     /// A fixed 5-minute Zone 1 warmup, `duration` (Zone 2), then `finish` (Zone 3). The finish is
@@ -991,5 +1089,5 @@ public enum BuiltInWorkoutTemplates {
     )
 
     /// Every built-in template, in the order they should appear in a library UI.
-    public static let all: [WorkoutTemplate] = [recoveryRun, easyRun, longRun, tempoRun, baseHillSprints, shortIntervalRun, shortIntervalRunTrack, maxHRTest, lthrTest, fastFinishRun, cruiseIntervalRun, longFartlekRun, longRunFastFinish, fartlekZone4, fartlekZone5, hillRepetitionRun, longIntervalRun, mixedIntervalRun, sarcomereRun, alternationRun, enduranceRepeats, speedEnduranceRepeats, longRunEnduranceIntervals, longRunSpeedIntervals, glycogenStoreRun, intensityRepeats, intensityBlocks]
+    public static let all: [WorkoutTemplate] = [recoveryRun, easyRun, longRun, tempoRun, baseHillSprints, shortIntervalRun, shortIntervalRunTrack, maxHRTest, lthrTest, climbTimeTrial, timeTrial3K, timeTrial5K, driftRun, fastFinishRun, cruiseIntervalRun, longFartlekRun, longRunFastFinish, fartlekZone4, fartlekZone5, hillRepetitionRun, longIntervalRun, mixedIntervalRun, sarcomereRun, alternationRun, enduranceRepeats, speedEnduranceRepeats, longRunEnduranceIntervals, longRunSpeedIntervals, glycogenStoreRun, intensityRepeats, intensityBlocks]
 }

@@ -265,7 +265,7 @@ public enum WorkoutRanker {
                 try walk(template, choices, index + 1, next)
             }
         }
-        for template in templates where template.sport == .running && !template.isArchived {
+        for template in templates where template.sport == .running && !template.isArchived && template.purpose == .general {
             let choices = template.parameters.map { parameter -> (key: String, values: [Double]) in
                 guard let range = parameter.range else { return (parameter.key, [parameter.defaultValue]) }
                 return (parameter.key, ParameterGrid.values(in: range, unit: parameter.unit, kind: template.kind))

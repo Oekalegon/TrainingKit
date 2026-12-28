@@ -234,6 +234,7 @@ struct PlanReadToolsTests {
         #expect(ToolNames.snake(PlanRule.raceDayTSB) == "race_day_tsb")
         #expect(ToolNames.snake(PlanRule.hardSessionsPerMicro) == "hard_sessions_per_micro")
         #expect(ToolNames.snake(WorkoutPurpose.maxHRTest) == "max_hr_test")
+        #expect(ToolNames.snake(WorkoutPurpose.timeTrial3K) == "time_trial3k")
         for purpose in WorkoutPurpose.allCases { #expect(!ToolNames.snake(purpose).contains("(")) }
         for type in SessionType.allCases { #expect(!ToolNames.snake(type).contains("(")) }
         for priority in RacePriority.allCases { #expect(!ToolNames.snake(priority).contains("(")) }

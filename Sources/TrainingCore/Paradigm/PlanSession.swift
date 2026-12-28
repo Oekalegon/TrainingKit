@@ -10,10 +10,10 @@ import Foundation
 /// the generator picks a long-tagged workout for each ``RunType/long`` assignment.
 public struct PlanSession: Sendable, Codable, Hashable {
     private enum CodingKeys: String, CodingKey {
-        case day, seconds, intensity, speed, isLongRun, isBlockSession
+        case day, seconds, intensity, speed, isLongRun, isBlockSession, isRecoveryRun
     }
 
-    /// Decodes a session; `isLongRun` is optional and defaults to `false`.
+    /// Decodes a session; the flags are optional and default to `false`.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         day = try container.decode(Date.self, forKey: .day)
@@ -22,6 +22,7 @@ public struct PlanSession: Sendable, Codable, Hashable {
         speed = try container.decode(SpeedLevel.self, forKey: .speed)
         isLongRun = try container.decodeIfPresent(Bool.self, forKey: .isLongRun) ?? false
         isBlockSession = try container.decodeIfPresent(Bool.self, forKey: .isBlockSession) ?? false
+        isRecoveryRun = try container.decodeIfPresent(Bool.self, forKey: .isRecoveryRun) ?? false
     }
 
     /// The calendar day of the session, day-granular in the same timezone as the metrics it is
@@ -41,6 +42,9 @@ public struct PlanSession: Sendable, Codable, Hashable {
     /// evaluator leaves it out of ``PlanRule/hardSessionSpacing`` and ``PlanRule/hardSessionsPerMicro``,
     /// since the athlete asked for the block; the first session of the day counts as usual.
     public let isBlockSession: Bool
+    /// Whether this is a recovery run: a run tagged ``SessionType/recovery``. A short one is meant for a tired day, so low form on
+    /// it is a warning, not a risk (``PlanRule/tsbBand``).
+    public let isRecoveryRun: Bool
 
     /// Creates a planned session.
     ///
@@ -51,12 +55,14 @@ public struct PlanSession: Sendable, Codable, Hashable {
     ///   - speed: The session's fastest work.
     ///   - isLongRun: Whether this is the long run of its micro; defaults to `false`.
     ///   - isBlockSession: Whether this is the second hard session of a special block's day; defaults to `false`.
-    public init(day: Date, seconds: TimeInterval, intensity: IntensityCategory, speed: SpeedLevel, isLongRun: Bool = false, isBlockSession: Bool = false) {
+    ///   - isRecoveryRun: Whether this is a recovery run; defaults to `false`.
+    public init(day: Date, seconds: TimeInterval, intensity: IntensityCategory, speed: SpeedLevel, isLongRun: Bool = false, isBlockSession: Bool = false, isRecoveryRun: Bool = false) {
         self.day = day
         self.seconds = seconds
         self.intensity = intensity
         self.speed = speed
         self.isLongRun = isLongRun
         self.isBlockSession = isBlockSession
+        self.isRecoveryRun = isRecoveryRun
     }
 }

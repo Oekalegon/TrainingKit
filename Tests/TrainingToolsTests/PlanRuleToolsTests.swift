@@ -125,4 +125,42 @@ struct PlanRuleToolsTests {
         found = await DraftSupport.assessment(context).findings.map(\.rule)
         #expect(!found.contains("hard_session_spacing"))
     }
+
+    @Test("low form is only a warning on a short recovery run, unless another sport is planned that day")
+    func recoveryRunDays() {
+        let athlete = AthleteProfile.fixture()
+        let recovery = run("Recovery run", minutes: 30, zone: 1, type: .recovery)
+        var ride = run("Ride", minutes: 60, zone: 2, type: .easy)
+        ride.sport = .cycling
+        let check = PlanRuleCheck(
+            plans: [
+                PlannedActivity(workoutID: recovery.id, date: day(1, hour: 8)),
+                PlannedActivity(workoutID: recovery.id, date: day(2, hour: 8)),
+                PlannedActivity(workoutID: ride.id, date: day(2, hour: 18)),
+            ],
+            workouts: [recovery, ride], cycles: [], athlete: athlete, today: today)
+        let metrics = (1...2).map {
+            FitnessMetrics(day: day($0), load: 50, ctl: 50, atl: 90, tsb: -40, monotony: 1, strain: 100, isProjected: true, isWarmingUp: false)
+        }
+
+        let findings = check.evaluate(with: PlanEvaluator(), metrics: metrics, races: [], done: []).findings
+
+        #expect(findings.filter { $0.rule == .tsbBand }.map(\.severity) == [.warning, .risk])
+    }
+
+    @Test("a run done today on a recovery day is judged as recovery, and as too long past 45 minutes")
+    func doneRecoveryRunDay() {
+        let recovery = run("Recovery run", minutes: 30, zone: 1, type: .recovery)
+        let check = PlanRuleCheck(
+            plans: [PlannedActivity(workoutID: recovery.id, date: day(0, hour: 8), completedActivityID: UUID())],
+            workouts: [recovery], cycles: [], athlete: .fixture(), today: today)
+        let metrics = [FitnessMetrics(day: day(0), load: 50, ctl: 50, atl: 90, tsb: -40, monotony: 1, strain: 100, isProjected: false, isWarmingUp: false)]
+        func severities(minutes: Double) -> [Severity] {
+            check.evaluate(with: PlanEvaluator(), metrics: metrics, races: [], done: [(start: day(0, hour: 8), duration: minutes * 60)])
+                .findings.filter { $0.rule == .tsbBand }.map(\.severity)
+        }
+
+        #expect(severities(minutes: 30) == [.warning])
+        #expect(severities(minutes: 60) == [.risk])
+    }
 }

@@ -45,7 +45,7 @@ public struct PlanGuardrails: Sendable, Codable, Hashable {
     ///     defaults to 84.
     ///   - minTSBOnRaceDay: The lowest acceptable TSB on race day; defaults to 5.
     ///   - maxTSBOnRaceDay: The highest acceptable TSB on race day; defaults to 25.
-    ///   - minAcceptableTSB: The lowest acceptable TSB on any day; defaults to -30.
+    ///   - minAcceptableTSB: The lowest acceptable TSB on any day (see ``PlanRule/tsbBand`` for the severity); defaults to -30.
     ///   - maxAcceptableTSB: The highest acceptable TSB on any day; defaults to 25.
     ///   - maxLongestRunIncreaseFraction: The fractional increase of a run over the longest run of
     ///     the previous `longestRunLookBackDays` days above which it is flagged; defaults to 0.10.

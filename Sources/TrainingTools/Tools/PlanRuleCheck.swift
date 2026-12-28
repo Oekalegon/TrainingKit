@@ -95,16 +95,17 @@ struct PlanRuleCheck {
     private func sessions(done: [(start: Date, duration: TimeInterval)], since: Date, before end: Date) -> [PlanSession] {
         let calendar = calendar
         let start = calendar.startOfDay(for: today)
+        let classifier = PlannedIntensityClassifier()
+        let byID = Dictionary(workouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let recoveryDays = PlanSession.recoveryDays(of: plans, workouts: byID, calendar: calendar)
         let recent = done
             .filter { $0.start >= since && $0.start < end }
             .map { PlanSession(day: calendar.startOfDay(for: $0.start), seconds: $0.duration, intensity: .low, speed: .slow) }
-        let classifier = PlannedIntensityClassifier()
-        let byID = Dictionary(workouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let coming = plans.compactMap { plan -> PlanSession? in
             guard plan.completedActivityID == nil, plan.date >= start, let workout = byID[plan.workoutID], workout.sport == .running
             else { return nil }
             return classifier.session(on: calendar.startOfDay(for: plan.date), for: workout, athlete: athlete)
         }
-        return recent + coming
+        return (recent + coming).map { $0.markingRecovery(on: recoveryDays) }
     }
 }

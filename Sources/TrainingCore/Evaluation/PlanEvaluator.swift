@@ -14,6 +14,9 @@ import Foundation
 /// when a ``TrainingParadigm`` is supplied; see
 /// ``evaluate(_:races:cycles:guardrails:sessions:paradigm:targetRace:)``.
 public struct PlanEvaluator: Sendable {
+    /// The longest a day's recovery running may take and still count as short, for ``PlanRule/tsbBand``.
+    public static let maxShortRecoveryRunSeconds: TimeInterval = 45 * 60
+
     /// Creates a plan evaluator.
     public init() {}
 
@@ -32,7 +35,7 @@ public struct PlanEvaluator: Sendable {
     ///   - guardrails: The thresholds to check against; defaults to ``PlanGuardrails``'s defaults.
     ///     A supplied `paradigm`'s ``TrainingParadigm/guardrailOverrides`` are applied on top.
     ///   - sessions: The planned runs, day-granular in the same timezone as `metrics`: the
-    ///     longest-run rule reads them, and so do the paradigm rules. Include the recent past runs
+    ///     longest-run rule reads them, so do the paradigm rules, and the form rule finds the recovery days in them. Include the recent past runs
     ///     so a plan's first weeks have a longest run to compare with.
     ///   - paradigm: The training paradigm to check the plan against. Without one, the three
     ///     paradigm rules are skipped and the result is exactly as before paradigms existed.
@@ -57,7 +60,7 @@ public struct PlanEvaluator: Sendable {
         let metricsByDay = Dictionary(metrics.map { ($0.day, $0) }, uniquingKeysWith: { _, latest in latest })
 
         var findings: [PlanFinding] = []
-        findings += tsbBandFindings(metrics: metrics, guardrails: guardrails)
+        findings += tsbBandFindings(metrics: metrics, sessions: sessions, guardrails: guardrails)
         findings += monotonyFindings(metrics: metrics, guardrails: guardrails)
         findings += strainFindings(metrics: metrics, guardrails: guardrails)
         findings += raceDayTSBFindings(metricsByDay: metricsByDay, races: races, guardrails: guardrails)
@@ -75,16 +78,22 @@ public struct PlanEvaluator: Sendable {
         return PlanEvaluation(findings: findings.sorted { $0.day < $1.day })
     }
 
-    /// TSB per day, flagged when it drops below `minAcceptableTSB` (injury-risk territory) or
-    /// climbs above `maxAcceptableTSB` (sustained freshness reading as detraining) — checked every
-    /// day, unlike ``raceDayTSBFindings(metricsByDay:races:guardrails:)``, which only looks at a
-    /// ``Race/date``. Warming-up days are skipped: CTL and ATL ramp up from zero at different
-    /// rates regardless of the actual training load, so TSB means little until the series settles.
-    private func tsbBandFindings(metrics: [FitnessMetrics], guardrails: PlanGuardrails) -> [PlanFinding] {
+    /// TSB per day. Below `minAcceptableTSB` (injury-risk territory) it is a ``Severity/risk`` on a day with training, and
+    /// only a ``Severity/warning`` on a day without load or one whose sessions are all recovery runs of at most
+    /// ``maxShortRecoveryRunSeconds`` together: low form is a risk when there is a hard enough workout to do on it, and
+    /// short recovery runs are meant for such days. Above `maxAcceptableTSB` (sustained freshness reading as detraining)
+    /// it is a warning on any day. Warming-up days are skipped: CTL and ATL ramp up from zero at different rates
+    /// regardless of the actual training load, so TSB means little until the series settles.
+    private func tsbBandFindings(metrics: [FitnessMetrics], sessions: [PlanSession], guardrails: PlanGuardrails) -> [PlanFinding] {
+        let recoveryOnly = Set(
+            Dictionary(grouping: sessions, by: \.day).filter { _, day in
+                day.allSatisfy(\.isRecoveryRun) && day.reduce(0) { $0 + $1.seconds } <= Self.maxShortRecoveryRunSeconds
+            }.keys)
         var findings: [PlanFinding] = []
         for entry in metrics where !entry.isWarmingUp {
             if entry.tsb < guardrails.minAcceptableTSB {
-                findings.append(PlanFinding(day: entry.day, rule: .tsbBand, severity: .risk, value: entry.tsb, threshold: guardrails.minAcceptableTSB))
+                let isTrainingDay = entry.load > 0 && !recoveryOnly.contains(entry.day)
+                findings.append(PlanFinding(day: entry.day, rule: .tsbBand, severity: isTrainingDay ? .risk : .warning, value: entry.tsb, threshold: guardrails.minAcceptableTSB))
             } else if entry.tsb > guardrails.maxAcceptableTSB {
                 findings.append(PlanFinding(day: entry.day, rule: .tsbBand, severity: .warning, value: entry.tsb, threshold: guardrails.maxAcceptableTSB))
             }

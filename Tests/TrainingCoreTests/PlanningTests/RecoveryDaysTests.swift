@@ -110,7 +110,10 @@ struct RecoveryDaysPlanTests {
         distance: Double = Race.marathonDistanceMeters, longRuns: Int = 1, fastFinish: Bool = false
     ) -> PlanRequest {
         var availability = RunAvailability()
-        for weekday in Weekday.allCases { availability[weekday] = [.morning] }
+        for weekday in Weekday.allCases {
+            availability[weekday] = [.morning]
+            availability.setRunTypes([.easy, .recovery], on: weekday)
+        }
         for weekday in hard { availability.setRunTypes([.interval, .threshold, .easy], on: weekday) }
         for weekday in long { availability.setRunTypes([.long, .easy], on: weekday) }
         let race = Race(name: "A race", date: day(9 * 7 - 1), priority: .primary, distanceMeters: distance)

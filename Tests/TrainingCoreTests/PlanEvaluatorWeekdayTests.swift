@@ -12,11 +12,11 @@ struct PlanEvaluatorWeekdayTests {
     private var athlete: AthleteProfile {
         var athlete = AthleteProfile.fixture()
         athlete.timeZone = TimeZone(identifier: "UTC")!
-        // Monday: one run, no long run fits. Tuesday: intervals. Sunday: the long run.
+        // Monday: easy, one run, no long run fits. Tuesday: intervals. Sunday: the long run.
         athlete.runAvailability = RunAvailability(
             slots: [.monday: [.morning], .tuesday: [.morning], .sunday: [.morning]],
             slotOptions: [.monday: [.morning: SlotOptions(longRunPossible: false)]],
-            dayRunTypes: [.tuesday: [.interval], .sunday: [.long]])
+            dayRunTypes: [.monday: [.easy], .tuesday: [.interval], .sunday: [.long]])
         return athlete
     }
 

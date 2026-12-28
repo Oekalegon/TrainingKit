@@ -65,7 +65,7 @@ struct ReadToolsTests {
         #expect(!monday.available && monday.parts.isEmpty && monday.runs == 0 && monday.allowedRunTypes.isEmpty)
         #expect(tuesday.parts == ["morning", "evening"] && tuesday.longRunParts == ["morning"] && tuesday.trackParts == ["evening"])
         #expect(tuesday.runs == 2 && !tuesday.preferablyFree && tuesday.namedRunTypes.isEmpty)
-        #expect(tuesday.allowedRunTypes == ["recovery", "easy", "threshold", "interval"], "the long run is named for Sunday only")
+        #expect(tuesday.allowedRunTypes == ["recovery", "easy", "long", "threshold", "interval"], "a day naming nothing allows every type")
         #expect(friday.preferablyFree && friday.runs == 1)
         #expect(sunday.namedRunTypes == ["long"] && sunday.allowedRunTypes.contains("long") && sunday.allowedRunTypes.contains("easy"))
     }

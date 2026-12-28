@@ -35,7 +35,7 @@ public struct PlanEvaluator: Sendable {
     ///   - guardrails: The thresholds to check against; defaults to ``PlanGuardrails``'s defaults.
     ///     A supplied `paradigm`'s ``TrainingParadigm/guardrailOverrides`` are applied on top.
     ///   - sessions: The planned runs, day-granular in the same timezone as `metrics`: the
-    ///     longest-run rule reads them, and so do the paradigm rules. Include the recent past runs
+    ///     longest-run rule reads them, so do the paradigm rules, and the form rule finds the recovery days in them. Include the recent past runs
     ///     so a plan's first weeks have a longest run to compare with.
     ///   - paradigm: The training paradigm to check the plan against. Without one, the three
     ///     paradigm rules are skipped and the result is exactly as before paradigms existed.

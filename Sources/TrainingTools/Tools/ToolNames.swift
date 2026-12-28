@@ -29,7 +29,9 @@ enum ToolNames {
                 let previous = characters[index - 1]
                 let next = index + 1 < characters.count ? characters[index + 1] : nil
                 // A word starts after a lowercase letter or digit, and where an acronym ends and a word begins (HR|Test).
-                if !previous.isUppercase || (next?.isLowercase ?? false) { result.append("_") }
+                // A capital that ends the name after a digit is a unit and stays with it (3K).
+                let isUnit = previous.isNumber && next == nil
+                if !isUnit, !previous.isUppercase || (next?.isLowercase ?? false) { result.append("_") }
             }
             result.append(contentsOf: character.lowercased())
         }

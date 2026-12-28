@@ -185,6 +185,11 @@ is linked to the plan, `TrainingModel.fieldTestResult(forActivity:)` measures it
   under 80% of the 20 minutes, is refused with a `FieldTestError` rather than guessed. A result at
   or below resting heart rate is refused too.
 
+The performance tests (TRN-54) are `.climbTimeTrial`, `.timeTrial3K`, `.timeTrial5K` and `.driftRun`, each with a built-in
+template. They measure no heart-rate setting, so `FieldTestMeasurer` returns `nil` for them. A purpose a later version added
+reads as `.general`. Plan generation and workout suggestions never pick a template
+with a purpose other than `.general`.
+
 ### Plan adherence (IOS-125)
 
 `PlanAdherenceCalculator.score(_:against:athlete:)` scores an activity against the workout it was planned as, giving a `PlanAdherence`: per planned step, how much was done (`completed`) and how much of the judged time was in the target (`onTarget`), and the same for the whole activity (time-weighted). The window of each step is the one the Watch recorded (`ActivityStepAligner`); with no recorded steps, or ones that don't fit the plan, there is no score rather than a guess. Time outside every recorded step (after the plan) is never judged.
@@ -346,7 +351,7 @@ struct StructuredWorkout: Identifiable, Sendable, Codable {
                                        // doesn't affect load calculation or WorkoutKit/FIT export.
     var blocks: [WorkoutBlock]
     var workoutKitID: UUID?           // identity of the synced WorkoutKit plan, nil if unsynced
-    var purpose: WorkoutPurpose       // .general, .maxHRTest or .lthrTest (MVP2-153); copied from the
+    var purpose: WorkoutPurpose       // .general, a field test (MVP2-153) or a performance test (TRN-54); copied from the
                                        // template on instantiate; old data decodes as .general. Doesn't
                                        // affect load; marks a field test whose result is read from the
                                        // activity linked to its plan (MVP2-154)

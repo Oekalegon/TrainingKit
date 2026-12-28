@@ -41,10 +41,13 @@ struct WorkoutPurposeTests {
         }
     }
 
-    @Test("only the two field tests have a purpose among the built-ins")
+    @Test("only the test templates have a purpose among the built-ins")
     func builtInPurposes() {
         let tests = BuiltInWorkoutTemplates.all.filter { $0.purpose != .general }
-        #expect(tests.map(\.id) == [BuiltInWorkoutTemplates.maxHRTest.id, BuiltInWorkoutTemplates.lthrTest.id])
+        #expect(tests.map(\.id) == [
+            BuiltInWorkoutTemplates.maxHRTest, BuiltInWorkoutTemplates.lthrTest, BuiltInWorkoutTemplates.climbTimeTrial,
+            BuiltInWorkoutTemplates.timeTrial3K, BuiltInWorkoutTemplates.timeTrial5K, BuiltInWorkoutTemplates.driftRun,
+        ].map(\.id))
         #expect(BuiltInWorkoutTemplates.maxHRTest.purpose == .maxHRTest)
         #expect(BuiltInWorkoutTemplates.lthrTest.purpose == .lthrTest)
     }

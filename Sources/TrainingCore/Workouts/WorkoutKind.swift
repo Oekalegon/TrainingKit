@@ -12,7 +12,7 @@ public enum WorkoutKind: String, CaseIterable, Sendable, Codable, Comparable {
     case interval
     /// Hill repeats.
     case hills
-    /// The maximum heart rate and lactate threshold tests.
+    /// The field and performance tests.
     case test
     /// Races.
     case race
@@ -22,7 +22,7 @@ public enum WorkoutKind: String, CaseIterable, Sendable, Codable, Comparable {
     /// The kind of a template with this purpose and session type: a test by its purpose, otherwise by its session type.
     public init(purpose: WorkoutPurpose, sessionType: SessionType?) {
         switch purpose {
-        case .maxHRTest, .lthrTest:
+        case .maxHRTest, .lthrTest, .climbTimeTrial, .timeTrial3K, .timeTrial5K, .driftRun:
             self = .test
             return
         case .general:

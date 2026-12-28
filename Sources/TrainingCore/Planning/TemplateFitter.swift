@@ -116,10 +116,11 @@ public enum TemplateFitter {
         let paceModel: PaceModel
     }
 
-    /// The templates a fit can use: running, not archived, with an analysis.
+    /// The templates a fit can use: running, not archived, not a test, with an analysis. A test is planned on purpose,
+    /// never to fill a session (TRN-54).
     static func prepare(_ templates: [WorkoutTemplate], athlete: AthleteProfile) -> [Prepared] {
         templates.compactMap { template in
-            guard template.sport == .running, !template.isArchived, let analysis = try? template.analysis(athlete: athlete) else { return nil }
+            guard template.sport == .running, !template.isArchived, template.purpose == .general, let analysis = try? template.analysis(athlete: athlete) else { return nil }
             func key<Value>(_ value: TemplateValue<Value>) -> String? {
                 if case .parameter(let key) = value { key } else { nil }
             }

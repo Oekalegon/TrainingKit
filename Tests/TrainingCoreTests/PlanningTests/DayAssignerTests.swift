@@ -77,9 +77,17 @@ struct DayAssignerTests {
         #expect(offsets(result, .long).isEmpty)
     }
 
+    @Test("a day that names the long run is preferred over an earlier day that names nothing")
+    func namedLongDayPreferred() {
+        var avail = availability(allWeek)
+        avail.setRunTypes([.long], on: .sunday)
+        #expect(offsets(assign(avail, hard: 0, long: 1), .long) == [6])
+    }
+
     @Test("a session no day allows is runTypeNotAllowed, not noFreeDay")
     func typeNotAllowed() {
         var avail = availability([.monday])
+        avail.setRunTypes([.easy], on: .monday)
         avail.setRunTypes([.long, .interval, .threshold], on: .tuesday)
         let result = assign(avail, hard: 1, long: 1)
         #expect(result.dropped == [DroppedSession(kind: .long, reason: .runTypeNotAllowed), DroppedSession(kind: .hard, reason: .runTypeNotAllowed)])
@@ -156,6 +164,7 @@ struct DayAssignerTests {
         var avail = availability([.monday, .tuesday, .wednesday])
         avail.setRunTypes([.recovery], on: .monday)
         avail.setRunTypes([.easy, .recovery], on: .tuesday)
+        avail.setRunTypes([.long], on: .wednesday)
         let all = assign(avail, hard: 0, long: 0)
         // Easy and recovery are named for other days, so Wednesday allows neither and gets nothing.
         #expect(offsets(all, .recovery) == [0] && offsets(all, .easy) == [1] && all.assignments.count == 2)

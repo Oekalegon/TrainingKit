@@ -2,8 +2,8 @@
 public enum DropReason: Sendable, Codable, Hashable {
     /// No day of the micro has a free run left.
     case noFreeDay
-    /// There are free runs, but no day allows the session's run type, because the athlete named it
-    /// for other weekdays only (or, for a hard session, named every hard type elsewhere).
+    /// There are free runs, but no day allows the session's run type: every day with a free run names
+    /// other types, and the athlete named this one (for a hard session, every hard type) elsewhere.
     case runTypeNotAllowed
     /// There is a free day for a long run, but none has a free part where a long run is possible
     /// (``SlotOptions/longRunPossible``).

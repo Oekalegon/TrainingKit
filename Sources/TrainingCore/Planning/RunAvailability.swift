@@ -17,9 +17,10 @@
 ///
 /// The athlete can also say which ``RunType``s they want on which weekday (``runTypes(on:)``). A day
 /// can name several types (Thursday: interval and threshold) and the generator decides which one it
-/// places. Naming a type ties it to the days that name it, so a long run named for Sunday goes only
-/// on Sunday; a type no weekday names is free and allowed on every running day, named or not, so the
-/// generator may put an easy run on a Sunday that names a long run. Several weekdays can name the
+/// places. A running day that names nothing allows every type. Among the days that do name types,
+/// naming a type ties it to the days that name it, so a long run named for Sunday doesn't go on a
+/// Saturday that names only easy runs; a type no weekday names is free and allowed on every running
+/// day, so the generator may put an easy run on a Sunday that names a long run. Several weekdays can name the
 /// same type (long on Saturday and Sunday) and the generator picks one or more of them.
 ///
 /// Availability stored with the former combined `afternoonEvening` slot decodes to both
@@ -112,15 +113,16 @@ public struct RunAvailability: Sendable, Codable, Hashable {
         runsPerDay[weekday] = count > 1 ? count : nil
     }
 
-    /// The run types the generator may place on a weekday: the types the weekday names plus every
-    /// type that no weekday names. Empty on a day without free slots (no running that day). It is
-    /// also empty for an unnamed weekday when the athlete has named every type on other days.
+    /// The run types the generator may place on a weekday: every type when the weekday names none,
+    /// otherwise the types it names plus every type that no weekday names. Empty on a day without
+    /// free slots (no running that day).
     ///
     /// - Parameter weekday: The weekday to read.
     public func runTypes(on weekday: Weekday) -> Set<RunType> {
         guard !self[weekday].isEmpty else { return [] }
+        guard let selected = dayRunTypes[weekday] else { return Set(RunType.allCases) }
         let named = dayRunTypes.values.reduce(into: Set<RunType>()) { $0.formUnion($1) }
-        return (dayRunTypes[weekday] ?? []).union(Set(RunType.allCases).subtracting(named))
+        return selected.union(Set(RunType.allCases).subtracting(named))
     }
 
     /// Sets the run types named for a weekday.

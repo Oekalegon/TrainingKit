@@ -31,17 +31,17 @@ struct RunTypeTests {
         #expect(availability.runTypes(on: .monday) == Set(RunType.allCases))
     }
 
-    @Test("a day allows the types it names plus the types no day names")
+    @Test("a day that names types allows them plus the types no day names; other days allow all")
     func namedPlusFree() {
         let availability = RunAvailability(slots: allDays, dayRunTypes: [.sunday: [.long], .thursday: [.interval, .easy]])
-        #expect(availability.runTypes(on: .tuesday) == [.recovery, .threshold])
+        #expect(availability.runTypes(on: .tuesday) == Set(RunType.allCases))
         #expect(availability.runTypes(on: .sunday) == [.long, .recovery, .threshold])
         #expect(availability.runTypes(on: .thursday) == [.interval, .easy, .recovery, .threshold])
     }
 
-    @Test("a type named on two days is allowed on both and nowhere else")
+    @Test("a type named on two days is allowed on both and not on a day naming others")
     func sameTypeOnTwoDays() {
-        let availability = RunAvailability(slots: allDays, dayRunTypes: [.saturday: [.long], .sunday: [.long]])
+        let availability = RunAvailability(slots: allDays, dayRunTypes: [.monday: [.easy], .saturday: [.long], .sunday: [.long]])
         #expect(availability.runTypes(on: .saturday).contains(.long))
         #expect(availability.runTypes(on: .sunday).contains(.long))
         #expect(!availability.runTypes(on: .monday).contains(.long))
@@ -51,16 +51,15 @@ struct RunTypeTests {
     func dayWithoutSlots() {
         var availability = RunAvailability(slots: [.monday: [.morning]], dayRunTypes: [.sunday: [.long]])
         #expect(availability.runTypes(on: .sunday).isEmpty)
-        // The long run is still reserved for Sunday, so it is not offered on Monday.
-        #expect(!availability.runTypes(on: .monday).contains(.long))
+        #expect(availability.runTypes(on: .monday) == Set(RunType.allCases))
         availability[.sunday] = [.morning]
         #expect(availability.runTypes(on: .sunday).contains(.long))
     }
 
-    @Test("an unnamed day can end up with no types when every type is named elsewhere")
+    @Test("a day naming nothing allows every type even when every type is named elsewhere")
     func fullyNamed() {
         let availability = RunAvailability(slots: allDays, dayRunTypes: [.monday: Set(RunType.allCases)])
-        #expect(availability.runTypes(on: .tuesday).isEmpty)
+        #expect(availability.runTypes(on: .tuesday) == Set(RunType.allCases))
     }
 
     @Test("an empty set removes the entry")

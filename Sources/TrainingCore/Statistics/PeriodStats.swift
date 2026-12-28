@@ -24,7 +24,8 @@ public struct PeriodStats: Sendable, Hashable {
     public let activityCount: Int
     /// The longest single activity's duration in the period, or 0 if there were none.
     public let longestActivityTime: TimeInterval
-    /// The furthest single activity's distance in the period, which need not be the one that lasted longest, or `nil` if none reported one.
+    /// The furthest single activity's distance in the period, which need not be the one that lasted
+    /// longest, or `nil` if none reported one.
     public let longestActivityDistanceMeters: Double?
     /// The change versus the previous period of the same length, or `nil` if none was supplied.
     public let delta: PeriodDelta?

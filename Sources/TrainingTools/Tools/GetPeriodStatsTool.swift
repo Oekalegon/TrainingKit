@@ -67,8 +67,8 @@ public struct GetPeriodStatsTool: TrainingTool {
     public static let name = "get_period_stats"
     public static let description = """
         Totals over a date range, such as a week, a cycle or a season: distance, duration, training load, activity count, longest \
-        activity by time and by distance (per sport too), time in heart-rate zones and the same by sport. Past days count what was done, days after today what is planned \
-        (includesPlanned says which). Use it, not your own sums.
+        activity by time and by distance (per sport too), time in heart-rate zones and the same by sport. Past days count what was \
+        done, days after today what is planned (includesPlanned says which). Use it, not your own sums.
         """
     public static let isMutating = false
 

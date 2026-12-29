@@ -99,7 +99,7 @@ public struct FieldTestMeasurer: Sendable {
     }
 
     /// When the effort ran: the recorded step if the Watch recorded one, else the plan's timing.
-    private func effortWindow(
+    func effortWindow(
         in activity: Activity, workout: StructuredWorkout
     ) throws(FieldTestError) -> (window: ClosedRange<Date>, isEstimatedFromPlan: Bool) {
         let planned = PaceHistory.expandedSteps(of: workout)
@@ -140,7 +140,7 @@ public struct FieldTestMeasurer: Sendable {
     /// Whether the end of `window` still looks like effort rather than a cooldown that the plan's timing
     /// wrongly placed inside it: the heart rate of its last ``tailSeconds`` is at least
     /// ``tailFloorFraction`` of the whole window's.
-    private func endsInEffort(_ samples: [HeartRateSample], window: ClosedRange<Date>, average: Double) -> Bool {
+    func endsInEffort(_ samples: [HeartRateSample], window: ClosedRange<Date>, average: Double) -> Bool {
         let tail = window.upperBound.addingTimeInterval(-Self.tailSeconds)...window.upperBound
         guard let tailAverage = try? averageHeartRate(in: samples, over: tail) else { return false }
         return tailAverage >= average * Self.tailFloorFraction
@@ -151,7 +151,7 @@ public struct FieldTestMeasurer: Sendable {
     /// Each interval between two consecutive samples inside the window counts with the mean of their
     /// values, unless it is longer than the detector's gap tolerance or either value is not finite,
     /// not positive or above the plausible maximum; those intervals are left out, not bridged.
-    private func averageHeartRate(
+    func averageHeartRate(
         in samples: [HeartRateSample], over window: ClosedRange<Date>
     ) throws(FieldTestError) -> Double {
         let inWindow = samples

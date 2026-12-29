@@ -186,7 +186,12 @@ is linked to the plan, `TrainingModel.fieldTestResult(forActivity:)` measures it
   or below resting heart rate is refused too.
 
 The performance tests (TRN-54) are `.climbTimeTrial`, `.timeTrial3K`, `.timeTrial5K` and `.driftRun`, each with a built-in
-template. They measure no heart-rate setting, so `FieldTestMeasurer` returns `nil` for them. A purpose a later version added
+template. They measure no heart-rate setting, so `FieldTestMeasurer` returns `nil` for them; `PerformanceTestMeasurer`
+(`TrainingModel.performanceTestResult(forActivity:)`, TRN-57) says how they went, computed each time and never stored:
+a climb's time between the lap presses (recorded steps only), a time trial's time (without steps, the fastest stretch,
+marked as estimated), a drift run's lost speed per heartbeat from the first half to the second (grade-adjusted when
+both halves can be), and for the 30-minute test the pace of the effort with the heart rate of its last 20 minutes.
+Results carry the weather and tags, so snowy runs can be told apart. The 98% distance and 80% coverage limits are ours. A purpose a later version added
 reads as `.general`. Plan generation and workout suggestions never pick a template
 with a purpose other than `.general`.
 

@@ -99,7 +99,7 @@ public struct FieldTestMeasurer: Sendable {
     }
 
     /// When the effort ran: the recorded step if the Watch recorded one, else the plan's timing.
-    private func effortWindow(
+    func effortWindow(
         in activity: Activity, workout: StructuredWorkout
     ) throws(FieldTestError) -> (window: ClosedRange<Date>, isEstimatedFromPlan: Bool) {
         let planned = PaceHistory.expandedSteps(of: workout)
@@ -151,7 +151,7 @@ public struct FieldTestMeasurer: Sendable {
     /// Each interval between two consecutive samples inside the window counts with the mean of their
     /// values, unless it is longer than the detector's gap tolerance or either value is not finite,
     /// not positive or above the plausible maximum; those intervals are left out, not bridged.
-    private func averageHeartRate(
+    func averageHeartRate(
         in samples: [HeartRateSample], over window: ClosedRange<Date>
     ) throws(FieldTestError) -> Double {
         let inWindow = samples

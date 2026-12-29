@@ -10,14 +10,13 @@ import Foundation
 ///   grade-adjusted speed when the run has altitude, so a hilly loop doesn't read as drift.
 /// - A ``WorkoutPurpose/lthrTest`` is the distance and pace of its 30 minutes, with the heart rate of the last 20.
 ///
-/// Times are the Watch's step durations, which leave out pauses.
+/// A climb's and a time trial's time is the Watch's step duration, which leaves out pauses. A drift run and the
+/// 30-minute test are timed by their window on the clock. Speed readings are cleaned of GPS spikes as for best efforts.
 public struct PerformanceTestMeasurer: Sendable {
     /// The least a time trial may fall short of its distance, as a fraction of it.
     static let minimumDistanceFraction = 0.98
     /// The least of a half of a drift run, or of an effort, that must have speed, as a fraction of it.
     static let minimumSpeedCoverage = 0.8
-    /// Below this speed, in meters per second, the athlete isn't running.
-    static let movingSpeed = 0.5
     /// Speed samples further apart than this, in seconds, are a pause.
     static let speedGapSeconds: TimeInterval = 15
 
@@ -64,6 +63,12 @@ public struct PerformanceTestMeasurer: Sendable {
             let window = effort.window
             let windowStart = window.upperBound.addingTimeInterval(-FieldTestMeasurer.lactateThresholdWindowSeconds)
             let last20 = windowStart...window.upperBound
+            // The same refusal as the threshold heart rate: a plan-timed window that ends in a cooldown isn't the effort.
+            if effort.isEstimatedFromPlan,
+               let average = try? fieldTest.averageHeartRate(in: activity.heartRate, over: last20),
+               !fieldTest.endsInEffort(activity.heartRate, window: window, average: average) {
+                throw .effortNotLocated
+            }
             return result(
                 activity, workout: workout, tags: tags, window: window,
                 seconds: window.upperBound.timeIntervalSince(window.lowerBound),
@@ -73,7 +78,7 @@ public struct PerformanceTestMeasurer: Sendable {
         }
     }
 
-    /// The position and goal of the test's effort: the work step, the longest if there are several.
+    /// The position and goal of a climb's or time trial's effort: the last work step.
     private func mainStep(of workout: StructuredWorkout) throws(FieldTestError) -> (index: Int, goal: StepGoal) {
         let work = PaceHistory.expandedSteps(of: workout).enumerated().filter { $0.element.step.kind == .work }
         guard let last = work.last else { throw .effortNotLocated }
@@ -111,9 +116,13 @@ public struct PerformanceTestMeasurer: Sendable {
 
         let track = track(of: activity)
         guard track.totalMeters > 0 else { throw .insufficientSpeed }
-        guard let fastest = track.fastestStretch(meters: meters) else {
-            throw .distanceTooShort(recordedMeters: track.totalMeters)
+        var stretch = track.fastestStretch(meters: meters)
+        // As for best efforts: a run a hair short of the distance counts, its time scaled up to it.
+        if stretch == nil, meters - track.totalMeters <= max(meters * 0.005, 10),
+           let first = activity.speed.map(\.time).min(), let last = activity.speed.map(\.time).max() {
+            stretch = (first, last.timeIntervalSince(first) * meters / track.totalMeters)
         }
+        guard let fastest = stretch else { throw .distanceTooShort(recordedMeters: track.totalMeters) }
         return result(
             activity, workout: workout, tags: tags,
             window: fastest.start...fastest.start.addingTimeInterval(fastest.seconds), seconds: fastest.seconds,
@@ -132,29 +141,41 @@ public struct PerformanceTestMeasurer: Sendable {
         let gradeAdjusted = GradeAdjustedPace(activity: activity, model: gradeModel)
         let track = track(of: activity)
 
-        var efficiencies: [Double] = []
+        var speeds: [Double] = []
+        var adjustedSpeeds: [Double] = []
+        var heartRates: [Double] = []
         for half in halves {
             let length = half.upperBound.timeIntervalSince(half.lowerBound)
-            let moving = track.moving(from: half.lowerBound, to: half.upperBound, minimumSpeed: Self.movingSpeed)
-            guard moving.seconds >= length * Self.minimumSpeedCoverage, moving.meters > 0
+            let covered = track.moving(from: half.lowerBound, to: half.upperBound, minimumSpeed: 0)
+            guard covered.seconds >= length * Self.minimumSpeedCoverage, covered.meters > 0
             else { throw .insufficientSpeed }
-            let speed = gradeAdjusted?.speed(
+            speeds.append(covered.meters / covered.seconds)
+            if let adjusted = gradeAdjusted?.speed(
                 from: half.lowerBound.timeIntervalSince(activity.start),
                 to: half.upperBound.timeIntervalSince(activity.start)
-            ) ?? moving.meters / moving.seconds
-            efficiencies.append(speed / (try fieldTest.averageHeartRate(in: activity.heartRate, over: half)))
+            ) {
+                adjustedSpeeds.append(adjusted)
+            }
+            heartRates.append(try fieldTest.averageHeartRate(in: activity.heartRate, over: half))
         }
+        // Grade-adjusted only if both halves have it: one of each would read the terrain as drift.
+        let isGradeAdjusted = adjustedSpeeds.count == halves.count
+        let used = isGradeAdjusted ? adjustedSpeeds : speeds
+        let efficiencies = zip(used, heartRates).map { $0 / $1 }
         return result(
             activity, workout: workout, tags: tags, window: window,
             seconds: window.upperBound.timeIntervalSince(window.lowerBound),
             distance: distance(of: activity, in: window),
             driftPercent: (efficiencies[0] - efficiencies[1]) / efficiencies[0] * 100,
-            isGradeAdjusted: gradeAdjusted != nil, isEstimated: effort.isEstimatedFromPlan
+            isGradeAdjusted: isGradeAdjusted, isEstimated: effort.isEstimatedFromPlan
         )
     }
 
     private func track(of activity: Activity) -> DistanceTrack {
-        DistanceTrack(speed: activity.speed.sorted { $0.time < $1.time }, gapThresholdSeconds: Self.speedGapSeconds)
+        DistanceTrack(
+            speed: BestEffortCalculator(gapThresholdSeconds: Self.speedGapSeconds).cleaned(activity.speed),
+            gapThresholdSeconds: Self.speedGapSeconds
+        )
     }
 
     /// The meters covered in `window`, or `nil` when the speed readings don't cover enough of it.

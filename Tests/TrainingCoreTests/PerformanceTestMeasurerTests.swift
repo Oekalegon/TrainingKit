@@ -135,4 +135,44 @@ struct PerformanceTestMeasurerTests {
             try measurer.measure(activity(duration: 2400), workout: workout, tags: tags))
         #expect(result.isSnowTagged)
     }
+
+    @Test("a plan-timed 30-minute test that ends in a cooldown is refused, as its heart-rate result is")
+    func thresholdCooldownInWindow() throws {
+        let workout = try BuiltInWorkoutTemplates.lthrTest.instantiate()
+        let run = activity(duration: 3000, heartRate: { $0 < 2500 ? 170 : 120 })
+
+        #expect(throws: FieldTestError.effortNotLocated) { try measurer.measure(run, workout: workout) }
+    }
+
+    @Test("a GPS spike doesn't make a time trial faster")
+    func spikeIgnored() throws {
+        let workout = try BuiltInWorkoutTemplates.timeTrial3K.instantiate()
+        let run = activity(duration: 2400, speed: { $0 == 1200 ? 60 : 3 })
+
+        let result = try #require(try measurer.measure(run, workout: workout))
+
+        #expect(abs(result.seconds - 1000) < 1)
+    }
+
+    @Test("the model measures the test its activity is linked to")
+    @MainActor
+    func throughTheModel() async throws {
+        let store = InMemoryStore()
+        let stores = StoreSet(
+            activityStore: store, planStore: store, workoutStore: store,
+            cycleStore: store, raceStore: store, athleteStore: store
+        )
+        let model = TrainingModel(stores: stores, athlete: .fixture(maxHeartRateBPM: 178))
+        let workout = try BuiltInWorkoutTemplates.timeTrial3K.instantiate()
+        let plan = PlannedActivity(workoutID: workout.id, date: start)
+        try await model.add(workout)
+        try await model.add(plan)
+        var run = activity(duration: 2400)
+        run.linkedPlanID = plan.id
+        try await store.upsert([run])
+
+        let result = try await model.performanceTestResult(forActivity: run.id)
+
+        #expect(result?.purpose == .timeTrial3K)
+    }
 }

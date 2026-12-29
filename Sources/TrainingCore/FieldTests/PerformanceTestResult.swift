@@ -47,6 +47,9 @@ public struct PerformanceTestResult: Sendable, Hashable {
     }
 
     /// Creates a result.
+    ///
+    /// - Parameters: One for each property of the same name; times are in seconds, distances and ascent in meters and
+    ///   heart rate in beats per minute.
     public init(
         purpose: WorkoutPurpose, activityID: UUID, activityStart: Date, seconds: TimeInterval,
         distanceMeters: Double? = nil, averageHeartRateBPM: Double? = nil, elevationAscendedMeters: Double? = nil,

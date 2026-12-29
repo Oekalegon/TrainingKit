@@ -140,7 +140,7 @@ public struct FieldTestMeasurer: Sendable {
     /// Whether the end of `window` still looks like effort rather than a cooldown that the plan's timing
     /// wrongly placed inside it: the heart rate of its last ``tailSeconds`` is at least
     /// ``tailFloorFraction`` of the whole window's.
-    private func endsInEffort(_ samples: [HeartRateSample], window: ClosedRange<Date>, average: Double) -> Bool {
+    func endsInEffort(_ samples: [HeartRateSample], window: ClosedRange<Date>, average: Double) -> Bool {
         let tail = window.upperBound.addingTimeInterval(-Self.tailSeconds)...window.upperBound
         guard let tailAverage = try? averageHeartRate(in: samples, over: tail) else { return false }
         return tailAverage >= average * Self.tailFloorFraction

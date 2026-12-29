@@ -20,6 +20,20 @@ struct SwiftDataCourseStoreTests {
         return Course(id: id, name: name, points: points, source: .drawn, modifiedAt: Date(timeIntervalSinceReferenceDate: 800_000_000))
     }
 
+    @Test("a template's default course is stored, synced, and taken off again")
+    func templateDefaults() async throws {
+        #expect(TrainingPersistenceContainer.syncedModelTypes.contains { $0 == ZTemplateCourseRecord.self })
+        let container = try TrainingPersistenceContainer.make(cloudKitDatabase: .none, isStoredInMemoryOnly: true)
+        let store = SwiftDataStore(modelContainer: container)
+        let template = UUID(), course = UUID()
+
+        try await store.setTemplateCourseDefault(course, forTemplate: template, at: .now)
+        #expect(try await store.templateCourseDefaults() == [template: course])
+
+        try await store.setTemplateCourseDefault(nil, forTemplate: template, at: .now)
+        #expect(try await store.templateCourseDefaults().isEmpty)
+    }
+
     private func rows(_ container: ModelContainer) throws -> [ZCourseRecord] {
         try ModelContext(container).fetch(FetchDescriptor<ZCourseRecord>())
     }

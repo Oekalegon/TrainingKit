@@ -23,6 +23,11 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     /// The ``Course`` this workout is run on, or `nil` for none (IOS-156). Courses don't sync through iCloud, so a
     /// device may not have the course yet: a missing course reads as none. A plan stored without the field has none.
     public var courseID: UUID?
+
+    /// The ``courseID`` of a workout the athlete chose to run on no course at all (TRN-55), which is not the same as
+    /// `nil`, "not set": that one takes its template's default course or its race's. It names no course, so a version
+    /// that doesn't know it reads none. Read a plan's course with ``TrainingModel/courseID(for:calendar:)``.
+    public static let noCourseID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
     /// Free-text instructions for this day, for what the workout's steps can't say (KIT-37), or `nil` for none. They
     /// belong to the planned day, not to the shared library workout. A plan stored without the field has none.
     public var notes: String?

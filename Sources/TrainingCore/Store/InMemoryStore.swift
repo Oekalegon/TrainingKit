@@ -29,6 +29,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     private var activityIDsWithoutRoute: Set<UUID> = []
     private var coursesByID: [UUID: Course] = [:]
     private var courseDeletionsByID: [UUID: Date] = [:]
+    private var courseIDsByTemplateID: [UUID: UUID] = [:]
 
     /// Creates an empty in-memory store.
     public init() {}
@@ -638,5 +639,15 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``CourseStore/courseDeletions()``.
     public func courseDeletions() async throws -> [CourseDeletion] {
         courseDeletionsByID.map { CourseDeletion(id: $0.key, deletedAt: $0.value) }
+    }
+
+    /// See ``CourseStore/templateCourseDefaults()``.
+    public func templateCourseDefaults() async throws -> [UUID: UUID] {
+        courseIDsByTemplateID
+    }
+
+    /// See ``CourseStore/setTemplateCourseDefault(_:forTemplate:at:)``.
+    public func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
+        courseIDsByTemplateID[templateID] = courseID
     }
 }

@@ -37,6 +37,9 @@ public final class TrainingModel {
     /// The athlete's courses (IOS-156) without their points, by name. Empty when the ``StoreSet`` has no
     /// ``CourseStore``.
     public internal(set) var courses: [CourseSummary] = []
+    /// The default course of each template that has one (TRN-55), by the template's id. A course may not be on this
+    /// device yet. Empty when the ``StoreSet`` has no ``CourseStore``.
+    public internal(set) var templateCourseDefaults: [UUID: UUID] = [:]
     public private(set) var metrics: [FitnessMetrics] = []
     /// Advice on activities in ``activities`` whose ``Activity/dateRange``s overlap or sit close
     /// together — see ``ActivityOverlapChecker/findOverlaps(in:thresholds:)``. Recomputed on every
@@ -240,6 +243,7 @@ public final class TrainingModel {
         let newTrainingPlans = try await stores.trainingPlanStore?.trainingPlans() ?? []
         let newShoes = try await sortedShoes()
         let newCourses = try await sortedCourses()
+        let newTemplateCourseDefaults = try await stores.courseStore?.templateCourseDefaults() ?? [:]
         let newHasEverImportedActivities = try await stores.athleteStore.importAnchor() != nil
 
         activities = newActivities
@@ -252,6 +256,7 @@ public final class TrainingModel {
         templates = newTemplates
         shoes = newShoes
         courses = newCourses
+        templateCourseDefaults = newTemplateCourseDefaults
         trainingPlans = newTrainingPlans
         hasEverImportedActivities = newHasEverImportedActivities
         loadedRange = range
@@ -481,6 +486,9 @@ public final class TrainingModel {
                 removal = .archived
             } else {
                 try await templateStore.deleteTemplate(id: id)
+                if templateCourseDefaults[id] != nil {
+                    try await setDefaultCourse(nil, forTemplate: id, asOf: today)
+                }
             }
         }
         templates = try await templateStore.templates()

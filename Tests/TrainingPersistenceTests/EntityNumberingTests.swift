@@ -37,6 +37,7 @@ struct EntityNumberingTests {
         "WorkoutWearRecord",
         // IOS-156
         "ZCourseRecord",
+        "ZTemplateCourseRecord",
     ]
 
     /// The models on athletes' devices before MAC-108. A fixed list: derived from the current models it

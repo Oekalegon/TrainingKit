@@ -16,6 +16,7 @@ public enum TrainingPersistenceContainer {
             WorkoutTemplateRecord.self,
             WorkoutWearRecord.self,
             AthletePreferencesRecord.self,
+            ZTemplateCourseRecord.self,
         ]
     }
 

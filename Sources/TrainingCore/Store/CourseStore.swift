@@ -29,6 +29,19 @@ public protocol CourseStore: Sendable {
 
     /// The deletions remembered, in no guaranteed order.
     func courseDeletions() async throws -> [CourseDeletion]
+
+    /// The default course of each template that has one (TRN-55), by the template's id.
+    ///
+    /// Unlike courses themselves these may sync, so one can name a course this device doesn't have yet.
+    func templateCourseDefaults() async throws -> [UUID: UUID]
+
+    /// Sets the default course of the template with id `templateID`, or takes it off with `nil`.
+    ///
+    /// - Parameters:
+    ///   - courseID: The course, or `nil` for none.
+    ///   - templateID: The template, built-in or the athlete's own.
+    ///   - date: When it is set; of two devices' settings the later wins.
+    func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws
 }
 
 /// What the ``TrainingModel``'s course functions throw.

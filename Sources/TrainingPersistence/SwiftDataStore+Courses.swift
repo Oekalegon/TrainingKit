@@ -58,6 +58,31 @@ extension SwiftDataStore: CourseStore {
         }
     }
 
+    /// See `CourseStore/templateCourseDefaults()`.
+    public func templateCourseDefaults() async throws -> [UUID: UUID] {
+        let records = try modelContext.fetch(FetchDescriptor<ZTemplateCourseRecord>())
+        return Dictionary(grouping: records, by: \.templateID).compactMapValues { rows in
+            rows.max { $0.modifiedAt < $1.modifiedAt }?.courseID
+        }
+    }
+
+    /// See `CourseStore/setTemplateCourseDefault(_:forTemplate:at:)`.
+    public func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
+        let descriptor = FetchDescriptor<ZTemplateCourseRecord>(predicate: #Predicate { $0.templateID == templateID })
+        var rows = try modelContext.fetch(descriptor)
+        if rows.isEmpty {
+            let record = ZTemplateCourseRecord(templateID: templateID)
+            modelContext.insert(record)
+            rows = [record]
+        }
+        // Every row, so that duplicates from two devices agree from now on.
+        for row in rows {
+            row.courseID = courseID
+            row.modifiedAt = date
+        }
+        try modelContext.save()
+    }
+
     private func fetchCourseRecord(id: UUID) throws -> ZCourseRecord? {
         let descriptor = FetchDescriptor<ZCourseRecord>(predicate: #Predicate { $0.id == id })
         return try modelContext.fetch(descriptor).first

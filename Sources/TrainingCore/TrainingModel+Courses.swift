@@ -49,8 +49,8 @@ extension TrainingModel {
         try await save(course, asOf: now)
     }
 
-    /// Deletes the course with id `id`, takes it off every planned workout and race that had it (at any date, not only
-    /// the loaded range), and reloads ``courses``, ``plans`` and ``races``. The deletion is remembered
+    /// Deletes the course with id `id`, takes it off every planned workout, race and template default that had it (at any
+    /// date, not only the loaded range), and reloads ``courses``, ``plans``, ``races`` and ``templateCourseDefaults``. The deletion is remembered
     /// (``CourseStore/courseDeletions()``). An id that doesn't exist is remembered as deleted all the same.
     ///
     /// The workouts and races are cleared first and the course deleted last, so a failure part-way leaves the course
@@ -79,8 +79,12 @@ extension TrainingModel {
                 return race
             })
         }
+        for (templateID, courseID) in try await store.templateCourseDefaults() where courseID == id {
+            try await store.setTemplateCourseDefault(nil, forTemplate: templateID, at: now)
+        }
         try await store.deleteCourse(id: id, at: now)
         try await reloadCourses()
+        templateCourseDefaults = try await store.templateCourseDefaults()
         try await reloadPlansAndRacesForCourses()
     }
 
@@ -88,12 +92,13 @@ extension TrainingModel {
     /// Changes nothing else about the plan, so no load is recomputed. A plan id that doesn't exist is a no-op.
     ///
     /// - Parameters:
-    ///   - courseID: The course, or `nil` for none.
+    ///   - courseID: The course; `nil` for not set, so the template's default or the race's course applies; or
+    ///     ``PlannedActivity/noCourseID`` for no course whatever those are.
     ///   - planID: The planned workout.
     /// - Throws: ``CourseStoreError/notFound`` when `courseID` names no stored course (only checked when there is a
     ///   ``CourseStore``), or whatever the stores throw.
     public func setCourse(_ courseID: UUID?, forPlan planID: UUID) async throws {
-        try await checkCourseExists(courseID)
+        if courseID != PlannedActivity.noCourseID { try await checkCourseExists(courseID) }
         guard var plan = try await stores.planStore.plan(id: planID), plan.courseID != courseID else { return }
         plan.courseID = courseID
         try await stores.planStore.upsert([plan])
@@ -116,16 +121,42 @@ extension TrainingModel {
         try await reloadPlansAndRacesForCourses()
     }
 
-    /// The course a planned workout is run on: its own, or else that of a race on the same calendar day (the race-day
-    /// workout shows the race's course; with several races that day, the most important one with a course). `nil` when
-    /// neither has one. Looks at the loaded ``races`` only, and doesn't
-    /// check that the course is on this device.
+    /// Sets the default course of a template (TRN-55), or takes it off with `nil`, and reloads
+    /// ``templateCourseDefaults``. Planned workouts made from the template and without a course of their own follow it.
+    ///
+    /// - Parameters:
+    ///   - courseID: The course, or `nil` for none.
+    ///   - templateID: The template, built-in or the athlete's own.
+    ///   - now: When it is set.
+    /// - Throws: ``CourseStoreError/notConfigured`` without a ``CourseStore``, ``CourseStoreError/notFound`` when
+    ///   `courseID` names no stored course, or whatever the store throws.
+    public func setDefaultCourse(_ courseID: UUID?, forTemplate templateID: UUID, asOf now: Date = .now) async throws {
+        guard let store = stores.courseStore else { throw CourseStoreError.notConfigured }
+        try await checkCourseExists(courseID)
+        try await store.setTemplateCourseDefault(courseID, forTemplate: templateID, at: now)
+        templateCourseDefaults = try await store.templateCourseDefaults()
+    }
+
+    /// The default course of the template `plan`'s workout was made from (TRN-55), if it has one, whatever course the
+    /// plan itself has. Looks at the loaded ``workouts``.
+    ///
+    /// - Parameter plan: The planned workout.
+    public func templateCourseID(for plan: PlannedActivity) -> UUID? {
+        guard let templateID = workouts.first(where: { $0.id == plan.workoutID })?.templateID else { return nil }
+        return templateCourseDefaults[templateID]
+    }
+
+    /// The course a planned workout is run on: its own, or else its template's default (TRN-55), or else that of a race
+    /// on the same calendar day (the race-day workout shows the race's course; with several races that day, the most
+    /// important one with a course). `nil` when none has one, or the plan's own is ``PlannedActivity/noCourseID``. Looks
+    /// at the loaded ``workouts`` and ``races`` only, and doesn't check that the course is on this device.
     ///
     /// - Parameters:
     ///   - plan: The planned workout.
     ///   - calendar: The calendar that decides what a day is.
     public func courseID(for plan: PlannedActivity, calendar: Calendar = .current) -> UUID? {
-        if let own = plan.courseID { return own }
+        if let own = plan.courseID { return own == PlannedActivity.noCourseID ? nil : own }
+        if let fromTemplate = templateCourseID(for: plan) { return fromTemplate }
         return races
             .filter { calendar.isDate($0.date, inSameDayAs: plan.date) }
             .filter { $0.courseID != nil }

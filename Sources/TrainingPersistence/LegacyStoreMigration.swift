@@ -31,11 +31,11 @@ enum LegacyStoreMigration {
 
     /// The models the unsplit store held, for opening an old file: every current type except those
     /// added since the split (the preferences record, the route records of MAC-108 and the course
-    /// record of IOS-156), so opening it adds no tables to the file being kept.
+    /// record of IOS-156 and the template course record of TRN-55), so opening it adds no tables to the file being kept.
     private static var legacyModelTypes: [any PersistentModel.Type] {
         let addedSinceSplit: [any PersistentModel.Type] = [
             AthletePreferencesRecord.self, WorkoutTrackRecord.self, WorkoutTracklessRecord.self,
-            ZCourseRecord.self,
+            ZCourseRecord.self, ZTemplateCourseRecord.self,
         ]
         return TrainingPersistenceContainer.modelTypes.filter { type in !addedSinceSplit.contains { $0 == type } }
     }

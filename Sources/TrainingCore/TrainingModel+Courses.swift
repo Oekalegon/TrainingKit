@@ -124,6 +124,10 @@ extension TrainingModel {
     /// Sets the default course of a template (TRN-55), or takes it off with `nil`, and reloads
     /// ``templateCourseDefaults``. Planned workouts made from the template and without a course of their own follow it.
     ///
+    /// Done ones keep where they were run: when the default changes or is taken off, those (at any date) that followed
+    /// the old one get it as their own course, so that results aren't compared as if run on the new one. Setting a first
+    /// default writes nothing: done workouts without a course then count as run on it.
+    ///
     /// - Parameters:
     ///   - courseID: The course, or `nil` for none.
     ///   - templateID: The template, built-in or the athlete's own.
@@ -133,8 +137,28 @@ extension TrainingModel {
     public func setDefaultCourse(_ courseID: UUID?, forTemplate templateID: UUID, asOf now: Date = .now) async throws {
         guard let store = stores.courseStore else { throw CourseStoreError.notConfigured }
         try await checkCourseExists(courseID)
+        let previous = try await store.templateCourseDefaults()[templateID]
+        // Before the default changes, so that a failure part-way leaves it in place to set again.
+        if let previous, previous != courseID {
+            try await keepCourse(previous, onDonePlansOfTemplate: templateID)
+        }
         try await store.setTemplateCourseDefault(courseID, forTemplate: templateID, at: now)
         templateCourseDefaults = try await store.templateCourseDefaults()
+    }
+
+    /// Gives `courseID` to every done plan of the template's workouts that has no course of its own.
+    private func keepCourse(_ courseID: UUID, onDonePlansOfTemplate templateID: UUID) async throws {
+        let workoutIDs = Set(try await stores.workoutStore.workouts().filter { $0.templateID == templateID }.map(\.id))
+        let done = try await stores.planStore.plans(in: Date.distantPast...Date.distantFuture).filter {
+            $0.completedActivityID != nil && $0.courseID == nil && workoutIDs.contains($0.workoutID)
+        }
+        guard !done.isEmpty else { return }
+        try await stores.planStore.upsert(done.map { plan in
+            var plan = plan
+            plan.courseID = courseID
+            return plan
+        })
+        try await reloadPlansAndRacesForCourses()
     }
 
     /// The default course of the template `plan`'s workout was made from (TRN-55), if it has one, whatever course the

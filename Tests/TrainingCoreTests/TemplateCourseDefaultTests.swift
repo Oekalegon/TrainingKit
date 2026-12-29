@@ -57,6 +57,29 @@ struct TemplateCourseDefaultTests {
         #expect(model.courseID(for: current(model, plan)) == first)
     }
 
+    @Test("a done plan keeps the course it followed when the default changes")
+    func donePlansKeepTheirCourse() async throws {
+        let (model, first, second, plan) = try await makeModel()
+        try await model.setDefaultCourse(first, forTemplate: template.id)
+        var done = current(model, plan)
+        done.completedActivityID = UUID()
+        try await model.add(done)
+
+        try await model.setDefaultCourse(second, forTemplate: template.id)
+
+        #expect(model.courseID(for: current(model, plan)) == first)
+    }
+
+    @Test("a plan still to be done follows a changed default")
+    func comingPlansFollow() async throws {
+        let (model, first, second, plan) = try await makeModel()
+        try await model.setDefaultCourse(first, forTemplate: template.id)
+
+        try await model.setDefaultCourse(second, forTemplate: template.id)
+
+        #expect(model.courseID(for: current(model, plan)) == second)
+    }
+
     @Test("deleting a course takes it off the templates that had it")
     func deletion() async throws {
         let (model, first, _, plan) = try await makeModel()

@@ -53,4 +53,8 @@ public enum PlanCompromise: Sendable, Codable, Hashable {
     case overriddenPreference(OverriddenPreference)
     /// ``PlanAdjuster`` made `adjustment` to clear a ``Severity/risk`` finding of `rule`.
     case adjusted(PlanAdjustment, answering: PlanRule)
+    /// A performance test the plan was asked to have has no place in the micro starting on `microStart`
+    /// (TRN-59): there is no hard session (for the drift run, no long run) for it to take the place of,
+    /// or the adjust loop eased that day. For the maximum heart rate test, `microStart` is the plan's first.
+    case testNotPlaced(microStart: Date, WorkoutPurpose)
 }

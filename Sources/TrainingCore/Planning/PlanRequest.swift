@@ -64,6 +64,8 @@ public struct PlanRequest: Sendable {
     public var volumeCurve: VolumeCurveBuilder
     /// How distances are written in the titles of the workouts the plan makes ("23 km Long Run" or "14.3 mi Long Run").
     public var distanceSystem: DistanceSystem
+    /// The performance tests to put in the plan (TRN-59), or `nil` (the default) for none.
+    public var performanceTests: PerformanceTestOptions?
 
     /// The hard sessions a micro of `microLengthDays` days asks for by default: 2 for 7 days, 3 for 10
     /// and 4 for 14, which is 2 per 7 days rounded to a whole number.
@@ -99,6 +101,7 @@ public struct PlanRequest: Sendable {
     ///   - leadTimeCompromiser: The lead-time step; defaults to its defaults.
     ///   - volumeCurve: The volume curve; defaults to its defaults.
     ///   - distanceSystem: How distances are written in workout titles; defaults to metric.
+    ///   - performanceTests: The performance tests to put in the plan; defaults to `nil`, none.
     public init(
         targetRace: Race,
         otherRaces: [Race] = [],
@@ -121,9 +124,11 @@ public struct PlanRequest: Sendable {
         keyRaceLayout: KeyRaceLayout = KeyRaceLayout(),
         leadTimeCompromiser: LeadTimeCompromiser = LeadTimeCompromiser(),
         volumeCurve: VolumeCurveBuilder = VolumeCurveBuilder(),
-        distanceSystem: DistanceSystem = .metric
+        distanceSystem: DistanceSystem = .metric,
+        performanceTests: PerformanceTestOptions? = nil
     ) {
         self.distanceSystem = distanceSystem
+        self.performanceTests = performanceTests
         self.targetRace = targetRace
         self.otherRaces = otherRaces
         self.paradigm = paradigm

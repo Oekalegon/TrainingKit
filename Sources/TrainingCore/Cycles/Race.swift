@@ -34,6 +34,10 @@ public struct Race: Identifiable, Sendable, Codable, Hashable {
     /// course of its own. A missing course reads as none; a race stored without the field, or with a value that
     /// isn't an id, has none.
     public var courseID: UUID?
+    /// Whether the race is run on trails or in the mountains rather than on roads (TRN-59). A plan with
+    /// performance tests adds a climb time trial and a drift run for a trail race, whatever its distance
+    /// (see ``PerformanceTestOptions``). A race stored without the field is not a trail race.
+    public var isTrail: Bool
 
     /// Creates a race.
     ///
@@ -46,10 +50,11 @@ public struct Race: Identifiable, Sendable, Codable, Hashable {
     ///   - specificPhaseTarget: The intensity the specific-phase work is aimed at; defaults to `nil`, none.
     ///   - expectedLoadOverride: The load the race adds on its day; defaults to `nil`, estimated.
     ///   - courseID: The race's course; defaults to `nil`, none.
+    ///   - isTrail: Whether the race is a trail or mountain race; defaults to `false`.
     public init(
         id: UUID = UUID(), name: String, date: Date, priority: RacePriority,
         distanceMeters: Double, specificPhaseTarget: SpecificPhaseTarget? = nil, expectedLoadOverride: Double? = nil,
-        courseID: UUID? = nil
+        courseID: UUID? = nil, isTrail: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -59,6 +64,7 @@ public struct Race: Identifiable, Sendable, Codable, Hashable {
         self.specificPhaseTarget = specificPhaseTarget
         self.expectedLoadOverride = expectedLoadOverride
         self.courseID = courseID
+        self.isTrail = isTrail
     }
 
     /// The marathon distance in meters; a race longer than this is an ultra.
@@ -80,7 +86,7 @@ public struct Race: Identifiable, Sendable, Codable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, date, priority, distanceMeters, specificPhaseTarget, expectedLoadOverride, courseID
+        case id, name, date, priority, distanceMeters, specificPhaseTarget, expectedLoadOverride, courseID, isTrail
     }
 
     /// Decodes a race and validates it. A race with no distance, or an invalid one, does not decode:
@@ -100,6 +106,7 @@ public struct Race: Identifiable, Sendable, Codable, Hashable {
         expectedLoadOverride = (try? container.decodeIfPresent(Double.self, forKey: .expectedLoadOverride))
             .flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         courseID = try? container.decodeIfPresent(UUID.self, forKey: .courseID)
+        isTrail = (try? container.decodeIfPresent(Bool.self, forKey: .isTrail)) ?? false
         try validate()
     }
 }

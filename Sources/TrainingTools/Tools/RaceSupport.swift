@@ -126,7 +126,8 @@ enum RaceSupport {
         return ListRacesTool.Item(
             id: race.id, name: race.name, date: ToolDay.string(race.date, in: zone), priority: ToolNames.snake(race.priority),
             distanceMeters: race.distanceMeters, expectedLoadOverride: race.expectedLoadOverride, courseID: courseID,
-            courseName: courseName, target: race.specificPhaseTarget.map(ToolRaceTarget.init))
+            courseName: courseName, target: race.specificPhaseTarget.map(ToolRaceTarget.init),
+            isTrail: race.isTrail)
     }
 
     static func day(_ text: String, _ context: ToolContext) throws -> Date {

@@ -55,6 +55,11 @@ import Foundation
 ///    The target race and the other races add their load on their day (``Race/expectedLoadOverride``
 ///    or an estimate), whatever their priority.
 ///
+/// With ``PlanRequest/performanceTests`` set, ``PerformanceTestSchedule`` picks test points (TRN-59):
+/// in those micros the last hard session becomes a hard test and, for a race that calls for one, the
+/// long run becomes a drift run. A test takes a session's place and is not fitted from the templates;
+/// one with no session to take is ``PlanCompromise/testNotPlaced(microStart:_:)``.
+///
 /// Levers act in steps 2, 4 and 6: ``PlanLevers/volumeScales`` multiply the micro's sized volume (so the adjust loop can lower a micro below its TSB aim),
 /// ``PlanLevers/easedDays`` turn a hard or long run into an easy one, ``PlanLevers/droppedDays``
 /// leave the day's runs out.
@@ -165,6 +170,11 @@ public struct PlanGenerator: PlanCandidateProvider {
 
         let blocks = Self.specialBlockMicros(micros, wanted: request.preferences.specialBlocks)
         if blocks.count < request.preferences.specialBlocks { compromises.append(.overriddenPreference(.specialBlocks)) }
+        // On the layout without the down weeks, so that the adjust loop's down weeks add no test points.
+        let schedule = request.performanceTests.map {
+            PerformanceTestSchedule(options: $0, micros: laidOut, targetRace: request.targetRace, otherRaces: request.otherRaces, calendar: calendar)
+        }
+        var owesMaxHeartRateTest = schedule?.includesMaxHeartRateTest ?? false
 
         for (index, micro) in micros.enumerated() {
             try Task.checkCancellation()
@@ -191,10 +201,14 @@ public struct PlanGenerator: PlanCandidateProvider {
             // On the layout without the down weeks, so that a down week changes no other micro's step.
             let progression = Self.progression(of: index, in: laidOut)
 
+            var tests = schedule?.tests(forMicro: index) ?? MicroTests()
+            if owesMaxHeartRateTest, schedule?.allowsMaxHeartRateTest(inMicro: index) == true { tests.maxHeartRate = BuiltInWorkoutTemplates.maxHRTest }
+
             func build(_ seconds: TimeInterval) throws -> MicroBuild {
                 try buildMicro(
                     assignment, micro: micro, cycleID: microCycles[index].id, seconds: seconds, position: position,
-                    progression: progression, previous: previousTemplates, levers: levers, carried: demands, prepared: prepared, calendar: calendar
+                    progression: progression, previous: previousTemplates, levers: levers, carried: demands, prepared: prepared,
+                    tests: tests, calendar: calendar
                 )
             }
             func endTSB(of built: MicroBuild, on day: Date) -> FitnessMetrics? {
@@ -249,6 +263,10 @@ public struct PlanGenerator: PlanCandidateProvider {
                 compromises.append(.unresolvedPlanTarget(reason: reason))
             }
             compromises += missedZone.map { [$0] } ?? []
+            compromises += [tests.hard, tests.drift].compactMap { $0 }
+                .filter { !built.templates.contains($0.id) }
+                .map { .testNotPlaced(microStart: microStart, $0.purpose) }
+            if built.templates.contains(BuiltInWorkoutTemplates.maxHRTest.id) { owesMaxHeartRateTest = false }
             workouts += built.workouts
             planned += built.planned
             planSessions += built.sessions
@@ -262,6 +280,9 @@ public struct PlanGenerator: PlanCandidateProvider {
             }
         }
         if overWeeklyLimit { compromises.append(.overriddenPreference(.maxWeeklyVolume)) }
+        if owesMaxHeartRateTest, let first = micros.first {
+            compromises.append(.testNotPlaced(microStart: first.dateRange.lowerBound, .maxHRTest))
+        }
 
         let metrics = projectedMetrics(
             plans: planned, workouts: workouts, races: races, through: calendar.startOfDay(for: request.targetRace.date),
@@ -337,13 +358,14 @@ public struct PlanGenerator: PlanCandidateProvider {
     /// shortfall is a ``PlanCompromise/recoveryDaysShort(day:template:neededDays:availableDays:)``.
     private func buildMicro(
         _ assignment: DayAssignmentResult, micro: Microcycle, cycleID: UUID, seconds: TimeInterval, position: Int,
-        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], prepared: [TemplateFitter.Prepared], calendar: Calendar
+        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], prepared: [TemplateFitter.Prepared],
+        tests: MicroTests, calendar: Calendar
     ) throws -> MicroBuild {
         let fits = TemplateFits(prepared: prepared)
         var shares = Self.shares(of: assignment.assignments, seconds: seconds)
         var built = try buildMicro(
             assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, progression: progression,
-            previous: previous, levers: levers, carried: carried, calendar: calendar, fits: fits
+            previous: previous, levers: levers, carried: carried, tests: tests, calendar: calendar, fits: fits
         )
         // A template has a longest duration, so a run can fall short of its share (a long run of a big volume): what it
         // could not take goes to the easy and long runs that took theirs, in proportion to their shares, and the micro
@@ -360,7 +382,7 @@ public struct PlanGenerator: PlanCandidateProvider {
             for (run, share) in open { shares[run] = share + shortfall * share / openTotal }
             built = try buildMicro(
                 assignment, micro: micro, cycleID: cycleID, shares: shares, position: position, progression: progression,
-                previous: previous, levers: levers, carried: carried, calendar: calendar, fits: fits
+                previous: previous, levers: levers, carried: carried, tests: tests, calendar: calendar, fits: fits
             )
         }
         return built
@@ -409,7 +431,8 @@ public struct PlanGenerator: PlanCandidateProvider {
 
     private func buildMicro(
         _ assignment: DayAssignmentResult, micro: Microcycle, cycleID: UUID, shares: [DayAssignment: TimeInterval], position: Int,
-        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], calendar: Calendar, fits: TemplateFits
+        progression: Progression, previous: [UUID], levers: PlanLevers, carried: [Demand], tests: MicroTests, calendar: Calendar,
+        fits: TemplateFits
     ) throws -> MicroBuild {
         var built = MicroBuild()
         var reportedProblems: Set<ProblemKey> = []
@@ -428,7 +451,27 @@ public struct PlanGenerator: PlanCandidateProvider {
             return demanding ? Demand(date: run.day, recovery: RecoveryDays(before: 0, after: defaultAfter)) : nil
         }
 
+        let testRuns = tests.placed(in: runs, hardTypes: Self.hardTypes, isEased: isEased)
+
         for (index, run) in runs.enumerated() {
+            if let template = testRuns[run] {
+                let test = try testRun(template, on: run.day, cycleID: cycleID)
+                built.workouts.append(test.workout)
+                built.planned.append(test.planned)
+                built.sessions.append(test.session)
+                built.templates.append(test.templateID)
+                built.fittedSeconds += test.seconds
+                built.fittedByRun[run] = test.seconds
+                if let recovery = recoveryDays(of: template, defaultAfter: defaultAfter, longNeedsRecovery: longNeedsRecovery) {
+                    built.demands.append(Demand(date: run.day, recovery: recovery))
+                }
+                if Self.hardTypes.contains(run.runType) {
+                    hardIndex += 1
+                    built.hardDays.append(run.day)
+                }
+                if run.runType == .long { built.longDays.append(run.day) }
+                continue
+            }
             let share = shares[run] ?? 0
             let eased = isEased(run)
             // The two sessions of a special block's day do not ask days of each other (MVP5-161).
@@ -482,6 +525,28 @@ public struct PlanGenerator: PlanCandidateProvider {
         return built
     }
 
+    /// A performance test on `day`, which is instantiated as it is: a test is not sized to the micro's volume.
+    private func testRun(_ template: WorkoutTemplate, on day: Date, cycleID: UUID) throws -> FittedRun {
+        let workout: StructuredWorkout
+        do {
+            workout = try template.instantiate(name: template.defaultTitle(distanceSystem: request.distanceSystem))
+        } catch {
+            throw PlanGeneratorError.workoutTemplate(error)
+        }
+        let resolved = StepTargetResolver.resolve(
+            workout, on: day, athlete: request.athlete, raceTarget: request.targetRace.specificPhaseTarget, raceTargetFraction: nil
+        ).workout
+        return FittedRun(
+            workout: resolved,
+            planned: PlannedActivity(workoutID: resolved.id, date: day, cycleID: cycleID),
+            session: PlannedIntensityClassifier().session(on: day, for: resolved, athlete: request.athlete),
+            templateID: template.id,
+            templateName: template.name,
+            seconds: WorkoutDurationEstimator().duration(for: resolved, athlete: request.athlete),
+            unresolvedReason: nil
+        )
+    }
+
     /// The demanding workouts around one run: those carried in from earlier micros, those already fitted
     /// in this micro and those still to come (with their default days).
     private struct Neighbours {
@@ -526,8 +591,11 @@ public struct PlanGenerator: PlanCandidateProvider {
 
     /// The days the template `id` wants free around its workouts in this plan, or `nil` for none.
     private func recoveryDays(of id: UUID, defaultAfter: Int?, longNeedsRecovery: Bool) -> RecoveryDays? {
-        templatesByID[id]?
-            .effectiveRecoveryDays(defaultAfter: defaultAfter, longRunsNeedRecovery: longNeedsRecovery)
+        templatesByID[id].flatMap { recoveryDays(of: $0, defaultAfter: defaultAfter, longNeedsRecovery: longNeedsRecovery) }
+    }
+
+    private func recoveryDays(of template: WorkoutTemplate, defaultAfter: Int?, longNeedsRecovery: Bool) -> RecoveryDays? {
+        template.effectiveRecoveryDays(defaultAfter: defaultAfter, longRunsNeedRecovery: longNeedsRecovery)
     }
 
     /// How far a fitted run is from the days its template wants free, against the demanding workouts

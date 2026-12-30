@@ -17,4 +17,12 @@ public struct PerformanceTestOptions: Sendable, Hashable {
     public init(includesMaxHeartRateTest: Bool = false) {
         self.includesMaxHeartRateTest = includesMaxHeartRateTest
     }
+
+    /// The tests a plan towards `race` repeats, so a caller can say beforehand what it will get: the hard
+    /// tests in the order they take turns, then the drift run when there is one, with its length as its
+    /// parameter's default. The maximum heart rate test is not among them, as it is done once.
+    public static func templates(for race: Race) -> [WorkoutTemplate] {
+        let (hard, drift) = PerformanceTestSchedule.templates(for: race)
+        return hard + (drift.map { [$0] } ?? [])
+    }
 }

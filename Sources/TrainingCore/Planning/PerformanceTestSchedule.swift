@@ -45,6 +45,9 @@ struct PerformanceTestSchedule {
     let includesMaxHeartRateTest: Bool
     private let testsByMicro: [Int: MicroTests]
     private let lastDay: Date
+    private let micros: [Microcycle]
+    private let secondaryDays: [Date]
+    private let calendar: Calendar
 
     /// - Parameters:
     ///   - options: The tests asked for.
@@ -58,13 +61,12 @@ struct PerformanceTestSchedule {
         let lastDay = calendar.date(byAdding: .day, value: -(Self.daysClearOfTargetRace + 1), to: raceDay) ?? .distantPast
         self.lastDay = lastDay
         let secondaryDays = otherRaces.filter { $0.priority == .secondary }.map { calendar.startOfDay(for: $0.date) }
+        self.micros = micros
+        self.secondaryDays = secondaryDays
+        self.calendar = calendar
         let points = micros.indices.filter { index in
-            let micro = micros[index]
-            guard micro.loadRole == .recovery, micro.dateRange.lowerBound <= lastDay else { return false }
-            let from = micros[max(index - 1, 0)].dateRange.lowerBound
-            let to = calendar.date(byAdding: .day, value: Self.daysClearOfOtherRace, to: micro.dateRange.upperBound)
-                ?? micro.dateRange.upperBound
-            return !secondaryDays.contains { $0 >= from && $0 <= to }
+            micros[index].loadRole == .recovery && micros[index].dateRange.lowerBound <= lastDay
+                && Self.isClear(index, of: micros, secondaryDays: secondaryDays, calendar: calendar)
         }
         let (hard, drift) = Self.templates(for: targetRace)
         testsByMicro = Dictionary(uniqueKeysWithValues: points.enumerated().map { turn, index in
@@ -72,8 +74,25 @@ struct PerformanceTestSchedule {
         })
     }
 
+    /// Whether no secondary race keeps tests out of the micro at `index`: none in it, in the micro before
+    /// it or within ``daysClearOfOtherRace`` days after it.
+    private static func isClear(_ index: Int, of micros: [Microcycle], secondaryDays: [Date], calendar: Calendar) -> Bool {
+        let micro = micros[index]
+        let from = micros[max(index - 1, 0)].dateRange.lowerBound
+        let to = calendar.date(byAdding: .day, value: daysClearOfOtherRace, to: micro.dateRange.upperBound)
+            ?? micro.dateRange.upperBound
+        return !secondaryDays.contains { $0 >= from && $0 <= to }
+    }
+
+    /// Whether the maximum heart rate test may go in the micro at `index`: not a taper, and as clear of
+    /// secondary races as a test point.
+    func allowsMaxHeartRateTest(inMicro index: Int) -> Bool {
+        includesMaxHeartRateTest && micros[index].loadRole != .taper
+            && Self.isClear(index, of: micros, secondaryDays: secondaryDays, calendar: calendar)
+    }
+
     /// The tests of the micro at `index`, none when it is no test point. The maximum heart rate test is
-    /// the caller's to add, as it goes in the first micro that has a hard session for it.
+    /// the caller's to add, as it goes in the first micro that may have it and has a hard session for it.
     func tests(forMicro index: Int) -> MicroTests {
         testsByMicro[index] ?? MicroTests(lastDay: lastDay)
     }

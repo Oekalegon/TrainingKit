@@ -120,6 +120,15 @@ struct PlanPerformanceTestTests {
         #expect(first.purpose == .maxHRTest && first.date < day(7))
     }
 
+    @Test("the maximum heart rate test waits until a secondary race is past")
+    func maxHeartRateAfterSecondaryRace() async throws {
+        let other = Race(name: "Other", date: day(5), priority: .secondary, distanceMeters: 10_000)
+        let options = PerformanceTestOptions(includesMaxHeartRateTest: true)
+        let plan = try await candidate(request(race: race(), tests: options, others: [other]))
+        let test = try #require(tests(in: plan).first { $0.purpose == .maxHRTest })
+        #expect(test.date >= day(14))
+    }
+
     @Test("a test takes a session's place: the plan has as many runs as without tests")
     func takesAPlace() async throws {
         let with = try await candidate(request(race: race(), tests: PerformanceTestOptions(includesMaxHeartRateTest: true)))

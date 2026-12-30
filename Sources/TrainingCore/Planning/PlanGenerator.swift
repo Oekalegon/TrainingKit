@@ -202,7 +202,7 @@ public struct PlanGenerator: PlanCandidateProvider {
             let progression = Self.progression(of: index, in: laidOut)
 
             var tests = schedule?.tests(forMicro: index) ?? MicroTests()
-            if owesMaxHeartRateTest { tests.maxHeartRate = BuiltInWorkoutTemplates.maxHRTest }
+            if owesMaxHeartRateTest, schedule?.allowsMaxHeartRateTest(inMicro: index) == true { tests.maxHeartRate = BuiltInWorkoutTemplates.maxHRTest }
 
             func build(_ seconds: TimeInterval) throws -> MicroBuild {
                 try buildMicro(

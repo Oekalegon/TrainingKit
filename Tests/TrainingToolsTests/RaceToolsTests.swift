@@ -47,6 +47,18 @@ struct RaceToolsTests {
         #expect(listed.races.first?.courseName == "Loop" && listed.races.first?.target?.paceSecondsPerKm == 270)
     }
 
+    @Test("a trail race is added and listed as one, and update_race switches it off again")
+    func trail() async throws {
+        let world = try await makeWorld()
+        let added = try await AddRaceTool().run(
+            .init(name: "Ridge", date: "2026-04-12", priority: .primary, distanceMeters: 30_000, isTrail: true), context: world.context)
+        #expect(added.race.isTrail)
+        #expect(try await stored(world, added.race.id).isTrail)
+        let updated = try await UpdateRaceTool().run(.init(id: added.race.id, isTrail: false), context: world.context)
+        #expect(!updated.race.isTrail)
+        #expect(try await stored(world, added.race.id).isTrail == false)
+    }
+
     @Test("the same race on the same day is not added twice")
     func duplicate() async throws {
         let world = try await makeWorld()

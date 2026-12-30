@@ -21,10 +21,12 @@ public struct AddRaceTool: TrainingTool {
         public var target: ToolRaceTargetInput?
         /// The load the race adds on its day, in TRIMP units; estimated when left out.
         public var expectedLoadOverride: Double?
+        /// Whether it is a trail or mountain race; a road race when left out.
+        public var isTrail: Bool?
 
         public init(
             name: String, date: String, priority: ToolRacePriority, distanceMeters: Double, courseID: UUID? = nil,
-            target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil
+            target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil, isTrail: Bool? = nil
         ) {
             self.name = name
             self.date = date
@@ -33,12 +35,13 @@ public struct AddRaceTool: TrainingTool {
             self.courseID = courseID
             self.target = target
             self.expectedLoadOverride = expectedLoadOverride
+            self.isTrail = isTrail
         }
 
         public static let example = Input(
             name: "City Marathon", date: "2027-04-11", priority: .primary, distanceMeters: 42_195, courseID: UUID(),
             target: ToolRaceTargetInput(paceSecondsPerKm: 270, heartRateLowBPM: 150, heartRateHighBPM: 160, effort: 8),
-            expectedLoadOverride: 300)
+            expectedLoadOverride: 300, isTrail: false)
     }
 
     public typealias Output = RaceToolOutput
@@ -48,7 +51,7 @@ public struct AddRaceTool: TrainingTool {
         Adds a race to the athlete's calendar. It is saved at once, not drafted, and there is no tool to delete it, so add only \
         what the athlete asked for and check list_races first. distanceMeters is in meters. courseID comes from list_courses. \
         target is optional and takes one of paceSecondsPerKm, heartRateLowBPM with heartRateHighBPM, or effort (1 to 10). \
-        expectedLoadOverride (TRIMP) only when the athlete gives one.
+        expectedLoadOverride (TRIMP) only when the athlete gives one. isTrail is true for a trail or mountain race.
         """
     public static let isMutating = true
 
@@ -65,7 +68,7 @@ public struct AddRaceTool: TrainingTool {
 
         let race = Race(
             name: name, date: date, priority: input.priority.priority, distanceMeters: distance, specificPhaseTarget: target,
-            expectedLoadOverride: load, courseID: courseID)
+            expectedLoadOverride: load, courseID: courseID, isTrail: input.isTrail ?? false)
         // There is no delete tool, so a repeated call must not leave a second copy.
         return try await RaceSupport.writes.run {
             try await RaceSupport.refuseTwin(of: race, context)
@@ -94,12 +97,15 @@ public struct UpdateRaceTool: TrainingTool {
         public var courseID: UUID?
         public var target: ToolRaceTargetInput?
         public var expectedLoadOverride: Double?
+        /// Whether it is a trail or mountain race.
+        public var isTrail: Bool?
         /// What to remove from the race.
         public var clear: [Field]?
 
         public init(
             id: UUID, name: String? = nil, date: String? = nil, priority: ToolRacePriority? = nil, distanceMeters: Double? = nil,
-            courseID: UUID? = nil, target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil, clear: [Field]? = nil
+            courseID: UUID? = nil, target: ToolRaceTargetInput? = nil, expectedLoadOverride: Double? = nil, clear: [Field]? = nil,
+            isTrail: Bool? = nil
         ) {
             self.id = id
             self.name = name
@@ -110,11 +116,12 @@ public struct UpdateRaceTool: TrainingTool {
             self.target = target
             self.expectedLoadOverride = expectedLoadOverride
             self.clear = clear
+            self.isTrail = isTrail
         }
 
         public static let example = Input(
             id: UUID(), name: "City Marathon", date: "2027-04-11", priority: .secondary, distanceMeters: 42_195, courseID: UUID(),
-            target: AddRaceTool.Input.example.target, expectedLoadOverride: 300, clear: [.course])
+            target: AddRaceTool.Input.example.target, expectedLoadOverride: 300, clear: [.course], isTrail: true)
     }
 
     public typealias Output = RaceToolOutput
@@ -136,6 +143,7 @@ public struct UpdateRaceTool: TrainingTool {
         else { throw RaceRefused("A field can't be both set and cleared.") }
         guard !cleared.isEmpty || input.name != nil || input.date != nil || input.priority != nil || input.distanceMeters != nil
             || input.courseID != nil || input.target != nil || input.expectedLoadOverride != nil
+            || input.isTrail != nil
         else { throw RaceRefused("Give at least one field to change or clear.") }
         return try await RaceSupport.writes.run { try await Self.apply(input, clearing: cleared, context) }
     }
@@ -152,6 +160,7 @@ public struct UpdateRaceTool: TrainingTool {
         if let id = input.courseID { race.courseID = try await RaceSupport.course(id, context) }
         if let target = input.target { race.specificPhaseTarget = try target.target() }
         if let load = input.expectedLoadOverride { race.expectedLoadOverride = try RaceSupport.load(load) }
+        if let isTrail = input.isTrail { race.isTrail = isTrail }
         if cleared.contains(.course) { race.courseID = nil }
         if cleared.contains(.target) { race.specificPhaseTarget = nil }
         if cleared.contains(.expectedLoadOverride) { race.expectedLoadOverride = nil }

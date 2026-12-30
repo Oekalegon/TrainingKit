@@ -953,6 +953,18 @@ Errors, where nothing can be proposed (`PlanGeneratorError`): the lead time is s
 
 Not reported, and listed as follow-ups: secondary races `KeyRaceLayout` skipped (`KeyRaceAdjustment`), a plan that starts later than `start` because the macro is shorter than the lead time (the layout starts at the first micro it can fill), and a long run over `PlanPreferences.maxLongRun(for:targetRace:)` (a fitted run has no distance yet). `PlanCompromise` has no case for the first three; adding them is a request to the user, not part of MVP5-145. Distance and TRIMP volumes need a conversion to seconds that does not exist. `DayAssigner.preceding` takes the hard and long days of the plan's own earlier micros only, not those of `recentSessions`. The app wizard (MVP5-121, TrainingApp) and re-plan from today (MVP5-123) build on this.
 
+**Performance tests in the plan (TRN-59, decided 2026-12-30).** With `PlanRequest.performanceTests` (`PerformanceTestOptions`, `nil` by default) the generator puts tests in the plan, chosen by `PerformanceTestSchedule` from the target race. The table is our own proposal, not from a published source:
+
+| Target race | Hard tests, in turn | Drift run |
+|---|---|---|
+| trail (`Race.isTrail`) or ultra | climb time trial, 30-minute threshold test | 60 minutes, 90 for an ultra |
+| up to 10.5 km | 3 km time trial (up to 7.5 km) or 5 km, 30-minute threshold test | none |
+| longer | 30-minute threshold test | 60 minutes |
+
+A test point is a recovery micro of the laid-out plan (not one the adjust loop made a down week), so with 7-day micros and a 2:1 pattern about every three weeks. No test is in the last 21 days before the target race, and a micro is no test point when a secondary race is in it, in the micro before it or within 7 days after it. A test takes a session's place and is not fitted from the templates: the hard test takes the micro's last hard session, the drift run its last long run; `includesMaxHeartRateTest` gives the max heart rate test the first hard session of the first micro that has one. A test with no session to take (none of the kind, or the adjust loop eased the day) is `PlanCompromise.testNotPlaced(microStart:_:)`. A test is sized at its own estimated duration (an open step counts as 10 minutes, so a climb test is estimated at 30), which the micro's TSB sizing sees like any other run. The planned workout gets no course of its own, so the template's default course applies.
+
+`Race.isTrail` is new, stored in the race's JSON payload (no schema change) and `false` for a race stored without it; `add_race`, `update_race` and `list_races` carry it.
+
 ---
 
 ## 9. Statistics (Core)

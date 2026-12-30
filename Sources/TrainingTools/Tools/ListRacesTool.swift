@@ -41,6 +41,8 @@ public struct ListRacesTool: TrainingTool {
         public var courseName: String?
         /// The race-day target; `nil` for none.
         public var target: ToolRaceTarget?
+        /// Whether it is a trail or mountain race rather than a road race.
+        public var isTrail: Bool
     }
 
     /// What the tool returns.
@@ -57,7 +59,7 @@ public struct ListRacesTool: TrainingTool {
     }
 
     public static let name = "list_races"
-    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary), distance, course, race-day target and hand-set load, a page at a time."
+    public static let description = "Races in a date range, oldest first: name, day, priority (primary, secondary, tertiary), distance, course, race-day target, hand-set load and whether it is a trail race, a page at a time."
     public static let isMutating = false
 
     /// The most races returned.

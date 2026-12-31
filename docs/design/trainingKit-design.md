@@ -1426,7 +1426,7 @@ Read-only:
 | `list_activities(range, sport?)` | `ActivitySummary` list (no raw HR samples — too large, no value to the model) |
 | `get_fitness_metrics(range, resolution: daily\|weekly)` | `FitnessMetrics` series, projected flag included |
 | `get_period_stats(range)` / `get_cycle_stats(cycleID?)` | `PeriodStats` / nested `CycleStats` |
-| `list_workouts(sport?)` | Library, step structure summarised |
+| `list_workouts(sport?)` | Library, step structure summarised, and the performance tests that can be planned (TRN-62) |
 | `get_workout(workoutIDs?, plannedIDs?, draft?)` | Steps, targets and template parameter values (KIT-29) |
 | `list_planned_activities(range)`, `get_workout` | Plans with an estimate per session: distance, duration and load, with a range (KIT-34) |
 | `list_cycles(range)` | Cycle tree |
@@ -1446,6 +1446,8 @@ Mutating (sandbox only; `ToolRegistry.trainingTools()`, KIT-20, rules in [`train
 | `simulate_plan_change` (KIT-21) | Load, CTL, ATL, TSB and findings of the draft, with proposed workouts, against the approved plan; changes nothing |
 
 **Session estimates (KIT-34).** `list_planned_activities` and `get_workout` give each session's distance, duration and load, forecast as the app does: paces from the last 180 days of activities (`PaceHistory`, cut off at the plan's date), at today's fitness. `basis` says whether earlier workouts or only the pace table were used. The pace table holds running paces, so another sport has a distance only when earlier workouts give one, and strength work has none. `get_period_stats` and `get_cycle_stats` use the same forecast, so sessions add up to them. Every tool that estimates planned load, the fitness series and the draft assessment included, uses `LinkedActivityRefinedEstimator` over all completed plans. A page of `list_planned_activities` holds 60 by default.
+
+**Performance tests (TRN-62).** The test templates are not library workouts, so `list_workouts` lists them in `tests` (purpose, default course, the drift run's steady minutes), and `add_planned_activity` and `move_planned_activity` take a test's `templateID` as the workout. That makes a workout in the draft with the template's purpose and template id, so its result is measured and the plan follows the template's default course; the same test planned again reuses it. `steadyMinutes` sets the drift run's length. The descriptions of `list_workouts` and `add_planned_activity` say which tests fit which target race and when to place them, the same choices as the plan generator. `evaluate_plan` needs no rule of its own: from their steps the hard tests count as hard sessions and the drift run does not.
 
 **Notes (KIT-39).** `list_cycles`, `list_planned_activities`, `diff_sandbox` and `layout_cycles` return notes. `add_planned_activity` and `move_planned_activity` take them, and `layout_cycles` takes the season's (on the macro cycle) and each block's (on its first meso cycle). Like every other change they are drafted, and the athlete approves them in the Mac app. The tool descriptions ask for short reasoning, not the steps again.
 

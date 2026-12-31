@@ -19,7 +19,7 @@ struct PerformanceTestToolsTests {
         try await store.setTemplateCourseDefault(course.id, forTemplate: climb.id, at: today)
         let stores = StoreSet(
             activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store, athleteStore: store,
-            courseStore: store)
+            templateStore: store, courseStore: store)
         let context = ToolContext(stores: stores, sandbox: try await PlanSandbox(snapshotOf: stores), today: today, athlete: athlete)
         return (context, store)
     }
@@ -55,6 +55,34 @@ struct PerformanceTestToolsTests {
         #expect(try await store.plans(in: Date.distantPast...Date.distantFuture).filter { $0.courseID == nil }.count == 3)
     }
 
+    @Test("a library workout like the test is reused, unless it was moved to another venue")
+    func reused() async throws {
+        let (context, store) = try await makeContext()
+        let template = BuiltInWorkoutTemplates.timeTrial3K
+        let library = try template.instantiate(name: template.defaultTitle())
+        var moved = try template.instantiate(name: template.defaultTitle())
+        moved.venue = .outdoor(.track)
+        try await store.upsert([moved, library])
+        let fresh = ToolContext(
+            stores: context.stores, sandbox: try await PlanSandbox(snapshotOf: context.stores), today: today,
+            athlete: context.athlete)
+        _ = try await AddPlannedActivityTool().run(.init(planned: [.init(date: "2026-01-06", workoutID: template.id)]), context: fresh)
+        #expect(await fresh.sandbox.plans.first?.workoutID == library.id)
+    }
+
+    @Test("the athlete's own test templates are listed, removed ones are not")
+    func own() async throws {
+        let (context, store) = try await makeContext()
+        let blocks = BuiltInWorkoutTemplates.timeTrial5K.blocks
+        let mine = WorkoutTemplate(name: "My test", sport: .running, parameters: [], blocks: blocks, purpose: .timeTrial5K)
+        var removed = WorkoutTemplate(name: "Old test", sport: .running, parameters: [], blocks: blocks, purpose: .timeTrial5K)
+        removed.archivedDate = today
+        try await store.upsert([mine, removed])
+        let listed = try await ListWorkoutsTool().run(.init(), context: context).tests
+        #expect(listed.contains { $0.templateID == mine.id })
+        #expect(!listed.contains { $0.templateID == removed.id })
+    }
+
     @Test("move_planned_activity takes a test's template id")
     func moved() async throws {
         let (context, _) = try await makeContext()
@@ -76,6 +104,9 @@ struct PerformanceTestToolsTests {
             }
         }
         #expect(await context.sandbox.plans.isEmpty)
+        await #expect(throws: DraftRefused.self) {
+            try await MovePlannedActivityTool().run(.init(id: UUID(), steadyMinutes: 60), context: context)
+        }
     }
 
     @Test("evaluate_plan's sessions count a hard test as hard and the drift run as easy")

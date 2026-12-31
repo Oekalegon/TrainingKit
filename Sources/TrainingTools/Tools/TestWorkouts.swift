@@ -3,13 +3,13 @@ import TrainingCore
 
 /// The performance test templates as the draft tools use them (TRN-62): a test is planned by its template's id,
 /// which makes the workout in the draft. The workout keeps the template's purpose, so its result is measured, and
-/// its ``StructuredWorkout/templateID``, so the plan follows the template's default course.
+/// its `StructuredWorkout.templateID`, so the plan follows the template's default course.
 enum TestWorkouts {
     /// The parameter `steadyMinutes` sets: the drift run's steady part.
     private static let durationKey = "duration"
 
     /// Which tests fit which race and when to place them, as told to the model. The same choices as the plan generator's
-    /// ``PerformanceTestOptions``.
+    /// `PerformanceTestOptions`.
     static let guidance = """
         Performance tests show progress: list_workouts returns them in tests, and add_planned_activity takes a test's templateID \
         as workoutID. By target race: trail or ultra, climb time trial and 30-minute threshold test taking turns, with a drift run \
@@ -20,10 +20,11 @@ enum TestWorkouts {
         only the same test on the same course.
         """
 
-    /// The templates that are tests, built-in first, then the athlete's own, each by its purpose.
+    /// The templates that are tests (those with a purpose), built-in first, then the athlete's own. A template the
+    /// athlete removed, kept only because plans still use it, is left out.
     static func templates(_ context: ToolContext) async throws -> [WorkoutTemplate] {
         let own = try await context.stores.templateStore?.templates() ?? []
-        return (BuiltInWorkoutTemplates.all + own).filter { $0.purpose != .general }
+        return (BuiltInWorkoutTemplates.all + own).filter { $0.purpose != .general && $0.archivedDate == nil }
     }
 
     /// The workout for `id` when it is a test template's, `nil` when it is not (a workout's id, then).
@@ -61,7 +62,9 @@ enum TestWorkouts {
     /// planned again is the same workout.
     static func add(_ made: StructuredWorkout, to workouts: inout [StructuredWorkout]) -> UUID {
         let same = workouts.first {
+            // A copy the athlete moved to another venue, a track say, is another workout.
             $0.templateID == made.templateID && $0.purpose == made.purpose && $0.name == made.name && $0.blocks == made.blocks
+                && $0.venue == made.venue && $0.sessionType == made.sessionType
         }
         if let same { return same.id }
         workouts.append(made)

@@ -86,16 +86,21 @@ public struct AddPlannedActivityTool: TrainingTool {
         public struct Entry: Codable, Sendable {
             /// The day, `yyyy-MM-dd`, today or later.
             public var date: String
-            /// An id from `list_workouts` or `create_workout`.
+            /// An id from `list_workouts` or `create_workout`, or a test's `templateID` from `list_workouts`.
             public var workoutID: UUID
+            /// For a drift run planned by its `templateID`: the minutes of its steady part.
+            public var steadyMinutes: Double?
             /// A load in TRIMP units to use in place of the estimate.
             public var expectedLoad: Double?
             /// Why this workout is on this day, or what to watch for.
             public var notes: String?
 
-            public init(date: String, workoutID: UUID, expectedLoad: Double? = nil, notes: String? = nil) {
+            public init(
+                date: String, workoutID: UUID, expectedLoad: Double? = nil, notes: String? = nil, steadyMinutes: Double? = nil
+            ) {
                 self.date = date
                 self.workoutID = workoutID
+                self.steadyMinutes = steadyMinutes
                 self.expectedLoad = expectedLoad
                 self.notes = notes
             }
@@ -127,7 +132,8 @@ public struct AddPlannedActivityTool: TrainingTool {
         Plans workouts in the draft, up to 100 in one call, from today to two years ahead. expectedLoad is a TRIMP load that \
         replaces the estimate; leave it out unless the athlete gives one. In notes, say briefly why the workout is there or what \
         to watch for, not the steps again. Nothing changes for the athlete until they approve the draft in the \
-        Mac app. Returns the new ids and what the guardrails find in the draft.
+        Mac app. Returns the new ids and what the guardrails find in the draft. \
+        \(TestWorkouts.guidance)
         """
     public static let isMutating = true
 
@@ -144,12 +150,20 @@ public struct AddPlannedActivityTool: TrainingTool {
                 expectedLoadOverride: entry.expectedLoad,
                 notes: try entry.notes.map { try DraftSupport.checkNotes($0) } ?? nil)
         }
+        let templates = try await TestWorkouts.templates(context)
+        let tests = try input.planned.map {
+            try TestWorkouts.workout(for: $0.workoutID, steadyMinutes: $0.steadyMinutes, in: templates)
+        }
         try await context.sandbox.edit(asOf: context.today) { draft in
+            var planned = added
+            for index in planned.indices {
+                if let test = tests[index] { planned[index].workoutID = TestWorkouts.add(test, to: &draft.workouts) }
+            }
             let known = Set(draft.workouts.map(\.id))
-            if let unknown = added.first(where: { !known.contains($0.workoutID) }) {
+            if let unknown = planned.first(where: { !known.contains($0.workoutID) }) {
                 throw DraftRefused("There is no workout \(unknown.workoutID.uuidString). Use list_workouts or create_workout.")
             }
-            draft.plans += added
+            draft.plans += planned
         }
         return Output(ids: added.map(\.id), assessment: await DraftSupport.assessment(context))
     }
@@ -162,17 +176,23 @@ public struct MovePlannedActivityTool: TrainingTool {
         public var id: UUID
         /// The new day, `yyyy-MM-dd`, today or later.
         public var date: String?
-        /// Another workout in place of the one planned.
+        /// Another workout in place of the one planned: a workout's id, or a test's `templateID`.
         public var workoutID: UUID?
+        /// For a drift run given by its `templateID`: the minutes of its steady part.
+        public var steadyMinutes: Double?
         /// A load in TRIMP units to use in place of the estimate.
         public var expectedLoad: Double?
         /// New notes for the day; an empty string removes them.
         public var notes: String?
 
-        public init(id: UUID, date: String? = nil, workoutID: UUID? = nil, expectedLoad: Double? = nil, notes: String? = nil) {
+        public init(
+            id: UUID, date: String? = nil, workoutID: UUID? = nil, expectedLoad: Double? = nil, notes: String? = nil,
+            steadyMinutes: Double? = nil
+        ) {
             self.id = id
             self.date = date
             self.workoutID = workoutID
+            self.steadyMinutes = steadyMinutes
             self.expectedLoad = expectedLoad
             self.notes = notes
         }
@@ -191,7 +211,8 @@ public struct MovePlannedActivityTool: TrainingTool {
 
     public static let name = "move_planned_activity"
     public static let description = """
-        Changes a planned workout in the draft: its day, which workout it is, or its expected load (TRIMP). Another workout \
+        Changes a planned workout in the draft: its day, which workout it is (a test's templateID from list_workouts works too), \
+        or its expected load (TRIMP). Another workout \
         drops the old hand-set load unless you give expectedLoad. Notes stay unless you give new ones, so \
         replace them when they no longer fit. Completed and past workouts can't be changed. Nothing changes for the athlete until they approve the draft.
         """
@@ -204,9 +225,17 @@ public struct MovePlannedActivityTool: TrainingTool {
         try DraftSupport.checkLoad(input.expectedLoad)
         let notes = try input.notes.map { try DraftSupport.checkNotes($0) }
         let today = DraftSupport.start(of: context.today, context)
+        guard input.steadyMinutes == nil || input.workoutID != nil else {
+            throw DraftRefused("steadyMinutes goes with a drift run's templateID as workoutID.")
+        }
+        let templates = try await TestWorkouts.templates(context)
+        let test = try input.workoutID.flatMap {
+            try TestWorkouts.workout(for: $0, steadyMinutes: input.steadyMinutes, in: templates)
+        }
         try await context.sandbox.edit(asOf: context.today) { draft in
             let index = try DraftSupport.editableIndex(of: input.id, in: draft.plans, today: today)
-            if let workoutID = input.workoutID, workoutID != draft.plans[index].workoutID {
+            let asked = test.map { TestWorkouts.add($0, to: &draft.workouts) } ?? input.workoutID
+            if let workoutID = asked, workoutID != draft.plans[index].workoutID {
                 guard let workout = draft.workouts.first(where: { $0.id == workoutID }) else {
                     throw DraftRefused("There is no workout \(workoutID.uuidString). Use list_workouts or create_workout.")
                 }

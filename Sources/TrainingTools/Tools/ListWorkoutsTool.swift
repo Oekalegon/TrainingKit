@@ -33,6 +33,27 @@ public struct ListWorkoutsTool: TrainingTool {
         public var blockCount: Int
     }
 
+    /// A performance test that can be planned (TRN-62).
+    public struct Test: Codable, Sendable, Equatable {
+        /// Pass it to `add_planned_activity` as `workoutID`.
+        public var templateID: UUID
+        public var name: String
+        public var sport: String
+        public var purpose: String
+        /// The course it is run on unless the plan says otherwise; `nil` when it has none.
+        public var defaultCourseID: UUID?
+        public var defaultCourseName: String?
+        /// The length of the steady part and what `steadyMinutes` may set it to; `nil` for a test without one.
+        public var steadyMinutes: Minutes?
+
+        /// A length in minutes with its range.
+        public struct Minutes: Codable, Sendable, Equatable {
+            public var normal: Double
+            public var minimum: Double?
+            public var maximum: Double?
+        }
+    }
+
     /// What the tool returns.
     public struct Output: Codable, Sendable, Equatable {
         public var workouts: [Item]
@@ -42,13 +63,16 @@ public struct ListWorkoutsTool: TrainingTool {
         public var truncated: Bool
         /// The `offset` for the next page; `nil` on the last.
         public var nextOffset: Int?
+        /// The performance tests that can be planned, on the first page; empty on later ones.
+        public var tests: [Test]
     }
 
     public static let name = "list_workouts"
     public static let description = """
         The workouts in the library (name, sport, purpose, session type, long run or not) that planned activities refer to by id. \
         For the step-by-step structure, use get_workout. \
-        A long list comes in pages: pass nextOffset as offset.
+        A long list comes in pages: pass nextOffset as offset. \
+        \(TestWorkouts.guidance)
         """
     public static let isMutating = false
 
@@ -76,6 +100,27 @@ public struct ListWorkoutsTool: TrainingTool {
                 sessionType: $0.sessionType.map { ToolNames.snake($0) }, isLongRun: $0.isLongRun, blockCount: $0.blocks.count)
         }
         return Output(workouts: items, matched: found.count,
-            truncated: page.nextOffset != nil, nextOffset: page.nextOffset)
+            truncated: page.nextOffset != nil, nextOffset: page.nextOffset,
+            tests: (input.offset ?? 0) == 0 ? try await tests(sport: sport, context: context) : [])
+    }
+
+    private func tests(sport: Sport?, context: ToolContext) async throws -> [Test] {
+        let defaults = try await context.stores.courseStore?.templateCourseDefaults() ?? [:]
+        let courses = defaults.isEmpty ? [] : try await context.stores.courseStore?.courseSummaries() ?? []
+        let names = Dictionary(courses.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return try await TestWorkouts.templates(context)
+            .filter { template in sport.map { template.sport == $0 } ?? true }
+            .map { template in
+                let steady = template.parameters.first { $0.key == "duration" }
+                // A default naming a course this device doesn't have yet is left out: there is nothing to say about it.
+                let course = defaults[template.id].flatMap { id in names[id].map { (id: id, name: $0) } }
+                return Test(
+                    templateID: template.id, name: template.name, sport: ToolSport.name(template.sport),
+                    purpose: ToolNames.snake(template.purpose), defaultCourseID: course?.id, defaultCourseName: course?.name,
+                    steadyMinutes: steady.map {
+                        Test.Minutes(
+                            normal: $0.defaultValue / 60, minimum: $0.range.map { $0.lowerBound / 60 }, maximum: $0.range.map { $0.upperBound / 60 })
+                    })
+            }
     }
 }

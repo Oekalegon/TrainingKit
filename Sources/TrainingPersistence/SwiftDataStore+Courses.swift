@@ -60,14 +60,34 @@ extension SwiftDataStore: CourseStore {
 
     /// See `CourseStore/templateCourseDefaults()`.
     public func templateCourseDefaults() async throws -> [UUID: UUID] {
-        let records = try modelContext.fetch(FetchDescriptor<ZTemplateCourseRecord>())
-        return Dictionary(grouping: records, by: \.templateID).compactMapValues { rows in
-            rows.max { $0.modifiedAt < $1.modifiedAt }?.courseID
-        }
+        try latestTemplateCourseRecords().compactMapValues(\.courseID)
     }
 
     /// See `CourseStore/setTemplateCourseDefault(_:forTemplate:at:)`.
     public func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
+        try updateTemplateCourseRecords(forTemplate: templateID, at: date) { $0.courseID = courseID }
+    }
+
+    /// See `CourseStore/templateTestSegments()`.
+    public func templateTestSegments() async throws -> [UUID: UUID] {
+        try latestTemplateCourseRecords().compactMapValues(\.segmentID)
+    }
+
+    /// See `CourseStore/setTemplateTestSegment(_:forTemplate:at:)`.
+    public func setTemplateTestSegment(_ segmentID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
+        try updateTemplateCourseRecords(forTemplate: templateID, at: date) { $0.segmentID = segmentID }
+    }
+
+    /// The record that counts for each template: the one set last.
+    private func latestTemplateCourseRecords() throws -> [UUID: ZTemplateCourseRecord] {
+        let records = try modelContext.fetch(FetchDescriptor<ZTemplateCourseRecord>())
+        return Dictionary(grouping: records, by: \.templateID)
+            .compactMapValues { rows in rows.max { $0.modifiedAt < $1.modifiedAt } }
+    }
+
+    private func updateTemplateCourseRecords(
+        forTemplate templateID: UUID, at date: Date, _ change: (ZTemplateCourseRecord) -> Void
+    ) throws {
         let descriptor = FetchDescriptor<ZTemplateCourseRecord>(predicate: #Predicate { $0.templateID == templateID })
         var rows = try modelContext.fetch(descriptor)
         if rows.isEmpty {
@@ -75,10 +95,15 @@ extension SwiftDataStore: CourseStore {
             modelContext.insert(record)
             rows = [record]
         }
-        // Every row, so that duplicates from two devices agree from now on.
-        for row in rows {
-            row.courseID = courseID
-            row.modifiedAt = date
+        // Every row takes the latest one's values first, so that duplicates from two devices agree from now on.
+        if let latest = rows.max(by: { $0.modifiedAt < $1.modifiedAt }) {
+            let (courseID, segmentID) = (latest.courseID, latest.segmentID)
+            for row in rows {
+                row.courseID = courseID
+                row.segmentID = segmentID
+                change(row)
+                row.modifiedAt = date
+            }
         }
         try modelContext.save()
     }

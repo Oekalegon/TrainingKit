@@ -30,6 +30,7 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     private var coursesByID: [UUID: Course] = [:]
     private var courseDeletionsByID: [UUID: Date] = [:]
     private var courseIDsByTemplateID: [UUID: UUID] = [:]
+    private var segmentIDsByTemplateID: [UUID: UUID] = [:]
 
     /// Creates an empty in-memory store.
     public init() {}
@@ -649,5 +650,15 @@ public actor InMemoryStore: ActivityStore, PlanStore, WorkoutLibraryStore, Worko
     /// See ``CourseStore/setTemplateCourseDefault(_:forTemplate:at:)``.
     public func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
         courseIDsByTemplateID[templateID] = courseID
+    }
+
+    /// See ``CourseStore/templateTestSegments()``.
+    public func templateTestSegments() async throws -> [UUID: UUID] {
+        segmentIDsByTemplateID
+    }
+
+    /// See ``CourseStore/setTemplateTestSegment(_:forTemplate:at:)``.
+    public func setTemplateTestSegment(_ segmentID: UUID?, forTemplate templateID: UUID, at date: Date) async throws {
+        segmentIDsByTemplateID[templateID] = segmentID
     }
 }

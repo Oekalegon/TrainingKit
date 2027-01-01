@@ -23,6 +23,10 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     /// The ``Course`` this workout is run on, or `nil` for none (IOS-156). Courses don't sync through iCloud, so a
     /// device may not have the course yet: a missing course reads as none. A plan stored without the field has none.
     public var courseID: UUID?
+    /// The ``Course`` that is this workout's test segment (TRN-67): `nil` to follow its template's default, or
+    /// ``noCourseID`` for none. A plan stored without the field follows the template. Read it with
+    /// ``TrainingModel/testSegmentID(for:)``.
+    public var testSegmentID: UUID?
 
     /// The ``courseID`` of a workout the athlete chose to run on no course at all (TRN-55), which is not the same as
     /// `nil`, "not set": that one takes its template's default course or its race's. It names no course, so a version
@@ -49,6 +53,7 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
     ///   - cycleID: The micro-cycle this plan belongs to; derived from `date` when `nil`.
     ///   - planID: The training plan this belongs to, if any.
     ///   - courseID: The course it is run on, if any.
+    ///   - testSegmentID: Its own test segment, if any.
     ///   - notes: Instructions for the day, if any; stored as ``normalizedNotes(_:)`` gives them.
     public init(
         id: UUID = UUID(),
@@ -59,7 +64,8 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         cycleID: UUID? = nil,
         planID: UUID? = nil,
         courseID: UUID? = nil,
-        notes: String? = nil
+        notes: String? = nil,
+        testSegmentID: UUID? = nil
     ) {
         self.id = id
         self.workoutID = workoutID
@@ -69,6 +75,7 @@ public struct PlannedActivity: Identifiable, Sendable, Codable, Hashable {
         self.cycleID = cycleID
         self.planID = planID
         self.courseID = courseID
+        self.testSegmentID = testSegmentID
         self.notes = Self.normalizedNotes(notes)
     }
 }

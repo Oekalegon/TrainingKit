@@ -243,6 +243,7 @@ public struct MovePlannedActivityTool: TrainingTool {
                 draft.plans[index].expectedLoadOverride = nil
                 if draft.workouts.first(where: { $0.id == draft.plans[index].workoutID })?.sport != workout.sport {
                     draft.plans[index].courseID = nil
+                    draft.plans[index].testSegmentID = nil
                 }
                 draft.plans[index].workoutID = workoutID
             }

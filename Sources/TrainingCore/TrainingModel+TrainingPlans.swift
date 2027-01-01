@@ -156,7 +156,7 @@ extension TrainingModel {
                 PlannedActivity(
                     workoutID: plan.workoutID, date: plan.date, expectedLoadOverride: plan.expectedLoadOverride,
                     cycleID: plan.cycleID.flatMap { newCycleIDs[$0] }, planID: copy.id, courseID: plan.courseID,
-                    notes: plan.notes
+                    notes: plan.notes, testSegmentID: plan.testSegmentID
                 )
             }
 

@@ -42,6 +42,18 @@ public protocol CourseStore: Sendable {
     ///   - templateID: The template, built-in or the athlete's own.
     ///   - date: When it is set; of two devices' settings the later wins.
     func setTemplateCourseDefault(_ courseID: UUID?, forTemplate templateID: UUID, at date: Date) async throws
+
+    /// The default test segment of each template that has one (TRN-67), by the template's id. Syncs as the default
+    /// courses do.
+    func templateTestSegments() async throws -> [UUID: UUID]
+
+    /// Sets the default test segment of the template with id `templateID`, or takes it off with `nil`.
+    ///
+    /// - Parameters:
+    ///   - segmentID: The segment's course, or `nil` for none.
+    ///   - templateID: The template.
+    ///   - date: When it is set; of two devices' settings the later wins.
+    func setTemplateTestSegment(_ segmentID: UUID?, forTemplate templateID: UUID, at date: Date) async throws
 }
 
 /// What the ``TrainingModel``'s course functions throw.
@@ -52,4 +64,6 @@ public enum CourseStoreError: Error, Sendable, Equatable {
     case notFound
     /// The course has fewer than two points with a valid coordinate, so there is no line to run.
     case tooFewPoints
+    /// The course doesn't contain the test segment chosen with it (TRN-67).
+    case testSegmentNotOnCourse
 }

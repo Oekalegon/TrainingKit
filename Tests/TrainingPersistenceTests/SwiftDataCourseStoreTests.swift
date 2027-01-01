@@ -114,4 +114,20 @@ struct SwiftDataCourseStoreTests {
         #expect(TrainingPersistenceContainer.localModelTypes.contains { $0 == ZCourseRecord.self })
         #expect(!TrainingPersistenceContainer.syncedModelTypes.contains { $0 == ZCourseRecord.self })
     }
+
+    @Test("a template's course and test segment are set apart from each other")
+    func segmentBesideCourse() async throws {
+        let store = SwiftDataStore(modelContainer: try TrainingPersistenceContainer.make(
+            cloudKitDatabase: .none, isStoredInMemoryOnly: true
+        ))
+        let (template, course, segment) = (UUID(), UUID(), UUID())
+        try await store.setTemplateCourseDefault(course, forTemplate: template, at: .now)
+        try await store.setTemplateTestSegment(segment, forTemplate: template, at: .now)
+        #expect(try await store.templateCourseDefaults() == [template: course])
+        #expect(try await store.templateTestSegments() == [template: segment])
+
+        try await store.setTemplateCourseDefault(nil, forTemplate: template, at: .now)
+        #expect(try await store.templateCourseDefaults().isEmpty)
+        #expect(try await store.templateTestSegments() == [template: segment])
+    }
 }

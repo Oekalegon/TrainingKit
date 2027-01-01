@@ -63,11 +63,13 @@ extension TrainingModel {
     public func deleteCourse(id: UUID, asOf now: Date = .now) async throws {
         guard let store = stores.courseStore else { throw CourseStoreError.notConfigured }
         let everything = Date.distantPast...Date.distantFuture
-        let plansWithIt = try await stores.planStore.plans(in: everything).filter { $0.courseID == id }
+        let plansWithIt = try await stores.planStore.plans(in: everything)
+            .filter { $0.courseID == id || $0.testSegmentID == id }
         if !plansWithIt.isEmpty {
             try await stores.planStore.upsert(plansWithIt.map { plan in
                 var plan = plan
-                plan.courseID = nil
+                if plan.courseID == id { plan.courseID = nil }
+                if plan.testSegmentID == id { plan.testSegmentID = nil }
                 return plan
             })
         }
@@ -82,9 +84,13 @@ extension TrainingModel {
         for (templateID, courseID) in try await store.templateCourseDefaults() where courseID == id {
             try await store.setTemplateCourseDefault(nil, forTemplate: templateID, at: now)
         }
+        for (templateID, segmentID) in try await store.templateTestSegments() where segmentID == id {
+            try await store.setTemplateTestSegment(nil, forTemplate: templateID, at: now)
+        }
         try await store.deleteCourse(id: id, at: now)
         try await reloadCourses()
         templateCourseDefaults = try await store.templateCourseDefaults()
+        templateTestSegments = try await store.templateTestSegments()
         try await reloadPlansAndRacesForCourses()
     }
 
@@ -96,10 +102,12 @@ extension TrainingModel {
     ///     ``PlannedActivity/noCourseID`` for no course whatever those are.
     ///   - planID: The planned workout.
     /// - Throws: ``CourseStoreError/notFound`` when `courseID` names no stored course (only checked when there is a
-    ///   ``CourseStore``), or whatever the stores throw.
+    ///   ``CourseStore``), ``CourseStoreError/testSegmentNotOnCourse`` when the plan has a test segment of its own that
+    ///   the course doesn't contain (a segment followed from the template doesn't stop it), or whatever the stores throw.
     public func setCourse(_ courseID: UUID?, forPlan planID: UUID) async throws {
         if courseID != PlannedActivity.noCourseID { try await checkCourseExists(courseID) }
         guard var plan = try await stores.planStore.plan(id: planID), plan.courseID != courseID else { return }
+        try await checkTestSegment(plan.testSegmentID, isOnCourse: courseID)
         plan.courseID = courseID
         try await stores.planStore.upsert([plan])
         try await reloadPlansAndRacesForCourses()
@@ -133,29 +141,33 @@ extension TrainingModel {
     ///   - templateID: The template, built-in or the athlete's own.
     ///   - now: When it is set.
     /// - Throws: ``CourseStoreError/notConfigured`` without a ``CourseStore``, ``CourseStoreError/notFound`` when
-    ///   `courseID` names no stored course, or whatever the store throws.
+    ///   `courseID` names no stored course, ``CourseStoreError/testSegmentNotOnCourse`` when it doesn't contain the
+    ///   template's default test segment, or whatever the store throws.
     public func setDefaultCourse(_ courseID: UUID?, forTemplate templateID: UUID, asOf now: Date = .now) async throws {
         guard let store = stores.courseStore else { throw CourseStoreError.notConfigured }
         try await checkCourseExists(courseID)
+        try await checkTestSegment(store.templateTestSegments()[templateID], isOnCourse: courseID)
         let previous = try await store.templateCourseDefaults()[templateID]
         // Before the default changes, so that a failure part-way leaves it in place to set again.
         if let previous, previous != courseID {
-            try await keepCourse(previous, onDonePlansOfTemplate: templateID)
+            try await keepOnDonePlans(previous, \.courseID, ofTemplate: templateID)
         }
         try await store.setTemplateCourseDefault(courseID, forTemplate: templateID, at: now)
         templateCourseDefaults = try await store.templateCourseDefaults()
     }
 
-    /// Gives `courseID` to every done plan of the template's workouts that has no course of its own.
-    private func keepCourse(_ courseID: UUID, onDonePlansOfTemplate templateID: UUID) async throws {
+    /// Gives `id` to every done plan of the template's workouts that has nothing of its own in `field`.
+    func keepOnDonePlans(
+        _ id: UUID, _ field: WritableKeyPath<PlannedActivity, UUID?>, ofTemplate templateID: UUID
+    ) async throws {
         let workoutIDs = Set(try await stores.workoutStore.workouts().filter { $0.templateID == templateID }.map(\.id))
         let done = try await stores.planStore.plans(in: Date.distantPast...Date.distantFuture).filter {
-            $0.completedActivityID != nil && $0.courseID == nil && workoutIDs.contains($0.workoutID)
+            $0.completedActivityID != nil && $0[keyPath: field] == nil && workoutIDs.contains($0.workoutID)
         }
         guard !done.isEmpty else { return }
         try await stores.planStore.upsert(done.map { plan in
             var plan = plan
-            plan.courseID = courseID
+            plan[keyPath: field] = id
             return plan
         })
         try await reloadPlansAndRacesForCourses()
@@ -205,14 +217,14 @@ extension TrainingModel {
     }
 
     /// Throws ``CourseStoreError/notFound`` when there is a ``CourseStore`` and `courseID` is an id it doesn't have.
-    private func checkCourseExists(_ courseID: UUID?) async throws {
+    func checkCourseExists(_ courseID: UUID?) async throws {
         guard let courseID, let store = stores.courseStore else { return }
         guard try await store.course(id: courseID) != nil else { throw CourseStoreError.notFound }
     }
 
     /// Reloads ``plans`` and ``races`` in the loaded range, when one is loaded. A course changes neither load nor
     /// metrics, so nothing is recomputed.
-    private func reloadPlansAndRacesForCourses() async throws {
+    func reloadPlansAndRacesForCourses() async throws {
         guard let range = loadedRange else { return }
         plans = try await stores.activePlannedActivities(in: range)
         races = try await stores.raceStore.races(in: range)

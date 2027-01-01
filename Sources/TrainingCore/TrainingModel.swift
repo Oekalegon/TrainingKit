@@ -40,6 +40,9 @@ public final class TrainingModel {
     /// The default course of each template that has one (TRN-55), by the template's id. A course may not be on this
     /// device yet. Empty when the ``StoreSet`` has no ``CourseStore``.
     public internal(set) var templateCourseDefaults: [UUID: UUID] = [:]
+    /// The default test segment of each template that has one (TRN-67), by the template's id; as
+    /// ``templateCourseDefaults``.
+    public internal(set) var templateTestSegments: [UUID: UUID] = [:]
     public private(set) var metrics: [FitnessMetrics] = []
     /// Advice on activities in ``activities`` whose ``Activity/dateRange``s overlap or sit close
     /// together — see ``ActivityOverlapChecker/findOverlaps(in:thresholds:)``. Recomputed on every
@@ -244,6 +247,7 @@ public final class TrainingModel {
         let newShoes = try await sortedShoes()
         let newCourses = try await sortedCourses()
         let newTemplateCourseDefaults = try await stores.courseStore?.templateCourseDefaults() ?? [:]
+        let newTemplateTestSegments = try await stores.courseStore?.templateTestSegments() ?? [:]
         let newHasEverImportedActivities = try await stores.athleteStore.importAnchor() != nil
 
         activities = newActivities
@@ -257,6 +261,7 @@ public final class TrainingModel {
         shoes = newShoes
         courses = newCourses
         templateCourseDefaults = newTemplateCourseDefaults
+        templateTestSegments = newTemplateTestSegments
         trainingPlans = newTrainingPlans
         hasEverImportedActivities = newHasEverImportedActivities
         loadedRange = range
@@ -488,6 +493,9 @@ public final class TrainingModel {
                 try await templateStore.deleteTemplate(id: id)
                 if templateCourseDefaults[id] != nil {
                     try await setDefaultCourse(nil, forTemplate: id, asOf: today)
+                }
+                if templateTestSegments[id] != nil {
+                    try await setDefaultTestSegment(nil, forTemplate: id, asOf: today)
                 }
             }
         }

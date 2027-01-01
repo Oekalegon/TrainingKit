@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// The persisted default course of one workout template (TRN-55).
+/// The persisted default course (TRN-55) and test segment (TRN-67) of one workout template.
 ///
 /// In the synced store: it holds two ids and nothing about where the athlete is, unlike the course it names, which
 /// stays on the device (``ZCourseRecord``). Built-in templates aren't stored, so this can't be a field of the template.
@@ -17,7 +17,9 @@ public final class ZTemplateCourseRecord {
     public var templateID: UUID = UUID()
     /// The default course's `Course.id`, or `nil` once taken off.
     var courseID: UUID?
-    /// When it was set.
+    /// The default test segment's `Course.id`, or `nil` for none.
+    var segmentID: UUID?
+    /// When either was last set.
     var modifiedAt: Date = Date.distantPast
 
     init(templateID: UUID) {

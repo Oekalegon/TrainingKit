@@ -1,14 +1,5 @@
 import Foundation
 
-/// A planned workout's test segment and where it lies on the workout's course (TRN-67).
-public struct TestSegmentMatch: Sendable, Hashable {
-    /// The segment: a ``Course`` of its own.
-    public var segmentID: UUID
-    /// Where on the workout's course it is run, in meters from that course's start, or `nil` when the course doesn't
-    /// contain it (the athlete should choose or cut another).
-    public var range: ClosedRange<Double>?
-}
-
 /// Test segments (TRN-67): the part of a course a test is performed on.
 ///
 /// A segment is a ``Course`` of its own. A template has a default course and a default segment, and each planned workout

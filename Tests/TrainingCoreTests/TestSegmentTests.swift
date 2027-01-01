@@ -41,6 +41,13 @@ struct TestSegmentTests {
         #expect(up.upperBound < down.lowerBound)
     }
 
+    @Test("a descent starting just below the turnaround of an out and back is on it")
+    func descentFromTheTop() throws {
+        let line = course(Self.north(60, 60.02) + Self.north(60.02, 60))
+        let range = try #require(line.range(of: Self.north(60.0199, 60.01)))
+        #expect(abs(range.upperBound - 3336) < 5)
+    }
+
     @Test("a section is cut with its ends interpolated")
     func section() {
         let points = course(Self.north(60, 60.02)).section(from: 500, to: 1500)
@@ -126,6 +133,26 @@ struct TestSegmentTests {
 
         #expect(model.templateTestSegments.isEmpty)
         #expect(current(model, plan).testSegmentID == nil)
+    }
+
+    @Test("deleting a template takes its segment off")
+    func templateDeletion() async throws {
+        let store = InMemoryStore()
+        let model = TrainingModel(
+            stores: StoreSet(
+                activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store,
+                athleteStore: store, templateStore: store, courseStore: store
+            ),
+            athlete: .fixture(maxHeartRateBPM: 178)
+        )
+        let segment = try await model.save(course(Self.north(60, 60.01)))
+        let own = WorkoutTemplate(name: "Own climb", sport: .running, parameters: [], blocks: template.blocks)
+        try await model.add(own)
+        try await model.setDefaultTestSegment(segment.id, forTemplate: own.id)
+
+        try await model.deleteTemplate(id: own.id)
+
+        #expect(model.templateTestSegments.isEmpty)
     }
 
     @Test("a done plan keeps the segment it followed")

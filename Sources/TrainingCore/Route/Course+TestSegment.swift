@@ -29,8 +29,9 @@ extension Course {
             var along = start
             var matched = true
             for sample in samples.dropFirst() {
-                // The next sample is about `step` further on; GPS noise makes a recorded line longer than a drawn one.
-                let window = (along - tolerance)...(along + 2 * step + 2 * tolerance)
+                // The next sample is about `step` further on; GPS noise makes a recorded line longer than a drawn one. Never
+                // backwards: at a turnaround the way back lies on the way out, and stepping back would follow that.
+                let window = along...(along + 2 * step + 2 * tolerance)
                 guard let next = line.nearest(to: sample, within: window), next.distance <= tolerance else {
                     matched = false
                     break

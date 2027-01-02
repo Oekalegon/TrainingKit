@@ -99,6 +99,11 @@ private struct CourseRunner {
     private(set) var position = 0.0
     private var index = 0
 
+    // Written out: with private properties, older compilers make the memberwise initialiser private.
+    init(ground: CourseGround) {
+        self.ground = ground
+    }
+
     /// Runs up to `limit` metres or `seconds`, whichever ends first, at `pace` seconds per metre on the flat.
     mutating func run(meters limit: Double, seconds: TimeInterval, pace: Double) -> (meters: Double, seconds: TimeInterval) {
         var covered = 0.0

@@ -36,5 +36,7 @@ extension TrainingModel {
         }.value
         guard refresh == paceHistoryRefreshCount else { return }
         paceHistory = history
+        // A planned day on a course is timed at these paces (APP-35).
+        if !courses.isEmpty { await recomputeForCourses(asOf: .now) }
     }
 }

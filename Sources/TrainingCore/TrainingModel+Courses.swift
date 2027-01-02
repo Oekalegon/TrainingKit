@@ -173,7 +173,8 @@ extension TrainingModel {
             plan[keyPath: field] = id
             return plan
         })
-        try await reloadPlansAndRacesForCourses()
+        // Done plans count their activity, so the series is left as it is; the caller recomputes for its own change.
+        try await reloadPlansAndRaces()
     }
 
     /// The default course of the template `plan`'s workout was made from (TRN-55), if it has one, whatever course the
@@ -233,10 +234,15 @@ extension TrainingModel {
     /// Reloads ``plans`` and ``races`` in the loaded range, when one is loaded, and recomputes ``metrics``, whose
     /// planned days go by the courses (APP-35).
     func reloadPlansAndRacesForCourses(asOf today: Date = .now) async throws {
+        try await reloadPlansAndRaces()
+        await recomputeForCourses(asOf: today)
+    }
+
+    /// Reloads ``plans`` and ``races`` in the loaded range, when one is loaded.
+    private func reloadPlansAndRaces() async throws {
         guard let range = loadedRange else { return }
         plans = try await stores.activePlannedActivities(in: range)
         races = try await stores.raceStore.races(in: range)
-        await recomputeForCourses(asOf: today)
     }
 
     /// Recomputes ``metrics`` after a change to a course or to where one is used; only when a range is loaded. A course

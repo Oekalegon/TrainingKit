@@ -101,6 +101,15 @@ struct CourseEstimateTests {
         #expect(result.workout.blocks[0].steps.count == 2)
     }
 
+    @Test("a course without heights counts as flat")
+    func noHeights() throws {
+        var bare = course(meters: 5000, grade: 0.1)
+        bare.points = bare.points.map { CoursePoint(latitude: $0.latitude, longitude: $0.longitude) }
+        let run = workout([.distance(5000)])
+        let result = try #require(estimate(run, on: bare))
+        #expect(abs(result.duration - calculator.projection(for: run, athlete: athlete).duration) < 5)
+    }
+
     @Test("repetitions are expanded, each step keeping its place")
     func repetitions() throws {
         let run = StructuredWorkout(name: "Reps", sport: .running, blocks: [

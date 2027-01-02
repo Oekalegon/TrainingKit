@@ -22,7 +22,8 @@ public struct CourseEstimate: Sendable, Hashable {
         public let repetition: Int
         /// Index of the step in its block.
         public let index: Int
-        /// The share of the step the course reaches: 1 for all of it, 0 when the course has ended before it.
+        /// The share of the step the course reaches: 1 for all of it, 0 when the course has ended before it. Where
+        /// the course is only a minimum the rest is still run, and counted in ``distanceMeters`` and ``duration``.
         public let reached: Double
         /// The metres it covers on the course.
         public let distanceMeters: Double
@@ -102,7 +103,8 @@ private struct CourseRunner {
     mutating func run(meters limit: Double, seconds: TimeInterval, pace: Double) -> (meters: Double, seconds: TimeInterval) {
         var covered = 0.0
         var spent = 0.0
-        while index < ground.pieces.count, covered < limit, spent < seconds {
+        // The tolerance keeps a rounding remainder, too small to move the position, from looping for ever.
+        while index < ground.pieces.count, limit - covered > 1e-6, seconds - spent > 1e-6 {
             let piece = ground.pieces[index]
             let cost = pace * piece.factor
             let step = min(piece.end - position, limit - covered, (seconds - spent) / cost)
@@ -181,13 +183,15 @@ extension StatisticsCalculator {
         var extra = (meters: 0.0, seconds: 0.0)
         let left = ground.meters - runner.position
         if left > 1 {
-            let easy = WorkoutStep(kind: .cooldown, goal: .distance(1000), target: .heartRateZone(CourseEstimate.extraZone))
+            let easy = WorkoutStep(kind: .cooldown, goal: .distance(left), target: .heartRateZone(CourseEstimate.extraZone))
+            // Forecast as part of this workout, so the history is matched on the whole run and not on a short one.
+            var lengthened = workout
+            lengthened.blocks.append(WorkoutBlock(steps: [easy]))
             let forecast = stepProjections(
-                for: StructuredWorkout(name: "", sport: workout.sport, blocks: [WorkoutBlock(steps: [easy])]),
-                athlete: athlete, paceHistory: paceHistory, before: cutoff, excluding: excludedActivityID
+                for: lengthened, athlete: athlete, paceHistory: paceHistory, before: cutoff, excluding: excludedActivityID
             )
-            guard let forecastDuration = forecast.first?.duration, forecastDuration > 0 else { return nil }
-            extra = runner.run(meters: .infinity, seconds: .infinity, pace: forecastDuration / 1000)
+            guard let last = forecast.last, last.duration > 0 else { return nil }
+            extra = runner.run(meters: .infinity, seconds: .infinity, pace: last.duration / left)
             var step = easy
             step.goal = .time(extra.seconds)
             run.append(step)

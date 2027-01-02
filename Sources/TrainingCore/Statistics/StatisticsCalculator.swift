@@ -18,7 +18,7 @@ public struct StatisticsCalculator: Sendable {
     public var durationEstimator: WorkoutDurationEstimator
     /// Gaps between consecutive heart-rate samples longer than this are excluded from time in zone.
     public var gapThresholdSeconds: TimeInterval
-    /// The planned workouts that are run on a course, by plan id (APP-35): ``periodStats`` and ``periodStatsSplit``
+    /// The planned workouts that are run on a course, by plan id (APP-35): `periodStats` and `periodStatsSplit`
     /// count these by what they come to on it instead of by their steps alone. Empty by default.
     public var courseEstimates: [UUID: CourseEstimate] = [:]
 

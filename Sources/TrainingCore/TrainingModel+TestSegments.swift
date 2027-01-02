@@ -107,6 +107,7 @@ extension TrainingModel {
         }
         try await store.setTemplateTestSegment(segmentID, forTemplate: templateID, at: now)
         templateTestSegments = try await store.templateTestSegments()
+        await recomputeForCourses(asOf: now)
     }
 
     /// Sets the test segment of the planned workout with id `planID`, and reloads ``plans``. A plan id that doesn't

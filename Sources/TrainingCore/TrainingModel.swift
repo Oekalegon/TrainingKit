@@ -566,7 +566,10 @@ public final class TrainingModel {
                 calculators: calculators,
                 athlete: athlete,
                 parameters: parameters,
-                today: today
+                today: today,
+                courseEstimates: { @MainActor [weak self] plans, races in
+                    await self?.courseEstimates(for: plans, races: races, asOf: today) ?? [:]
+                }
             )
             return
         }
@@ -588,7 +591,10 @@ public final class TrainingModel {
                 athlete: athlete,
                 parameters: parameters,
                 today: today,
-                mayClearWatermark: { @MainActor [weak self] in self?.cacheInvalidationEpoch == epoch }
+                mayClearWatermark: { @MainActor [weak self] in self?.cacheInvalidationEpoch == epoch },
+                courseEstimates: { @MainActor [weak self] plans, races in
+                    await self?.courseEstimates(for: plans, races: races, asOf: today) ?? [:]
+                }
             )
         }
 
@@ -678,7 +684,8 @@ public final class TrainingModel {
         calculators: [any LoadCalculator],
         athlete: AthleteProfile,
         parameters: LoadModelParameters,
-        today: Date
+        today: Date,
+        courseEstimates: @MainActor ([PlannedActivity], [Race]) async -> [UUID: CourseEstimate] = { _, _ in [:] }
     ) async -> [FitnessMetrics] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = athlete.timeZone
@@ -691,7 +698,8 @@ public final class TrainingModel {
             estimator: estimator,
             calculators: calculators,
             athlete: athlete,
-            today: today
+            today: today,
+            courseEstimates: await courseEstimates(plans, races)
         )
         days = paddedForward(days, through: publishRange.upperBound, calendar: calendar)
         return FitnessMetricsCalculator().metrics(for: days, parameters: parameters, seed: nil)
@@ -751,7 +759,8 @@ public final class TrainingModel {
         athlete: AthleteProfile,
         parameters: LoadModelParameters,
         today: Date,
-        mayClearWatermark: @MainActor () -> Bool
+        mayClearWatermark: @MainActor () -> Bool,
+        courseEstimates: @MainActor ([PlannedActivity], [Race]) async -> [UUID: CourseEstimate] = { _, _ in [:] }
     ) async -> [FitnessMetrics] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = athlete.timeZone
@@ -834,7 +843,8 @@ public final class TrainingModel {
             estimator: estimator,
             calculators: calculators,
             athlete: athlete,
-            today: today
+            today: today,
+            courseEstimates: await courseEstimates(rawPlans, fetchedRaces)
         )
 
         // `DailyLoadSeries` starts its emitted range at the first day with real activity/plan

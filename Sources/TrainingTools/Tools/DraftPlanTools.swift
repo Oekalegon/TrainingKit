@@ -94,10 +94,17 @@ public struct AddPlannedActivityTool: TrainingTool {
             public var expectedLoad: Double?
             /// Why this workout is on this day, or what to watch for.
             public var notes: String?
+            /// A course id from `list_courses`, `none`, or `template` (the default) to follow the test's default.
+            public var courseID: String?
+            /// A course id to use as the test segment, `none`, or `template` (the default).
+            public var testSegmentID: String?
 
             public init(
-                date: String, workoutID: UUID, expectedLoad: Double? = nil, notes: String? = nil, steadyMinutes: Double? = nil
+                date: String, workoutID: UUID, expectedLoad: Double? = nil, notes: String? = nil, steadyMinutes: Double? = nil,
+                courseID: String? = nil, testSegmentID: String? = nil
             ) {
+                self.courseID = courseID
+                self.testSegmentID = testSegmentID
                 self.date = date
                 self.workoutID = workoutID
                 self.steadyMinutes = steadyMinutes
@@ -116,7 +123,7 @@ public struct AddPlannedActivityTool: TrainingTool {
         public static let example = Input(planned: [
             Entry(
                 date: "2027-01-04", workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, expectedLoad: 60,
-                notes: "Keep it easy: tomorrow is the long run.")
+                notes: "Keep it easy: tomorrow is the long run.", courseID: "template", testSegmentID: "template")
         ])
     }
 
@@ -131,7 +138,7 @@ public struct AddPlannedActivityTool: TrainingTool {
     public static let description = """
         Plans workouts in the draft, up to 100 in one call, from today to two years ahead. expectedLoad is a TRIMP load that \
         replaces the estimate; leave it out unless the athlete gives one. In notes, say briefly why the workout is there or what \
-        to watch for, not the steps again. Nothing changes for the athlete until they approve the draft in the \
+        to watch for, not the steps again. \(ToolCourses.plannedGuidance) Nothing changes for the athlete until they approve the draft in the \
         Mac app. Returns the new ids and what the guardrails find in the draft. \
         \(TestWorkouts.guidance)
         """
@@ -150,12 +157,18 @@ public struct AddPlannedActivityTool: TrainingTool {
                 expectedLoadOverride: entry.expectedLoad,
                 notes: try entry.notes.map { try DraftSupport.checkNotes($0) } ?? nil)
         }
+        var coursed = added
+        for (index, entry) in input.planned.enumerated() {
+            try await ToolCourses.apply(
+                course: entry.courseID, segment: entry.testSegmentID, to: &coursed[index], context)
+        }
         let templates = try await TestWorkouts.templates(context)
         let tests = try input.planned.map {
             try TestWorkouts.workout(for: $0.workoutID, steadyMinutes: $0.steadyMinutes, in: templates)
         }
+        let prepared = coursed
         try await context.sandbox.edit(asOf: context.today) { draft in
-            var planned = added
+            var planned = prepared
             for index in planned.indices {
                 if let test = tests[index] { planned[index].workoutID = TestWorkouts.add(test, to: &draft.workouts) }
             }
@@ -184,11 +197,17 @@ public struct MovePlannedActivityTool: TrainingTool {
         public var expectedLoad: Double?
         /// New notes for the day; an empty string removes them.
         public var notes: String?
+        /// A course id from `list_courses`, `none`, or `template` to follow the test's default again.
+        public var courseID: String?
+        /// A course id to use as the test segment, `none`, or `template`.
+        public var testSegmentID: String?
 
         public init(
             id: UUID, date: String? = nil, workoutID: UUID? = nil, expectedLoad: Double? = nil, notes: String? = nil,
-            steadyMinutes: Double? = nil
+            steadyMinutes: Double? = nil, courseID: String? = nil, testSegmentID: String? = nil
         ) {
+            self.courseID = courseID
+            self.testSegmentID = testSegmentID
             self.id = id
             self.date = date
             self.workoutID = workoutID
@@ -200,7 +219,7 @@ public struct MovePlannedActivityTool: TrainingTool {
         public static let example = Input(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, date: "2027-01-05",
             workoutID: UUID(uuidString: "00000000-0000-0000-0000-000000000002"), expectedLoad: 60,
-            notes: "Moved after the recovery day.")
+            notes: "Moved after the recovery day.", courseID: "template", testSegmentID: "template")
     }
 
     /// What the tool returns.
@@ -212,7 +231,7 @@ public struct MovePlannedActivityTool: TrainingTool {
     public static let name = "move_planned_activity"
     public static let description = """
         Changes a planned workout in the draft: its day, which workout it is (a test's templateID from list_workouts works too), \
-        or its expected load (TRIMP). Another workout \
+        or its expected load (TRIMP), its course and test segment. \(ToolCourses.plannedGuidance) Another workout \
         drops the old hand-set load unless you give expectedLoad. Notes stay unless you give new ones, so \
         replace them when they no longer fit. Completed and past workouts can't be changed. Nothing changes for the athlete until they approve the draft.
         """
@@ -232,6 +251,14 @@ public struct MovePlannedActivityTool: TrainingTool {
         let test = try input.workoutID.flatMap {
             try TestWorkouts.workout(for: $0, steadyMinutes: input.steadyMinutes, in: templates)
         }
+        // Worked out against the draft's plan before the edit, which can't read the course store.
+        var coursed: PlannedActivity?
+        if input.courseID != nil || input.testSegmentID != nil {
+            var plan = try await ToolCourses.draftPlan(input.id, context)
+            try await ToolCourses.apply(course: input.courseID, segment: input.testSegmentID, to: &plan, context)
+            coursed = plan
+        }
+        let courses = coursed
         try await context.sandbox.edit(asOf: context.today) { draft in
             let index = try DraftSupport.editableIndex(of: input.id, in: draft.plans, today: today)
             let asked = test.map { TestWorkouts.add($0, to: &draft.workouts) } ?? input.workoutID
@@ -254,6 +281,11 @@ public struct MovePlannedActivityTool: TrainingTool {
             }
             if let load = input.expectedLoad { draft.plans[index].expectedLoadOverride = load }
             if let notes { draft.plans[index].notes = notes }
+            if let courses {
+                // After a change of sport, which drops the old ones.
+                if input.courseID != nil { draft.plans[index].courseID = courses.courseID }
+                if input.testSegmentID != nil { draft.plans[index].testSegmentID = courses.testSegmentID }
+            }
         }
         return Output(id: input.id, assessment: await DraftSupport.assessment(context))
     }
@@ -405,6 +437,10 @@ public struct DiffSandboxTool: TrainingTool {
         /// `added`, `changed`, `completed` or `unchanged` against the current plan.
         public var status: String
         public var notes: String?
+        /// The day's own course: its name, `none`, or `template` for one taken back off; left out when it has none of its own.
+        public var course: String?
+        /// The day's own test segment, likewise.
+        public var testSegment: String?
     }
 
     /// What the tool returns.
@@ -459,10 +495,18 @@ public struct DiffSandboxTool: TrainingTool {
         let to = try input.to.map { try ToolDay.range(from: $0, to: $0, in: zone).upperBound }
         let added = Set(diff.plans.added.map(\.id))
         let changed = Set(diff.plans.modified.map(\.id))
+        let courseNames = try await ToolCourses.names(context)
+        let previous = Dictionary(diff.plans.previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func own(_ id: UUID?, was: UUID?) -> String? {
+            guard let id else { return was == nil ? nil : "template" }
+            return id == PlannedActivity.noCourseID ? "none" : courseNames[id] ?? id.uuidString
+        }
         func item(_ plan: PlannedActivity, _ status: String) -> Item {
             Item(
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID,
-                workoutName: names[plan.workoutID], status: status, notes: plan.notes)
+                workoutName: names[plan.workoutID], status: status, notes: plan.notes,
+                course: own(plan.courseID, was: previous[plan.id]?.courseID),
+                testSegment: own(plan.testSegmentID, was: previous[plan.id]?.testSegmentID))
         }
         let found = plans.filter { plan in plan.date >= from && to.map { plan.date <= $0 } ?? true }
             .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }

@@ -55,6 +55,7 @@ Provider-neutral tool registry, JSON schema generation, and the plan sandbox for
 These save to the stores at once, without a draft.
 
 - ``ToolRegistry/registerRaceWriteTools()``
+- ``ToolRegistry/registerCourseWriteTools()``
 - ``AddRaceTool``
 - ``UpdateRaceTool``
 - ``RaceToolOutput``

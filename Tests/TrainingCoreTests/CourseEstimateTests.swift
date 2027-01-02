@@ -159,4 +159,35 @@ struct CourseEstimateTests {
         }
         #expect(load([plan.id: onCourse]) > load([:]) * 1.5)
     }
+
+    @Test("the model's fitness series counts a plan on a course by its load there, and follows a change of course")
+    @MainActor
+    func series() async throws {
+        let today = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = InMemoryStore()
+        let model = TrainingModel(
+            stores: StoreSet(
+                activityStore: store, planStore: store, workoutStore: store, cycleStore: store, raceStore: store,
+                athleteStore: store, courseStore: store),
+            athlete: athlete)
+        let short = try await model.save(course(meters: 1_000), asOf: today)
+        let run = workout([.distance(5_000)])
+        try await model.add(run, asOf: today)
+        let plan = PlannedActivity(workoutID: run.id, date: today)
+        try await model.add(plan, asOf: today)
+        try await model.load(in: today.addingTimeInterval(-86_400)...today.addingTimeInterval(86_400), asOf: today)
+        func load() -> Double { model.metrics.first { $0.isProjected && $0.load > 0 }?.load ?? 0 }
+        let without = load()
+
+        try await model.setCourse(short.id, forPlan: plan.id)
+        await model.recompute(asOf: today)
+
+        #expect(load() > 0)
+        #expect(load() < without)
+
+        try await model.setCourse(PlannedActivity.noCourseID, forPlan: plan.id)
+        await model.recompute(asOf: today)
+
+        #expect(load() == without)
+    }
 }

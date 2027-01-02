@@ -31,6 +31,7 @@ extension TrainingModel {
         course.modifiedAt = now
         try await store.saveCourse(course)
         try await reloadCourses()
+        await recomputeForCourses(asOf: now)
         return course
     }
 
@@ -91,11 +92,12 @@ extension TrainingModel {
         try await reloadCourses()
         templateCourseDefaults = try await store.templateCourseDefaults()
         templateTestSegments = try await store.templateTestSegments()
-        try await reloadPlansAndRacesForCourses()
+        try await reloadPlansAndRacesForCourses(asOf: now)
     }
 
     /// Sets the course of the planned workout with id `planID`, or takes it off with `nil`, and reloads ``plans``.
-    /// Changes nothing else about the plan, so no load is recomputed. A plan id that doesn't exist is a no-op.
+    /// Changes nothing else about the plan; ``metrics`` is recomputed, as the load of the day goes by the course. A plan
+    /// id that doesn't exist is a no-op.
     ///
     /// - Parameters:
     ///   - courseID: The course; `nil` for not set, so the template's default or the race's course applies; or
@@ -154,6 +156,7 @@ extension TrainingModel {
         }
         try await store.setTemplateCourseDefault(courseID, forTemplate: templateID, at: now)
         templateCourseDefaults = try await store.templateCourseDefaults()
+        await recomputeForCourses(asOf: now)
     }
 
     /// Gives `id` to every done plan of the template's workouts that has nothing of its own in `field`.
@@ -191,6 +194,11 @@ extension TrainingModel {
     ///   - plan: The planned workout.
     ///   - calendar: The calendar that decides what a day is.
     public func courseID(for plan: PlannedActivity, calendar: Calendar = .current) -> UUID? {
+        courseID(for: plan, races: races, calendar: calendar)
+    }
+
+    /// ``courseID(for:calendar:)`` with the races of `races` instead of the loaded ones.
+    func courseID(for plan: PlannedActivity, races: [Race], calendar: Calendar) -> UUID? {
         if let own = plan.courseID { return own == PlannedActivity.noCourseID ? nil : own }
         if let fromTemplate = templateCourseID(for: plan) { return fromTemplate }
         return races
@@ -222,11 +230,60 @@ extension TrainingModel {
         guard try await store.course(id: courseID) != nil else { throw CourseStoreError.notFound }
     }
 
-    /// Reloads ``plans`` and ``races`` in the loaded range, when one is loaded. A course changes neither load nor
-    /// metrics, so nothing is recomputed.
-    func reloadPlansAndRacesForCourses() async throws {
+    /// Reloads ``plans`` and ``races`` in the loaded range, when one is loaded, and recomputes ``metrics``, whose
+    /// planned days go by the courses (APP-35).
+    func reloadPlansAndRacesForCourses(asOf today: Date = .now) async throws {
         guard let range = loadedRange else { return }
         plans = try await stores.activePlannedActivities(in: range)
         races = try await stores.raceStore.races(in: range)
+        await recomputeForCourses(asOf: today)
+    }
+
+    /// Recomputes ``metrics`` after a change to a course or to where one is used; only when a range is loaded. A course
+    /// is no part of the load estimator, so the kept one stays.
+    func recomputeForCourses(asOf today: Date) async {
+        guard loadedRange != nil else { return }
+        await recompute(asOf: today, refinedEstimatorIsCurrent: true)
+    }
+
+    /// What the planned workouts among `plans` that are still to be run on a course come to there, by plan id, for the
+    /// planned days of ``metrics`` (see ``DailyLoadSeries``). Days before `today` count what was done, done plans
+    /// their activity, and a plan with a load of its own that load, so none of those are worked out.
+    ///
+    /// - Parameters:
+    ///   - plans: The planned workouts of the series.
+    ///   - races: The races of the series, whose courses apply on their day.
+    ///   - today: The day the series takes as today.
+    func courseEstimates(
+        for plans: [PlannedActivity], races: [Race], asOf today: Date
+    ) async -> [UUID: CourseEstimate] {
+        guard let store = stores.courseStore else { return [:] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = athlete.timeZone
+        let todayStart = calendar.startOfDay(for: today)
+        let workoutsByID = Dictionary(workouts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var courses: [UUID: Course?] = [:]
+        var runs: [(plan: PlannedActivity, workout: StructuredWorkout, course: Course, isMinimum: Bool)] = []
+        for plan in plans
+        where plan.date >= todayStart && plan.completedActivityID == nil && plan.expectedLoadOverride == nil {
+            guard let workout = workoutsByID[plan.workoutID],
+                  let courseID = courseID(for: plan, races: races, calendar: calendar) else { continue }
+            if courses[courseID] == nil { courses[courseID] = .some(try? await store.course(id: courseID)) }
+            guard let course = courses[courseID] ?? nil else { continue }
+            // A test is run over its segment of the course and around it, so the course is the least of it.
+            runs.append((plan, workout, course, workout.purpose != .general && testSegmentID(for: plan) != nil))
+        }
+        guard !runs.isEmpty else { return [:] }
+        let (athlete, paceHistory) = (athlete, paceHistory)
+        // Off the main actor: each one walks its course's points.
+        return await Task.detached { [runs] in
+            var found: [UUID: CourseEstimate] = [:]
+            for run in runs {
+                found[run.plan.id] = StatisticsCalculator().courseEstimate(
+                    for: run.workout, on: run.course, athlete: athlete, paceHistory: paceHistory,
+                    before: run.plan.date, courseIsMinimum: run.isMinimum)
+            }
+            return found
+        }.value
     }
 }

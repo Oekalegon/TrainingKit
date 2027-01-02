@@ -39,9 +39,9 @@ struct CourseToolsTests {
         return World(context: context, store: store, long: long, elsewhere: elsewhere, template: template)
     }
 
-    private func cut(_ world: World, _ start: Double, _ end: Double) async throws -> UUID {
+    private func cut(_ world: World, _ start: Double, _ end: Double, name: String = "Segment") async throws -> UUID {
         try await CutCourseTool().run(
-            .init(courseID: world.long.id, startMeters: start, endMeters: end, name: "Segment"), context: world.context).id
+            .init(courseID: world.long.id, startMeters: start, endMeters: end, name: name), context: world.context).id
     }
 
     @Test("a part is cut as a course of its own, and a course is renamed")
@@ -52,6 +52,11 @@ struct CourseToolsTests {
         #expect(abs(segment.distanceMeters - 2_000) < 1)
         _ = try await RenameCourseTool().run(.init(courseID: id, name: "Climb"), context: world.context)
         #expect(try await world.store.course(id: id)?.name == "Climb")
+        // A repeat must not leave a second course: there is no tool to delete one.
+        await #expect(throws: DraftRefused.self) {
+            try await CutCourseTool().run(
+                .init(courseID: world.long.id, startMeters: 500, endMeters: 2_500, name: "climb"), context: world.context)
+        }
         await #expect(throws: DraftRefused.self) { try await cut(world, 3_000, 2_000) }
         await #expect(throws: DraftRefused.self) { try await cut(world, 9_000, 10_000) }
     }
@@ -66,7 +71,7 @@ struct CourseToolsTests {
         #expect(on.profile.count == 51 && on.ascentMeters == 40)
         let off = try await GetCourseTool().run(.init(courseID: world.elsewhere.id, testSegmentID: id), context: world.context)
         #expect(off.testSegment?.isOnCourse == false && off.testSegment?.missed.count == 1)
-        let short = try await cut(world, 0, 2_000)
+        let short = try await cut(world, 0, 2_000, name: "Short")
         let partly = try await GetCourseTool().run(.init(courseID: short, testSegmentID: id), context: world.context)
         let missed = try #require(partly.testSegment?.missed.first)
         #expect(abs(missed.fromMeters - 1_530) <= 30 && abs(missed.toMeters - 2_000) < 2)
@@ -138,6 +143,27 @@ struct CourseToolsTests {
         #expect(abs(part.distanceMeters - 1_000) < 2)
         await #expect(throws: DraftRefused.self) {
             try await tool.run(.init(activityID: activity.id, name: "Bad", startMeters: 900, endMeters: 100), context: world.context)
+        }
+    }
+
+    @Test("only a performance test takes a test segment")
+    func segmentOnTestsOnly() async throws {
+        let world = try await makeWorld()
+        let id = try await cut(world, 500, 2_500)
+        let easy = try BuiltInWorkoutTemplates.easyRun.instantiate()
+        try await world.store.upsert([easy])
+        let context = ToolContext(
+            stores: world.context.stores, sandbox: try await PlanSandbox(snapshotOf: world.context.stores), today: today,
+            athlete: world.context.athlete, courses: world.context.courses)
+        await #expect(throws: DraftRefused.self) {
+            try await AddPlannedActivityTool().run(
+                .init(planned: [.init(date: "2025-12-23", workoutID: easy.id, testSegmentID: id.uuidString)]), context: context)
+        }
+        let added = try await AddPlannedActivityTool().run(
+            .init(planned: [.init(date: "2025-12-23", workoutID: easy.id, courseID: world.long.id.uuidString)]), context: context)
+        await #expect(throws: DraftRefused.self) {
+            try await MovePlannedActivityTool().run(
+                .init(id: try #require(added.ids.first), testSegmentID: id.uuidString), context: context)
         }
     }
 

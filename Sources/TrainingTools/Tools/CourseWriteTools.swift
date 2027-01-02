@@ -20,6 +20,17 @@ extension ToolCourses {
         return model
     }
 
+    /// Courses made by tools are made one at a time: each looks for a twin before it saves.
+    static let writes = SerialWrites()
+
+    /// Refuses a new course named like a stored one, ignoring case: there is no delete tool, so a repeated call must
+    /// not leave a second copy.
+    static func refuseTwin(named name: String, _ context: ToolContext) async throws {
+        if let twin = try await names(context).first(where: { $0.value.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            throw DraftRefused("There is already a course '\(twin.value)', with id \(twin.key.uuidString). Use it, or give another name.")
+        }
+    }
+
     /// Refuses a part that isn't a stretch of a line `length` meters long.
     static func checkPart(from start: Double?, to end: Double?, of length: Double) throws {
         let start = start ?? 0, end = end ?? length
@@ -101,8 +112,11 @@ public struct CutCourseTool: TrainingTool {
         let model = try ToolCourses.model(context)
         let course = try await ToolCourses.course(input.courseID, context)
         try ToolCourses.checkPart(from: input.startMeters, to: input.endMeters, of: course.distanceMeters)
-        return Output(try await model.makeTestSegment(
-            from: course.id, start: input.startMeters, end: input.endMeters, name: name))
+        return try await ToolCourses.writes.run {
+            try await ToolCourses.refuseTwin(named: name, context)
+            return Output(try await model.makeTestSegment(
+                from: course.id, start: input.startMeters, end: input.endMeters, name: name))
+        }
     }
 }
 
@@ -146,10 +160,13 @@ public struct CreateCourseFromActivityTool: TrainingTool {
         let start = input.startMeters, end = input.endMeters
         // Bounds that can't be right for any track, before a course is made of them.
         try ToolCourses.checkPart(from: start, to: end, of: .greatestFiniteMagnitude)
-        guard let course = try await model.makeCourse(
-            fromActivity: input.activityID, named: name, start: start, end: end)
-        else { throw DraftRefused("There is no activity \(input.activityID.uuidString) with a route on this Mac.") }
-        return Output(course)
+        let activityID = input.activityID
+        return try await ToolCourses.writes.run {
+            try await ToolCourses.refuseTwin(named: name, context)
+            guard let course = try await model.makeCourse(fromActivity: activityID, named: name, start: start, end: end)
+            else { throw DraftRefused("There is no activity \(activityID.uuidString) with a route on this Mac.") }
+            return Output(course)
+        }
     }
 }
 

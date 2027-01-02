@@ -176,6 +176,9 @@ public struct AddPlannedActivityTool: TrainingTool {
             if let unknown = planned.first(where: { !known.contains($0.workoutID) }) {
                 throw DraftRefused("There is no workout \(unknown.workoutID.uuidString). Use list_workouts or create_workout.")
             }
+            for plan in planned {
+                try ToolCourses.checkTakesSegment(plan, draft.workouts.first { $0.id == plan.workoutID })
+            }
             draft.plans += planned
         }
         return Output(ids: added.map(\.id), assessment: await DraftSupport.assessment(context))
@@ -255,6 +258,12 @@ public struct MovePlannedActivityTool: TrainingTool {
         var coursed: PlannedActivity?
         if input.courseID != nil || input.testSegmentID != nil {
             var plan = try await ToolCourses.draftPlan(input.id, context)
+            // Another sport drops the old segment, so it mustn't stand in the new course's way.
+            let library = await context.sandbox.workouts
+            if let workoutID = test?.id ?? input.workoutID,
+               library.first(where: { $0.id == plan.workoutID })?.sport != (test?.sport ?? library.first { $0.id == workoutID }?.sport) {
+                plan.testSegmentID = nil
+            }
             try await ToolCourses.apply(course: input.courseID, segment: input.testSegmentID, to: &plan, context)
             coursed = plan
         }
@@ -284,7 +293,11 @@ public struct MovePlannedActivityTool: TrainingTool {
             if let courses {
                 // After a change of sport, which drops the old ones.
                 if input.courseID != nil { draft.plans[index].courseID = courses.courseID }
-                if input.testSegmentID != nil { draft.plans[index].testSegmentID = courses.testSegmentID }
+                if input.testSegmentID != nil {
+                    draft.plans[index].testSegmentID = courses.testSegmentID
+                    try ToolCourses.checkTakesSegment(
+                        draft.plans[index], draft.workouts.first { $0.id == draft.plans[index].workoutID })
+                }
             }
         }
         return Output(id: input.id, assessment: await DraftSupport.assessment(context))

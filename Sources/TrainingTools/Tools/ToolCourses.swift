@@ -5,7 +5,8 @@ import TrainingCore
 enum ToolCourses {
     static let plannedGuidance = """
         courseID and testSegmentID are course ids from list_courses, or `none`, or `template` to follow the test's \
-        default. The test segment is the part of the course where a performance test is timed.
+        default. The test segment is the part of the course where a performance test is timed, and only a test takes one; \
+        check with get_course that the course contains it.
         """
 
     /// The stored course names by id.
@@ -48,6 +49,14 @@ enum ToolCourses {
         guard try await course(courseID, context).range(of: segment.points) != nil else {
             throw DraftRefused(
                 "The course doesn't contain the test segment '\(segment.name)'. get_course with testSegmentID says where it misses it.")
+        }
+    }
+
+    /// Refuses a segment of its own on a workout that isn't a performance test.
+    static func checkTakesSegment(_ plan: PlannedActivity, _ workout: StructuredWorkout?) throws {
+        guard let segmentID = plan.testSegmentID, segmentID != PlannedActivity.noCourseID, let workout else { return }
+        guard WorkoutKind(purpose: workout.purpose, sessionType: workout.sessionType) == .test else {
+            throw DraftRefused("'\(workout.name)' is not a performance test, so it takes no test segment.")
         }
     }
 

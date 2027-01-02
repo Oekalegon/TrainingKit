@@ -18,6 +18,9 @@ public struct StatisticsCalculator: Sendable {
     public var durationEstimator: WorkoutDurationEstimator
     /// Gaps between consecutive heart-rate samples longer than this are excluded from time in zone.
     public var gapThresholdSeconds: TimeInterval
+    /// The planned workouts that are run on a course, by plan id (APP-35): `periodStats` and `periodStatsSplit`
+    /// count these by what they come to on it instead of by their steps alone. Empty by default.
+    public var courseEstimates: [UUID: CourseEstimate] = [:]
 
     /// Creates a statistics calculator.
     ///
@@ -369,11 +372,14 @@ public struct StatisticsCalculator: Sendable {
     ) -> [(Sport, StatItem)] {
         plans.compactMap { plan in
             guard let workout = workoutsByID[plan.workoutID] else { return nil }
-            let projection = project(workout: workout, athlete: athlete, paceHistory: paceHistory, before: plan.date, excluding: nil)
-            let load = plan.expectedLoadOverride ?? estimator.estimatedLoad(for: workout, athlete: athlete).value
+            let course = courseEstimates[plan.id]
+            // On a course the workout as run there carries the times, and so the zones and the load.
+            let run = course?.workout ?? workout
+            let projection = project(workout: run, athlete: athlete, paceHistory: paceHistory, before: plan.date, excluding: nil)
+            let load = plan.expectedLoadOverride ?? estimator.estimatedLoad(for: run, athlete: athlete).value
             let item = StatItem(
-                distanceMeters: projection.distanceMeters,
-                time: projection.duration,
+                distanceMeters: course?.distanceMeters ?? projection.distanceMeters,
+                time: course?.duration ?? projection.duration,
                 load: load,
                 timeInZone: projection.timeInZone
             )

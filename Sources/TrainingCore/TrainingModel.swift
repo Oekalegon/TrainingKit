@@ -662,7 +662,7 @@ public final class TrainingModel {
     /// The no-cache path: recomputes the entire series from `activities`/`plans` every call,
     /// unseeded — exactly ``recompute(asOf:)``'s behavior before the persisted cache existed.
     ///
-    /// `publishRange` only pads the *tail*: ``DailyLoadSeries/days(activities:plans:workouts:estimator:calculators:athlete:today:)``
+    /// `publishRange` only pads the *tail*: ``DailyLoadSeries/days(activities:plans:workouts:races:estimator:calculators:athlete:today:courseEstimates:)``
     /// already spans back to the earliest activity/plan (or `today`, whichever is earlier) on its
     /// own, but stops at the latest activity/plan (or `today`, whichever is *later*) — a
     /// `publishRange` extending further into the future than the last planned activity would

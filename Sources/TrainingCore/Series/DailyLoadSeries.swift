@@ -36,6 +36,8 @@ public struct DailyLoadSeries: Sendable {
     ///     calculators/estimator.
     ///   - today: The boundary between "actual" and "estimated" days; injected rather than
     ///     `Date()` so the series is deterministic.
+    ///   - courseEstimates: The plans run on a course, by plan id (APP-35), whose load is that of the workout as run
+    ///     there; none by default.
     /// - Returns: One ``DayLoad`` per calendar day, spanning from the earliest activity/plan (or
     ///   `today`, whichever is earlier) through the latest (or `today`, whichever is later), with
     ///   no gaps.
@@ -47,7 +49,8 @@ public struct DailyLoadSeries: Sendable {
         estimator: PlannedLoadEstimator,
         calculators: [any LoadCalculator],
         athlete: AthleteProfile,
-        today: Date
+        today: Date,
+        courseEstimates: [UUID: CourseEstimate] = [:]
     ) -> [DayLoad] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = athlete.timeZone
@@ -67,7 +70,8 @@ public struct DailyLoadSeries: Sendable {
         var estimatedLoadByDay: [Date: Double] = [:]
         for plan in plans {
             guard let workout = workoutsByID[plan.workoutID] else { continue }
-            let load = plan.expectedLoadOverride ?? estimator.estimatedLoad(for: workout, athlete: athlete).value
+            let run = courseEstimates[plan.id]?.workout ?? workout
+            let load = plan.expectedLoadOverride ?? estimator.estimatedLoad(for: run, athlete: athlete).value
             let day = calendar.startOfDay(for: plan.date)
             estimatedLoadByDay[day, default: 0] += load
         }

@@ -447,6 +447,16 @@ protocol PlannedLoadEstimator: Sendable {
 
 ---
 
+### 2.7 Estimates on a course (APP-35)
+
+A running workout with a course is estimated on it (`StatisticsCalculator.courseEstimate`, `CourseEstimate`). The
+course sets the distance and its grade the duration: the steps are laid along it in order, each at its forecast flat
+pace times the athlete's grade-cost curve (§2.2 and IOS-181). A distance step takes its metres, a timed one its time.
+The steps themselves are never changed. Steps the course ends before are not reached; course left over after them is
+run at zone 2. For a test the course is only a minimum, so the steps that don't fit are still run, on the flat. Course
+and steps differing by 15 % or more (decided 2027-01-02) is worth a warning. Load is that of the workout as run there.
+`periodStats` and `DailyLoadSeries` take these estimates by plan id; `TrainingModel`'s own series does not yet.
+
 ## 3. The fitness series engine
 
 ### 3.1 Daily bucketing

@@ -234,6 +234,7 @@ See `docs/design/trainingKit-design.md` in the package repository for the full m
 - ``SportPeriodStats``
 - ``StatisticsCalculator``
 - ``WorkoutProjection``
+- ``CourseEstimate``
 - ``PaceHistory``
 
 ### Periodisation

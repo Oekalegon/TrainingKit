@@ -14,6 +14,7 @@ extension ToolRegistry {
         registry.register(ListCyclesTool())
         registry.register(ListRacesTool())
         registry.register(ListCoursesTool())
+        registry.register(GetCourseTool())
         registry.register(ListWorkoutsTool())
         registry.register(GetWorkoutTool())
         registry.register(GetPeriodStatsTool())
@@ -50,5 +51,15 @@ extension ToolRegistry {
     public mutating func registerRaceWriteTools() {
         register(AddRaceTool())
         register(UpdateRaceTool())
+    }
+
+    /// Adds the course tools that save at once (KIT-42): rename, cut, make from an activity, and a test's default
+    /// course and segment. The host must give the context a ``ToolContext/courses`` model. A planned workout's course
+    /// is drafted instead, through `add_planned_activity` and `move_planned_activity`.
+    public mutating func registerCourseWriteTools() {
+        register(RenameCourseTool())
+        register(CutCourseTool())
+        register(CreateCourseFromActivityTool())
+        register(SetTemplateCourseTool())
     }
 }

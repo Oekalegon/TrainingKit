@@ -46,6 +46,37 @@ extension Course {
         return nil
     }
 
+    /// The stretches of `segment`, in meters along it, where it is farther than `tolerance` from this course: where
+    /// and how much of it the course misses (KIT-42). Looks every `tolerance / 2` meters. Empty for a segment the
+    /// course covers, also one it runs the other way, which ``range(of:tolerance:)`` still refuses.
+    ///
+    /// - Parameters:
+    ///   - segment: The segment's line.
+    ///   - tolerance: How far the two lines may be apart, in meters.
+    public func missedStretches(
+        of segment: [CoursePoint], tolerance: Double = Course.segmentToleranceMeters
+    ) -> [ClosedRange<Double>] {
+        let line = CourseLine(points)
+        let wanted = CourseLine(segment)
+        guard wanted.length > 0 else { return [] }
+        guard line.length > 0 else { return [0...wanted.length] }
+        var samples = Array(stride(from: 0, to: wanted.length, by: max(tolerance / 2, 1)))
+        samples.append(wanted.length)
+        var missed: [ClosedRange<Double>] = []
+        var open: ClosedRange<Double>?
+        for along in samples {
+            let nearest = line.nearest(to: wanted.point(at: along), within: 0...line.length)
+            if let nearest, nearest.distance <= tolerance {
+                if let open { missed.append(open) }
+                open = nil
+            } else {
+                open = (open?.lowerBound ?? along)...along
+            }
+        }
+        if let open { missed.append(open) }
+        return missed
+    }
+
     /// The part of the course from `start` to `end` meters along it, with points interpolated at both ends. Distances
     /// outside the course are limited to it; empty when nothing is left.
     ///

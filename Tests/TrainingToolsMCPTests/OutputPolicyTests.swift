@@ -18,6 +18,7 @@ struct OutputPolicyTests {
         var recorder: Recorder
         var activityID: UUID
         var workoutID: UUID
+        var courseID: UUID
     }
 
     private func makeWorld(maximumResultBytes: Int = MCPServer.defaultMaximumResultBytes) async throws -> World {
@@ -59,7 +60,7 @@ struct OutputPolicyTests {
         ) {
             ToolContext(stores: stores, sandbox: sandbox, today: Self.today, athlete: athlete)
         }
-        return World(server: server, recorder: recorder, activityID: activity.id, workoutID: workout.id)
+        return World(server: server, recorder: recorder, activityID: activity.id, workoutID: workout.id, courseID: course.id)
     }
 
     private func call(_ server: MCPServer, _ name: String, _ arguments: String) async throws -> (text: String, isError: Bool) {
@@ -78,6 +79,7 @@ struct OutputPolicyTests {
         var calls = [
             ("get_athlete_profile", "{}"), ("list_workouts", "{}"), ("explain_metric", #"{"metric":"tsb"}"#),
             ("get_activity", #"{"id":"\#(world.activityID)","streams":["heart_rate","speed"]}"#),
+            ("get_course", #"{"courseID":"\#(world.courseID)","testSegmentID":"\#(world.courseID)"}"#),
             ("get_cycle_stats", "{}"), ("get_workout", #"{"workoutIDs":["\#(world.workoutID)"]}"#),
             ("compare_periods", #"{"aFrom":"2025-12-15","aTo":"2025-12-20","bFrom":"2025-12-08","bTo":"2025-12-14"}"#),
         ]

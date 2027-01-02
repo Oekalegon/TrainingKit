@@ -12,7 +12,7 @@ over MCP, so the AI Coach and the MCP server share one tool set. Decisions of 20
 | Where it runs | Inside the Mac app, as a local server on `127.0.0.1`. A small stdio shim lets Claude Desktop and Claude Code launch a connection to it. It works only while the app runs. |
 | Switch | A switch in the Mac app's Settings turns it on and off. **Off by default.** Off stops the listener and drops connections. |
 | First uses | Analysing past training; planning the next block. |
-| Writes | Plan changes only into a sandbox (§5), never into the stores: the user reviews the diff and approves it in the app, and `commit_sandbox` is not a tool. The one exception is races (KIT-26, decided 2026-12-23): `add_race` and `update_race` save at once, and no tool deletes. |
+| Writes | Plan changes only into a sandbox (§5), never into the stores: the user reviews the diff and approves it in the app, and `commit_sandbox` is not a tool. The exceptions are races (KIT-26, decided 2026-12-23): `add_race` and `update_race` save at once, and courses (KIT-42, decided 2027-01-02): `rename_course`, `cut_course`, `create_course_from_activity` and `set_template_course` save at once. No tool deletes. |
 | Who sees the data | Claude only, through the athlete's own clients. No local-model requirement. |
 | Numbers | Computed by deterministic tools in `TrainingCore`; the model never computes a metric (§4). |
 
@@ -69,6 +69,13 @@ The tool set is §11.2 of the design doc, with these names; none of it is regist
 - **Write, sandbox only** (KIT-20): `add_planned_activity`, `move_planned_activity`, `remove_planned_activity`, `create_workout`,
   `layout_cycles`, `diff_sandbox`, and the read-only `simulate_plan_change` (KIT-21). Every mutating tool re-runs `PlanEvaluator` and returns the findings.
 - **Write, saved at once** (KIT-26): `add_race` and `update_race` (§5).
+- **Courses** (KIT-42): `get_course` reads a course's length, climb and a height profile, and where it misses a test
+  segment. `rename_course`, `cut_course`, `create_course_from_activity` and `set_template_course` (a performance
+  test's default course and segment) save at once, through the host's `TrainingModel`
+  (`registerCourseWriteTools()`, `ToolContext.courses`), so that done workouts keep the course they were run on.
+  A planned workout's course and segment (`courseID`, `testSegmentID` on `add_planned_activity` and
+  `move_planned_activity`) are part of the draft. No tool sends or takes a course's line: lines are drawn in the app,
+  and none is deleted through a tool.
 - **Output policy** (KIT-23): row and byte caps, paging, summaries by default and a local log of every call (§6).
 
 ## 5. Writing: one draft, approved in the app (KIT-20)
@@ -141,6 +148,7 @@ plans, to the client they connected.
 | `get_cycle_stats` | the same totals and fitness per training cycle, with **cycle names** |
 | `list_planned_activities`, `list_workouts`, `list_cycles`, `list_races` | the plan: days, **workout, cycle and race names**, sports, distances, hand-set loads; for planned workouts an estimate of distance, duration and load from earlier activities; races also their course and race-day target |
 | `list_courses`, `add_race`, `update_race` | course ids, **names** and lengths (never the line); the race saved, as `list_races` gives it |
+| `get_course` and the course write tools | a course's name, length, climb, descent and heights along it; where a segment fits on it, in meters. Never a position |
 | `simulate_plan_change` | projected load, fitness, fatigue and form, findings, and the drafted plan's name |
 | `diff_sandbox` and the draft tools' results | the same of the draft, and its findings |
 

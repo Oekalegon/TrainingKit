@@ -43,6 +43,9 @@ public struct ListWorkoutsTool: TrainingTool {
         /// The course it is run on unless the plan says otherwise; `nil` when it has none.
         public var defaultCourseID: UUID?
         public var defaultCourseName: String?
+        /// The timed part of that course; `nil` when none is set.
+        public var defaultTestSegmentID: UUID?
+        public var defaultTestSegmentName: String?
         /// The length of the steady part and what `steadyMinutes` may set it to; `nil` for a test without one.
         public var steadyMinutes: Minutes?
 
@@ -106,17 +109,19 @@ public struct ListWorkoutsTool: TrainingTool {
 
     private func tests(sport: Sport?, context: ToolContext) async throws -> [Test] {
         let defaults = try await context.stores.courseStore?.templateCourseDefaults() ?? [:]
-        let courses = defaults.isEmpty ? [] : try await context.stores.courseStore?.courseSummaries() ?? []
-        let names = Dictionary(courses.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let segments = try await context.stores.courseStore?.templateTestSegments() ?? [:]
+        let names = defaults.isEmpty && segments.isEmpty ? [:] : try await ToolCourses.names(context)
         return try await TestWorkouts.templates(context)
             .filter { template in sport.map { template.sport == $0 } ?? true }
             .map { template in
                 let steady = template.parameters.first { $0.key == "duration" }
                 // A default naming a course this device doesn't have yet is left out: there is nothing to say about it.
                 let course = defaults[template.id].flatMap { id in names[id].map { (id: id, name: $0) } }
+                let segment = segments[template.id].flatMap { id in names[id].map { (id: id, name: $0) } }
                 return Test(
                     templateID: template.id, name: template.name, sport: ToolSport.name(template.sport),
                     purpose: ToolNames.snake(template.purpose), defaultCourseID: course?.id, defaultCourseName: course?.name,
+                    defaultTestSegmentID: segment?.id, defaultTestSegmentName: segment?.name,
                     steadyMinutes: steady.map {
                         Test.Minutes(
                             normal: $0.defaultValue / 60, minimum: $0.range.map { $0.lowerBound / 60 }, maximum: $0.range.map { $0.upperBound / 60 })

@@ -38,6 +38,9 @@ public struct ToolContext: Sendable {
     public let athlete: AthleteProfile
     /// When the device last heard from the one that records workouts, if its host knows (KIT-25).
     public let lastPhoneLink: Date?
+    /// What the course write tools change courses through (KIT-42), so that the app's screens follow; `nil` for a host
+    /// that takes no course writes.
+    public let courses: TrainingModel?
 
     /// Creates a context.
     ///
@@ -47,7 +50,12 @@ public struct ToolContext: Sendable {
     ///   - today: The day the run treats as today.
     ///   - athlete: The athlete.
     ///   - lastPhoneLink: When the device last heard from the one that records workouts; `nil` when unknown.
-    public init(stores: StoreSet, sandbox: PlanSandbox, today: Date, athlete: AthleteProfile, lastPhoneLink: Date? = nil) {
+    ///   - courses: The model the course write tools save through.
+    public init(
+        stores: StoreSet, sandbox: PlanSandbox, today: Date, athlete: AthleteProfile, lastPhoneLink: Date? = nil,
+        courses: TrainingModel? = nil
+    ) {
+        self.courses = courses
         self.lastPhoneLink = lastPhoneLink
         self.stores = stores
         self.sandbox = sandbox

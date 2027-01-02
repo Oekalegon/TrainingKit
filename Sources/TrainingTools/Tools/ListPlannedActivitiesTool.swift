@@ -44,6 +44,12 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         public var planID: UUID?
         /// Instructions or reasoning for this day.
         public var notes: String?
+        /// The course it is run on: its own, else its test's default, else that of a race that day.
+        public var courseID: UUID?
+        public var courseName: String?
+        /// The timed part of a performance test: its own, else its test's default.
+        public var testSegmentID: UUID?
+        public var testSegmentName: String?
         /// The expected distance, duration and load; `nil` when the workout is no longer in the library.
         public var estimate: SessionEstimate?
     }
@@ -64,7 +70,7 @@ public struct ListPlannedActivitiesTool: TrainingTool {
     public static let name = "list_planned_activities"
     public static let description = """
         The planned workouts of the active plan in a date range, oldest first: the day, the workout (name, sport, purpose, session \
-        type), a hand-set load if any, its notes, whether it has been completed, and an estimate of distance, duration and load \
+        type), a hand-set load if any, its notes, its course and test segment, whether it has been completed, and an estimate of distance, duration and load \
         (with a range, forecast from the athlete's earlier workouts at today's fitness; basis says when only the pace table was available). For the steps of a workout, get_workout. \
         A long list comes in pages: pass nextOffset as offset.
         """
@@ -86,14 +92,18 @@ public struct ListPlannedActivitiesTool: TrainingTool {
         let found = try await plans.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
         let page = ToolPage(found, offset: input.offset, limit: input.limit, default: Self.defaultItems, maximum: Self.maximumItems)
         let estimator = try await SessionEstimator(context)
+        let courses = try await ToolCourses.Resolver(context, in: range)
         let items = page.items.map { plan -> Item in
             let workout = workouts[plan.workoutID]
+            let course = courses.course(of: plan, workout: workout)
+            let segment = courses.segment(of: plan, workout: workout)
             return Item(
                 id: plan.id, date: ToolDay.string(plan.date, in: zone), workoutID: plan.workoutID, workoutName: workout?.name,
                 sport: workout.map { ToolSport.name($0.sport) }, purpose: workout.map { ToolNames.snake($0.purpose) },
                 sessionType: workout?.sessionType.map { ToolNames.snake($0) }, expectedLoadOverride: plan.expectedLoadOverride,
                 isCompleted: plan.completedActivityID != nil, cycleID: plan.cycleID, planID: plan.planID,
-                notes: plan.notes,
+                notes: plan.notes, courseID: course?.id, courseName: course?.name, testSegmentID: segment?.id,
+                testSegmentName: segment?.name,
                 estimate: workout.map {
                     estimator.estimate($0, on: plan.date, loadOverride: plan.expectedLoadOverride, excluding: plan.completedActivityID)
                 })
